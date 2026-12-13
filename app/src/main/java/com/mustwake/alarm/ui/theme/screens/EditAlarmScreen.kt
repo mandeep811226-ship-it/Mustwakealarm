@@ -1,0 +1,437 @@
+package com.mustwake.alarm.ui.screens
+
+import android.content.Intent
+import android.media.MediaPlayer
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mustwake.alarm.data.AlarmEntity
+import com.mustwake.alarm.data.Difficulty
+import com.mustwake.alarm.data.MissionType
+import com.mustwake.alarm.ui.theme.*
+import java.util.Calendar
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EditAlarmScreen(
+    existingAlarm: AlarmEntity?,
+    onDismiss: () -> Unit,
+    onSave: (AlarmEntity) -> Unit,
+    onDelete: (AlarmEntity) -> Unit
+) {
+    val context = LocalContext.current
+    val initialCal = remember { Calendar.getInstance() }
+
+    val timePickerState = rememberTimePickerState(
+        initialHour = existingAlarm?.hour ?: initialCal.get(Calendar.HOUR_OF_DAY),
+        initialMinute = existingAlarm?.minute ?: initialCal.get(Calendar.MINUTE),
+        is24Hour = false
+    )
+
+    var label by remember { mutableStateOf(existingAlarm?.label ?: "Morning Wake Up") }
+    var selectedDays by remember {
+        mutableStateOf(existingAlarm?.getRepeatDaysList()?.toSet() ?: emptySet())
+    }
+    var customAudioUri by remember { mutableStateOf(existingAlarm?.customAudioUri) }
+    var customAudioName by remember {
+        mutableStateOf(existingAlarm?.customAudioName ?: "Default Alarm Sound")
+    }
+    var targetVolume by remember {
+        mutableFloatStateOf((existingAlarm?.targetVolumePercent ?: 100).toFloat())
+    }
+    var fadeInSeconds by remember {
+        mutableIntStateOf(existingAlarm?.gradualFadeInSeconds ?: 15)
+    }
+    var lockVolumeButtons by remember {
+        mutableStateOf(existingAlarm?.lockVolumeButtons ?: true)
+    }
+    var vibrate by remember {
+        mutableStateOf(existingAlarm?.vibrate ?: true)
+    }
+    var missionType by remember {
+        mutableStateOf(existingAlarm?.missionType ?: MissionType.MATH)
+    }
+    var difficulty by remember {
+        mutableStateOf(existingAlarm?.difficulty ?: Difficulty.MEDIUM)
+    }
+    var missionCount by remember {
+        mutableIntStateOf(existingAlarm?.missionCount ?: 3)
+    }
+
+    // Audio preview player state
+    var previewPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var isPreviewPlaying by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            previewPlayer?.release()
+            previewPlayer = null
+        }
+    }
+
+    // System File Picker for Custom Audio (.mp3, .wav, .m4a, .ogg, etc.)
+    val audioPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: SecurityException) {
+                // Some providers grant read access without persistable flag
+            }
+            customAudioUri = uri.toString()
+            customAudioName = queryDisplayName(context, uri) ?: "Custom Audio Track"
+        }
+    }
+
+    Scaffold(
+        containerColor = OledBlack,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = if (existingAlarm == null) "New Alarm" else "Edit Alarm",
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = TextPrimary)
+                    }
+                },
+                actions = {
+                    TextButton(
+                        onClick = {
+                            val alarm = AlarmEntity(
+                                id = existingAlarm?.id ?: 0,
+                                hour = timePickerState.hour,
+                                minute = timePickerState.minute,
+                                label = label.trim().ifBlank { "Wake Up" },
+                                isEnabled = true,
+                                repeatDays = selectedDays.sorted().joinToString(","),
+                                customAudioUri = customAudioUri,
+                                customAudioName = customAudioName,
+                                targetVolumePercent = targetVolume.roundToInt(),
+                                gradualFadeInSeconds = fadeInSeconds,
+                                lockVolumeButtons = lockVolumeButtons,
+                                vibrate = vibrate,
+                                missionType = missionType,
+                                difficulty = difficulty,
+                                missionCount = missionCount
+                            )
+                            onSave(alarm)
+                        }
+                    ) {
+                        Text(
+                            text = "SAVE",
+                            color = ElectricCoral,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = OledBlack)
+            )
+        }
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // 1. Time Picker Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceCard)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TimeInput(
+                        state = timePickerState,
+                        colors = TimePickerDefaults.colors(
+                            clockDialColor = SurfaceDark,
+                            selectorColor = ElectricCoral,
+                            timeSelectorSelectedContainerColor = ElectricCoral.copy(alpha = 0.25f),
+                            timeSelectorUnselectedContainerColor = SurfaceDark,
+                            timeSelectorSelectedContentColor = ElectricCoral,
+                            timeSelectorUnselectedContentColor = TextPrimary
+                        )
+                    )
+                }
+            }
+
+            // 2. Label & Repeat Days
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceCard)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    OutlinedTextField(
+                        value = label,
+                        onValueChange = { label = it },
+                        label = { Text("Alarm Label") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = ElectricCoral,
+                            focusedLabelColor = ElectricCoral,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary
+                        )
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text("Repeat Days", color = TextSecondary, fontSize = 13.sp)
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    val dayButtons = listOf(
+                        Calendar.SUNDAY to "S",
+                        Calendar.MONDAY to "M",
+                        Calendar.TUESDAY to "T",
+                        Calendar.WEDNESDAY to "W",
+                        Calendar.THURSDAY to "T",
+                        Calendar.FRIDAY to "F",
+                        Calendar.SATURDAY to "S"
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        dayButtons.forEach { (dayInt, letter) ->
+                            val isSelected = selectedDays.contains(dayInt)
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isSelected) ElectricCoral else SurfaceDark)
+                                    .clickable {
+                                        selectedDays = if (isSelected) {
+                                            selectedDays - dayInt
+                                        } else {
+                                            selectedDays + dayInt
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = letter,
+                                    color = if (isSelected) Color.White else TextSecondary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Wake-Up Mission Configuration
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceCard)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Psychology, contentDescription = null, tint = ElectricCoral)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Wake-Up Mission",
+                            color = TextPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 17.sp
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MissionType.entries.forEach { type ->
+                            val selected = missionType == type
+                            FilterChip(
+                                selected = selected,
+                                onClick = { missionType = type },
+                                label = {
+                                    Text(
+                                        when (type) {
+                                            MissionType.NONE -> "Off"
+                                            MissionType.MATH -> "Math"
+                                            MissionType.QUIZ -> "Quiz"
+                                        }
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = ElectricCoral,
+                                    selectedLabelColor = Color.White
+                                )
+                            )
+                        }
+                    }
+
+                    if (missionType != MissionType.NONE) {
+                        if (missionType == MissionType.MATH) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text("Math Difficulty", color = TextSecondary, fontSize = 13.sp)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Difficulty.entries.forEach { diff ->
+                                    FilterChip(
+                                        selected = difficulty == diff,
+                                        onClick = { difficulty = diff },
+                                        label = { Text(diff.name, fontSize = 12.sp) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = WarmAmber,
+                                            selectedLabelColor = OledBlack
+                                        )
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Problems to solve: $missionCount",
+                                color = TextPrimary,
+                                fontSize = 14.sp
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = { if (missionCount > 1) missionCount-- }
+                                ) {
+                                    Icon(Icons.Default.RemoveCircleOutline, null, tint = TextPrimary)
+                                }
+                                Text(
+                                    text = "$missionCount",
+                                    color = ElectricCoral,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp
+                                )
+                                IconButton(
+                                    onClick = { if (missionCount < 10) missionCount++ }
+                                ) {
+                                    Icon(Icons.Default.AddCircleOutline, null, tint = TextPrimary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Custom Audio Import & Volume Lock Settings
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceCard)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.MusicNote, contentDescription = null, tint = WarmAmber)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Custom Audio & Anti-Cheat Lock",
+                            color = TextPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 17.sp
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Imported audio file selector box
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(SurfaceDark)
+                            .clickable { audioPickerLauncher.launch(arrayOf("audio/*")) }
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Selected Ringtone",
+                                color = TextSecondary,
+                                fontSize = 12.sp
+                            )
+                            Text(
+                                text = customAudioName,
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Row {
+                            if (customAudioUri != null) {
+                                IconButton(
+                                    onClick = {
+                                        if (isPreviewPlaying) {
+                                            previewPlayer?.stop()
+                                            previewPlayer?.release()
+                                            previewPlayer = null
+                                            isPreviewPlaying = false
+                                        } else {
+                                            try {
+                                                previewPlayer?.release()
+                                                previewPlayer = MediaPlayer().apply {
+                                                    setDataSource(context, Uri.parse(customAudioUri))
+                                                    prepare()
+                                                    start()
+                                                    setOnCompletionListener {
+                                                        isPreviewPlaying = false
+                                                    }
+                                                }
+                                                isPreviewPlaying = true
+                                            } catch (_: Exception) {
+                                                isPreviewPlaying = false
+                                            }
+                                        }
+                                    }
+                                
