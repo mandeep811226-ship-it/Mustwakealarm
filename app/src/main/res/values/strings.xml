@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">MustWake Alarm</string>
+    <string name="alarm_service_channel_name">MustWake Alarm Service</string>
+    <string name="alarm_service_channel_desc">Active un-bypassable alarm ringing notifications</string>
+</resources>
