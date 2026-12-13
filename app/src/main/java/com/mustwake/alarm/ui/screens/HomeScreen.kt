@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -30,11 +31,15 @@ import java.util.Calendar
 @Composable
 fun HomeScreen(
     alarms: List<AlarmEntity>,
+    onOpenPermissionsClick: () -> Unit,
     onAddAlarmClick: () -> Unit,
     onEditAlarmClick: (AlarmEntity) -> Unit,
     onToggleAlarm: (AlarmEntity, Boolean) -> Unit,
     onTestAlarmClick: (AlarmEntity) -> Unit
 ) {
+    val context = LocalContext.current
+    val permStatus = remember { checkAllAlarmPermissions(context) }
+
     var countdownText by remember(alarms) {
         mutableStateOf(AlarmScheduler.getTimeUntilNextAlarmText(alarms))
     }
@@ -63,6 +68,15 @@ fun HomeScreen(
                             text = "MustWake",
                             fontWeight = FontWeight.Bold,
                             color = TextPrimary
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onOpenPermissionsClick) {
+                        Icon(
+                            imageVector = if (permStatus.allCriticalGranted) Icons.Default.VerifiedUser else Icons.Default.Shield,
+                            contentDescription = "Permissions Check",
+                            tint = if (permStatus.allCriticalGranted) MintSuccess else WarmAmber
                         )
                     }
                 },
@@ -249,7 +263,6 @@ private fun AlarmCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Repeat days summary & Test button
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -275,7 +288,7 @@ private fun AlarmCard(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "Test Ring",
+                        text = "Preview",
                         color = MintSuccess,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
@@ -288,7 +301,6 @@ private fun AlarmCard(
                 color = Color.White.copy(alpha = 0.08f)
             )
 
-            // Mission & Custom Audio Tags
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
