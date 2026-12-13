@@ -1,0 +1,56 @@
+package com.mustwake.alarm.data
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+enum class MissionType {
+    NONE,
+    MATH,
+    QUIZ
+}
+
+enum class Difficulty {
+    EASY,
+    MEDIUM,
+    HARD,
+    EXTREME
+}
+
+@Entity(tableName = "alarms")
+data class AlarmEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Int = 0,
+    val hour: Int,
+    val minute: Int,
+    val label: String = "Wake Up",
+    val isEnabled: Boolean = true,
+    // Comma-separated Calendar day ints: e.g., "2,3,4,5,6" (Mon-Fri). Empty = One-time alarm
+    val repeatDays: String = "",
+    // Persistable URI string from Android Document Picker (null = default system alarm sound)
+    val customAudioUri: String? = null,
+    val customAudioName: String = "Default Alarm Sound",
+    // Volume settings (0 to 100 percentage of max alarm stream)
+    val targetVolumePercent: Int = 100,
+    val gradualFadeInSeconds: Int = 15,
+    val lockVolumeButtons: Boolean = true,
+    val vibrate: Boolean = true,
+    // Mission settings
+    val missionType: MissionType = MissionType.MATH,
+    val difficulty: Difficulty = Difficulty.MEDIUM,
+    val missionCount: Int = 3
+) {
+    fun getFormattedTime(): String {
+        val amPm = if (hour < 12) "AM" else "PM"
+        val displayHour = when {
+            hour == 0 -> 12
+            hour > 12 -> hour - 12
+            else -> hour
+        }
+        return String.format("%02d:%02d %s", displayHour, minute, amPm)
+    }
+
+    fun getRepeatDaysList(): List<Int> {
+        if (repeatDays.isBlank()) return emptyList()
+        return repeatDays.split(",").mapNotNull { it.trim().toIntOrNull() }
+    }
+}
