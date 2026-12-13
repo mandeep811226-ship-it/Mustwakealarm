@@ -166,7 +166,6 @@ fun EditAlarmScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. Time Picker Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
@@ -192,7 +191,6 @@ fun EditAlarmScreen(
                 }
             }
 
-            // 2. Label & Repeat Days
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
@@ -258,7 +256,6 @@ fun EditAlarmScreen(
                 }
             }
 
-            // 3. Wake-Up Mission Configuration
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
@@ -361,7 +358,6 @@ fun EditAlarmScreen(
                 }
             }
 
-            // 4. Custom Audio Import & Volume Lock Settings
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
@@ -434,4 +430,139 @@ fun EditAlarmScreen(
                                 ) {
                                     Icon(
                                         imageVector = if (isPreviewPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
-                                       
+                                        contentDescription = "Preview",
+                                        tint = MintSuccess
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = { audioPickerLauncher.launch(arrayOf("audio/*")) }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.FolderOpen,
+                                    contentDescription = "Import Audio",
+                                    tint = WarmAmber
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Text(
+                        text = "Locked Alarm Volume: ${targetVolume.roundToInt()}%",
+                        color = TextPrimary,
+                        fontSize = 14.sp
+                    )
+                    Slider(
+                        value = targetVolume,
+                        onValueChange = { targetVolume = it },
+                        valueRange = 20f..100f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = ElectricCoral,
+                            activeTrackColor = ElectricCoral
+                        )
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Lock Hardware Volume Buttons",
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "Blocks Volume Down & forces max alarm stream",
+                                color = TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Switch(
+                            checked = lockVolumeButtons,
+                            onCheckedChange = { lockVolumeButtons = it },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = ElectricCoral
+                            )
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Gradual Fade-In",
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(0, 15, 30).forEach { sec ->
+                                FilterChip(
+                                    selected = fadeInSeconds == sec,
+                                    onClick = { fadeInSeconds = sec },
+                                    label = { Text(if (sec == 0) "Instant" else "${sec}s") },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = ElectricCoral,
+                                        selectedLabelColor = Color.White
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Vibrate", color = TextPrimary, fontWeight = FontWeight.Medium)
+                        Switch(
+                            checked = vibrate,
+                            onCheckedChange = { vibrate = it },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = ElectricCoral
+                            )
+                        )
+                    }
+                }
+            }
+
+            if (existingAlarm != null) {
+                OutlinedButton(
+                    onClick = { onDelete(existingAlarm) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ElectricCoral)
+                ) {
+                    Icon(Icons.Default.Delete, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Delete Alarm")
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+}
+
+private fun queryDisplayName(context: Context, uri: Uri): String? {
+    context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+        val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+        if (nameIndex != -1 && cursor.moveToFirst()) {
+            return cursor.getString(nameIndex)
+        }
+    }
+    return uri.lastPathSegment
+}
+
