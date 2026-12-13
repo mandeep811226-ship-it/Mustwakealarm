@@ -40,6 +40,7 @@ fun EditAlarmScreen(
     existingAlarm: AlarmEntity?,
     onDismiss: () -> Unit,
     onSave: (AlarmEntity) -> Unit,
+    onPreview: (AlarmEntity) -> Unit,
     onDelete: (AlarmEntity) -> Unit
 ) {
     val context = LocalContext.current
@@ -84,6 +85,26 @@ fun EditAlarmScreen(
     var previewPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var isPreviewPlaying by remember { mutableStateOf(false) }
 
+    fun buildDraftAlarm(): AlarmEntity {
+        return AlarmEntity(
+            id = existingAlarm?.id ?: 0,
+            hour = timePickerState.hour,
+            minute = timePickerState.minute,
+            label = label.trim().ifBlank { "Wake Up" },
+            isEnabled = true,
+            repeatDays = selectedDays.sorted().joinToString(","),
+            customAudioUri = customAudioUri,
+            customAudioName = customAudioName,
+            targetVolumePercent = targetVolume.roundToInt(),
+            gradualFadeInSeconds = fadeInSeconds,
+            lockVolumeButtons = lockVolumeButtons,
+            vibrate = vibrate,
+            missionType = missionType,
+            difficulty = difficulty,
+            missionCount = missionCount
+        )
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             previewPlayer?.release()
@@ -126,25 +147,29 @@ fun EditAlarmScreen(
                 actions = {
                     TextButton(
                         onClick = {
-                            val alarm = AlarmEntity(
-                                id = existingAlarm?.id ?: 0,
-                                hour = timePickerState.hour,
-                                minute = timePickerState.minute,
-                                label = label.trim().ifBlank { "Wake Up" },
-                                isEnabled = true,
-                                repeatDays = selectedDays.sorted().joinToString(","),
-                                customAudioUri = customAudioUri,
-                                customAudioName = customAudioName,
-                                targetVolumePercent = targetVolume.roundToInt(),
-                                gradualFadeInSeconds = fadeInSeconds,
-                                lockVolumeButtons = lockVolumeButtons,
-                                vibrate = vibrate,
-                                missionType = missionType,
-                                difficulty = difficulty,
-                                missionCount = missionCount
-                            )
-                            onSave(alarm)
+                            previewPlayer?.stop()
+                            previewPlayer?.release()
+                            previewPlayer = null
+                            isPreviewPlaying = false
+                            onPreview(buildDraftAlarm())
                         }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = null,
+                            tint = MintSuccess,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Text(
+                            text = "PREVIEW",
+                            color = MintSuccess,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                    }
+                    TextButton(
+                        onClick = { onSave(buildDraftAlarm()) }
                     ) {
                         Text(
                             text = "SAVE",
@@ -430,7 +455,7 @@ fun EditAlarmScreen(
                                 ) {
                                     Icon(
                                         imageVector = if (isPreviewPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
-                                        contentDescription = "Preview",
+                                        contentDescription = "Preview Audio",
                                         tint = MintSuccess
                                     )
                                 }
@@ -565,4 +590,3 @@ private fun queryDisplayName(context: Context, uri: Uri): String? {
     }
     return uri.lastPathSegment
 }
-
