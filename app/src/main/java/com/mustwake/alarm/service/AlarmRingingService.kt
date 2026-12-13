@@ -26,6 +26,8 @@ class AlarmRingingService : Service() {
     companion object {
         const val ACTION_START_ALARM = "com.mustwake.alarm.ACTION_START_ALARM"
         const val ACTION_STOP_ALARM = "com.mustwake.alarm.ACTION_STOP_ALARM"
+        const val ACTION_PAUSE_FOR_SOLVING = "com.mustwake.alarm.ACTION_PAUSE_FOR_SOLVING"
+        const val ACTION_RESUME_RINGING = "com.mustwake.alarm.ACTION_RESUME_RINGING"
         const val CHANNEL_ID = "mustwake_alarm_ringing_channel"
         const val NOTIFICATION_ID = 9001
 
@@ -36,6 +38,10 @@ class AlarmRingingService : Service() {
         @Volatile
         var isVolumeLocked: Boolean = true
             private set
+
+        @Volatile
+        var isPausedForSolving: Boolean = false
+            private set
     }
 
     private var exoPlayer: ExoPlayer? = null
@@ -44,6 +50,7 @@ class AlarmRingingService : Service() {
     private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var volumeGuardJob: Job? = null
     private var targetStreamVolume: Int = 7
+    private var shouldVibrate: Boolean = true
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -58,10 +65,26 @@ class AlarmRingingService : Service() {
                 stopAlarmAndShutdown()
                 return START_NOT_STICKY
             }
+            ACTION_PAUSE_FOR_SOLVING -> {
+                if (currentRingingAlarmId != -1 && !isPausedForSolving) {
+                    isPausedForSolving = true
+                    exoPlayer?.pause()
+                    vibrator?.cancel()
+                }
+            }
+            ACTION_RESUME_RINGING -> {
+                if (currentRingingAlarmId != -1 && isPausedForSolving) {
+                    isPausedForSolving = false
+                    exoPlayer?.volume = 1.0f
+                    exoPlayer?.play()
+                    if (shouldVibrate) startVibration()
+                }
+            }
             ACTION_START_ALARM -> {
                 val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
                 if (alarmId != -1) {
                     currentRingingAlarmId = alarmId
+                    isPausedForSolving = false
                     startForegroundWithLockscreenIntent(alarmId, "Wake Up!")
                     acquireScreenWakeLock()
 
@@ -71,13 +94,14 @@ class AlarmRingingService : Service() {
                         }
                         if (alarm != null) {
                             isVolumeLocked = alarm.lockVolumeButtons
+                            shouldVibrate = alarm.vibrate
                             startForegroundWithLockscreenIntent(alarmId, alarm.label)
                             startAudioAndVolumeLock(alarm)
                             if (alarm.vibrate) startVibration()
                             launchRingingActivity(alarmId)
                         } else {
-                            // Fallback if alarm record not found
                             isVolumeLocked = true
+                            shouldVibrate = true
                             startFallbackAudio()
                             launchRingingActivity(alarmId)
                         }
@@ -95,10 +119,8 @@ class AlarmRingingService : Service() {
             .roundToInt()
             .coerceIn(1, maxVol)
 
-        // Immediately set alarm stream to target volume
         audioManager.setStreamVolume(AudioManager.STREAM_ALARM, targetStreamVolume, 0)
 
-        // Start continuous volume lock monitor (prevents volume slider or Bluetooth from lowering sound)
         volumeGuardJob?.cancel()
         volumeGuardJob = serviceScope.launch {
             while (isActive) {
@@ -112,7 +134,6 @@ class AlarmRingingService : Service() {
             }
         }
 
-        // Build ExoPlayer routed specifically to USAGE_ALARM (loudspeaker override)
         releasePlayer()
         val media3AudioAttrs = Media3AudioAttributes.Builder()
             .setUsage(C.USAGE_ALARM)
@@ -128,16 +149,14 @@ class AlarmRingingService : Service() {
         player.setMediaItem(MediaItem.fromUri(audioUri))
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                // If custom file was moved or deleted, seamlessly fall back to system alarm ringtone
                 val fallbackUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                     ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
                 player.setMediaItem(MediaItem.fromUri(fallbackUri))
                 player.prepare()
-                player.play()
+                if (!isPausedForSolving) player.play()
             }
         })
 
-        // Handle gradual volume fade-in
         val fadeSeconds = alarm.gradualFadeInSeconds
         if (fadeSeconds > 0) {
             player.volume = 0.15f
@@ -147,6 +166,7 @@ class AlarmRingingService : Service() {
                 val steps = fadeSeconds * 4
                 for (i in 1..steps) {
                     delay(250L)
+                    if (isPausedForSolving) break
                     val fraction = 0.15f + (0.85f * (i.toFloat() / steps))
                     player.volume = fraction.coerceIn(0.15f, 1.0f)
                 }
@@ -256,7 +276,7 @@ class AlarmRingingService : Service() {
             PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
             "MustWakeAlarm::RingingScreenLock"
         ).apply {
-            acquire(15 * 60 * 1000L) // 15-minute safety ceiling
+            acquire(15 * 60 * 1000L)
         }
     }
 
@@ -268,7 +288,7 @@ class AlarmRingingService : Service() {
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = getString(R.string.alarm_service_channel_desc)
-                setSound(null, null) // ExoPlayer manages the audio stream directly
+                setSound(null, null)
                 enableVibration(false)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
@@ -285,6 +305,7 @@ class AlarmRingingService : Service() {
 
     private fun stopAlarmAndShutdown() {
         currentRingingAlarmId = -1
+        isPausedForSolving = false
         volumeGuardJob?.cancel()
         releasePlayer()
         vibrator?.cancel()
@@ -297,6 +318,7 @@ class AlarmRingingService : Service() {
 
     override fun onDestroy() {
         currentRingingAlarmId = -1
+        isPausedForSolving = false
         volumeGuardJob?.cancel()
         releasePlayer()
         vibrator?.cancel()
