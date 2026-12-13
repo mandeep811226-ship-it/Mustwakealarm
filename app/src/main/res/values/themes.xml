@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MustWakeAlarm" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#0A0A0C</item>
+        <item name="android:windowBackground">#0A0A0C</item>
+    </style>
+
+    <style name="Theme.MustWakeAlarm.Ringing" parent="Theme.MustWakeAlarm">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:showWhenLocked">true</item>
+        <item name="android:turnScreenOn">true</item>
+    </style>
+</resources>
