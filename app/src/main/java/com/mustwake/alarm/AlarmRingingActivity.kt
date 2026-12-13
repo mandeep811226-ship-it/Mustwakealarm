@@ -1,0 +1,113 @@
+package com.mustwake.alarm
+
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.view.KeyEvent
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import com.mustwake.alarm.data.AlarmDatabase
+import com.mustwake.alarm.data.AlarmEntity
+import com.mustwake.alarm.service.AlarmRingingService
+import com.mustwake.alarm.service.AlarmScheduler
+import com.mustwake.alarm.ui.screens.RingingScreen
+import com.mustwake.alarm.ui.theme.MustWakeAlarmTheme
+import com.mustwake.alarm.ui.theme.OledBlack
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+class AlarmRingingActivity : ComponentActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        // Ensure activity wakes screen and shows above keyguard/lockscreen
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        }
+        @Suppress("DEPRECATION")
+        window.addFlags(
+            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+                    WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
+                    WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
+        )
+
+        // Block hardware/gesture back button
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                // Intentionally blocked until mission is solved
+            }
+        })
+
+        val alarmId = intent.getIntExtra(
+            AlarmScheduler.EXTRA_ALARM_ID,
+            AlarmRingingService.currentRingingAlarmId
+        )
+
+        setContent {
+            MustWakeAlarmTheme {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = OledBlack
+                ) {
+                    var alarm by remember { mutableStateOf<AlarmEntity?>(null) }
+                    var isLoaded by remember { mutableStateOf(false) }
+
+                    LaunchedEffect(alarmId) {
+                        alarm = withContext(Dispatchers.IO) {
+                            AlarmDatabase.getDatabase(applicationContext)
+                                .alarmDao()
+                                .getAlarmById(alarmId)
+                        }
+                        isLoaded = true
+                    }
+
+                    if (isLoaded) {
+                        RingingScreen(
+                            alarm = alarm,
+                            onAlarmDismissed = {
+                                val stopIntent = Intent(this, AlarmRingingService::class.java).apply {
+                                    action = AlarmRingingService.ACTION_STOP_ALARM
+                                }
+                                startService(stopIntent)
+                                finishAndRemoveTask()
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Intercept and block physical volume buttons before system volume UI reacts
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (AlarmRingingService.isVolumeLocked) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_VOLUME_DOWN,
+                KeyEvent.KEYCODE_VOLUME_UP,
+                KeyEvent.KEYCODE_VOLUME_MUTE,
+                KeyEvent.KEYCODE_CAMERA -> return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (AlarmRingingService.isVolumeLocked) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_VOLUME_DOWN,
+                KeyEvent.KEYCODE_VOLUME_UP,
+                KeyEvent.KEYCODE_VOLUME_MUTE -> return true
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+}
