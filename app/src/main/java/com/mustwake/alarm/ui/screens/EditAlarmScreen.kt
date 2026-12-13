@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.mustwake.alarm.data.AlarmEntity
 import com.mustwake.alarm.data.Difficulty
 import com.mustwake.alarm.data.MissionType
+import com.mustwake.alarm.data.QuizBank
 import com.mustwake.alarm.ui.theme.*
 import java.util.Calendar
 import kotlin.math.roundToInt
@@ -80,6 +81,12 @@ fun EditAlarmScreen(
     }
     var missionCount by remember {
         mutableIntStateOf(existingAlarm?.missionCount ?: 3)
+    }
+
+    // Live sample problem for the selected Math difficulty
+    var sampleRefreshKey by remember { mutableIntStateOf(0) }
+    val sampleMathProblem = remember(difficulty, sampleRefreshKey) {
+        QuizBank.generateMathProblem(difficulty)
     }
 
     var previewPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
@@ -344,6 +351,44 @@ fun EditAlarmScreen(
                                             selectedContainerColor = WarmAmber,
                                             selectedLabelColor = OledBlack
                                         )
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // Live Difficulty Sample Preview Box
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(SurfaceDark)
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column {
+                                    Text(
+                                        text = "SAMPLE (${difficulty.name})",
+                                        color = TextSecondary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "${sampleMathProblem.expression} = ${sampleMathProblem.answer}",
+                                        color = WarmAmber,
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { sampleRefreshKey++ }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Refresh,
+                                        contentDescription = "New Sample",
+                                        tint = TextSecondary
                                     )
                                 }
                             }
