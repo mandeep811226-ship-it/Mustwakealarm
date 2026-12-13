@@ -1,0 +1,309 @@
+package com.mustwake.alarm.service
+
+import android.app.*
+import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.*
+import androidx.core.app.NotificationCompat
+import androidx.media3.common.AudioAttributes as Media3AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import com.mustwake.alarm.AlarmRingingActivity
+import com.mustwake.alarm.R
+import com.mustwake.alarm.data.AlarmDatabase
+import com.mustwake.alarm.data.AlarmEntity
+import kotlinx.coroutines.*
+import kotlin.math.roundToInt
+
+class AlarmRingingService : Service() {
+
+    companion object {
+        const val ACTION_START_ALARM = "com.mustwake.alarm.ACTION_START_ALARM"
+        const val ACTION_STOP_ALARM = "com.mustwake.alarm.ACTION_STOP_ALARM"
+        const val CHANNEL_ID = "mustwake_alarm_ringing_channel"
+        const val NOTIFICATION_ID = 9001
+
+        @Volatile
+        var currentRingingAlarmId: Int = -1
+            private set
+
+        @Volatile
+        var isVolumeLocked: Boolean = true
+            private set
+    }
+
+    private var exoPlayer: ExoPlayer? = null
+    private var vibrator: Vibrator? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private var volumeGuardJob: Job? = null
+    private var targetStreamVolume: Int = 7
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP_ALARM -> {
+                stopAlarmAndShutdown()
+                return START_NOT_STICKY
+            }
+            ACTION_START_ALARM -> {
+                val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
+                if (alarmId != -1) {
+                    currentRingingAlarmId = alarmId
+                    startForegroundWithLockscreenIntent(alarmId, "Wake Up!")
+                    acquireScreenWakeLock()
+
+                    serviceScope.launch {
+                        val alarm = withContext(Dispatchers.IO) {
+                            AlarmDatabase.getDatabase(applicationContext).alarmDao().getAlarmById(alarmId)
+                        }
+                        if (alarm != null) {
+                            isVolumeLocked = alarm.lockVolumeButtons
+                            startForegroundWithLockscreenIntent(alarmId, alarm.label)
+                            startAudioAndVolumeLock(alarm)
+                            if (alarm.vibrate) startVibration()
+                            launchRingingActivity(alarmId)
+                        } else {
+                            // Fallback if alarm record not found
+                            isVolumeLocked = true
+                            startFallbackAudio()
+                            launchRingingActivity(alarmId)
+                        }
+                    }
+                }
+            }
+        }
+        return START_STICKY
+    }
+
+    private fun startAudioAndVolumeLock(alarm: AlarmEntity) {
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+        targetStreamVolume = ((alarm.targetVolumePercent / 100f) * maxVol)
+            .roundToInt()
+            .coerceIn(1, maxVol)
+
+        // Immediately set alarm stream to target volume
+        audioManager.setStreamVolume(AudioManager.STREAM_ALARM, targetStreamVolume, 0)
+
+        // Start continuous volume lock monitor (prevents volume slider or Bluetooth from lowering sound)
+        volumeGuardJob?.cancel()
+        volumeGuardJob = serviceScope.launch {
+            while (isActive) {
+                if (alarm.lockVolumeButtons) {
+                    val current = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
+                    if (current != targetStreamVolume) {
+                        audioManager.setStreamVolume(AudioManager.STREAM_ALARM, targetStreamVolume, 0)
+                    }
+                }
+                delay(250L)
+            }
+        }
+
+        // Build ExoPlayer routed specifically to USAGE_ALARM (loudspeaker override)
+        releasePlayer()
+        val media3AudioAttrs = Media3AudioAttributes.Builder()
+            .setUsage(C.USAGE_ALARM)
+            .setContentType(C.AUDIO_CONTENT_TYPE_SONIFICATION)
+            .build()
+
+        val player = ExoPlayer.Builder(this).build().apply {
+            setAudioAttributes(media3AudioAttrs, false)
+            repeatMode = Player.REPEAT_MODE_ONE
+        }
+
+        val audioUri = resolveAudioUri(alarm.customAudioUri)
+        player.setMediaItem(MediaItem.fromUri(audioUri))
+        player.addListener(object : Player.Listener {
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                // If custom file was moved or deleted, seamlessly fall back to system alarm ringtone
+                val fallbackUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                player.setMediaItem(MediaItem.fromUri(fallbackUri))
+                player.prepare()
+                player.play()
+            }
+        })
+
+        // Handle gradual volume fade-in
+        val fadeSeconds = alarm.gradualFadeInSeconds
+        if (fadeSeconds > 0) {
+            player.volume = 0.15f
+            player.prepare()
+            player.play()
+            serviceScope.launch {
+                val steps = fadeSeconds * 4
+                for (i in 1..steps) {
+                    delay(250L)
+                    val fraction = 0.15f + (0.85f * (i.toFloat() / steps))
+                    player.volume = fraction.coerceIn(0.15f, 1.0f)
+                }
+                player.volume = 1.0f
+            }
+        } else {
+            player.volume = 1.0f
+            player.prepare()
+            player.play()
+        }
+
+        exoPlayer = player
+    }
+
+    private fun startFallbackAudio() {
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+        audioManager.setStreamVolume(AudioManager.STREAM_ALARM, maxVol, 0)
+
+        releasePlayer()
+        val attrs = Media3AudioAttributes.Builder()
+            .setUsage(C.USAGE_ALARM)
+            .setContentType(C.AUDIO_CONTENT_TYPE_SONIFICATION)
+            .build()
+
+        val fallbackUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+
+        exoPlayer = ExoPlayer.Builder(this).build().apply {
+            setAudioAttributes(attrs, false)
+            repeatMode = Player.REPEAT_MODE_ONE
+            setMediaItem(MediaItem.fromUri(fallbackUri))
+            prepare()
+            play()
+        }
+    }
+
+    private fun resolveAudioUri(customUriString: String?): Uri {
+        if (!customUriString.isNullOrBlank()) {
+            return Uri.parse(customUriString)
+        }
+        return RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+    }
+
+    private fun startVibration() {
+        vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
+            vm.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+        }
+
+        val pattern = longArrayOf(0, 600, 400, 600, 400)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val audioAttrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .build()
+            vibrator?.vibrate(VibrationEffect.createWaveform(pattern, 0), audioAttrs)
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator?.vibrate(pattern, 0)
+        }
+    }
+
+    private fun launchRingingActivity(alarmId: Int) {
+        val fullScreenIntent = Intent(this, AlarmRingingActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+        }
+        startActivity(fullScreenIntent)
+    }
+
+    private fun startForegroundWithLockscreenIntent(alarmId: Int, label: String) {
+        val fullScreenIntent = Intent(this, AlarmRingingActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+        }
+        val fullScreenPendingIntent = PendingIntent.getActivity(
+            this,
+            alarmId,
+            fullScreenIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("MustWake Alarm")
+            .setContentText(label.ifBlank { "Complete your wake-up mission to stop" })
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setFullScreenIntent(fullScreenPendingIntent, true)
+            .build()
+
+        startForeground(NOTIFICATION_ID, notification)
+    }
+
+    private fun acquireScreenWakeLock() {
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        @Suppress("DEPRECATION")
+        wakeLock = pm.newWakeLock(
+            PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+            "MustWakeAlarm::RingingScreenLock"
+        ).apply {
+            acquire(15 * 60 * 1000L) // 15-minute safety ceiling
+        }
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                getString(R.string.alarm_service_channel_name),
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = getString(R.string.alarm_service_channel_desc)
+                setSound(null, null) // ExoPlayer manages the audio stream directly
+                enableVibration(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    private fun releasePlayer() {
+        exoPlayer?.stop()
+        exoPlayer?.release()
+        exoPlayer = null
+    }
+
+    private fun stopAlarmAndShutdown() {
+        currentRingingAlarmId = -1
+        volumeGuardJob?.cancel()
+        releasePlayer()
+        vibrator?.cancel()
+        if (wakeLock?.isHeld == true) {
+            wakeLock?.release()
+        }
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        currentRingingAlarmId = -1
+        volumeGuardJob?.cancel()
+        releasePlayer()
+        vibrator?.cancel()
+        if (wakeLock?.isHeld == true) {
+            wakeLock?.release()
+        }
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+}
