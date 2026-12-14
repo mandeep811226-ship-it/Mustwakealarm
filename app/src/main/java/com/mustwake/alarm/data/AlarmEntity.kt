@@ -34,10 +34,14 @@ data class AlarmEntity(
     val gradualFadeInSeconds: Int = 15,
     val lockVolumeButtons: Boolean = true,
     val vibrate: Boolean = true,
-    // Mission settings
+    // Mission settings (supports up to 100 problems)
     val missionType: MissionType = MissionType.MATH,
     val difficulty: Difficulty = Difficulty.MEDIUM,
-    val missionCount: Int = 3
+    val missionCount: Int = 3,
+    // Post-wake-up backup check: 0 = Off, or 3, 5, 10 minutes after main mission
+    val backupCheckMinutes: Int = 5,
+    // Minimum 10 questions for the one-time backup mission if check is missed
+    val backupMissionCount: Int = 10
 ) {
     fun getFormattedTime(): String {
         val amPm = if (hour < 12) "AM" else "PM"
