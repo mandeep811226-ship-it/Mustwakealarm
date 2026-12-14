@@ -1,13 +1,16 @@
 package com.mustwake.alarm.ui.screens
 
 import android.content.Intent
+import android.os.Build
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.*
@@ -21,6 +24,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -29,6 +33,7 @@ import com.mustwake.alarm.data.AlarmEntity
 import com.mustwake.alarm.data.Difficulty
 import com.mustwake.alarm.data.MissionType
 import com.mustwake.alarm.service.AlarmRingingService
+import com.mustwake.alarm.service.AlarmScheduler
 import com.mustwake.alarm.ui.components.MathMissionView
 import com.mustwake.alarm.ui.components.QuizMissionView
 import com.mustwake.alarm.ui.theme.*
@@ -37,9 +42,18 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private enum class RingingStage {
+    MAIN_MISSION,
+    WAITING_BACKUP_DELAY,
+    CONFIRM_AWAKE_PROMPT,
+    BACKUP_MISSION,
+    FINISHED
+}
+
 @Composable
 fun RingingScreen(
     alarm: AlarmEntity?,
+    isBackupMission: Boolean = false,
     onAlarmDismissed: () -> Unit
 ) {
     val context = LocalContext.current
@@ -48,15 +62,29 @@ fun RingingScreen(
     var currentTime by remember { mutableStateOf(formatCurrentTime()) }
     var isAudioPausedForSolving by remember { mutableStateOf(false) }
     var idleSecondsLeft by remember { mutableIntStateOf(0) }
-    var isDismissed by remember { mutableStateOf(false) }
+
+    val configuredBackupMinutes = alarm?.backupCheckMinutes ?: 5
+    val configuredBackupCount = (alarm?.backupMissionCount ?: 10).coerceAtLeast(10)
+
+    var stage by remember {
+        mutableStateOf(
+            if (isBackupMission) RingingStage.BACKUP_MISSION else RingingStage.MAIN_MISSION
+        )
+    }
+    var delaySecondsRemaining by remember { mutableIntStateOf(configuredBackupMinutes * 60) }
+    var confirmSecondsRemaining by remember { mutableIntStateOf(45) }
 
     val missionType = alarm?.missionType ?: MissionType.MATH
     val difficulty = alarm?.difficulty ?: Difficulty.MEDIUM
-    val missionCount = alarm?.missionCount ?: 3
+    val activeMissionCount = when (stage) {
+        RingingStage.BACKUP_MISSION -> configuredBackupCount
+        else -> alarm?.missionCount ?: 3
+    }
     val label = alarm?.label ?: "WAKE UP!"
 
     fun pauseAudioForSolving() {
-        if (isDismissed || missionType == MissionType.NONE) return
+        val canPause = stage == RingingStage.MAIN_MISSION || stage == RingingStage.BACKUP_MISSION
+        if (!canPause || missionType == MissionType.NONE) return
         idleSecondsLeft = 12
         if (!isAudioPausedForSolving) {
             isAudioPausedForSolving = true
@@ -68,7 +96,8 @@ fun RingingScreen(
     }
 
     fun resumeAudioImmediately() {
-        if (isDismissed) return
+        val canResume = stage == RingingStage.MAIN_MISSION || stage == RingingStage.BACKUP_MISSION
+        if (!canResume) return
         idleSecondsLeft = 0
         if (isAudioPausedForSolving) {
             isAudioPausedForSolving = false
@@ -79,10 +108,30 @@ fun RingingScreen(
         }
     }
 
-    // If user tries to close, minimize, or switch away from the mission window, blast audio again!
-    DisposableEffect(lifecycleOwner) {
+    fun onMissionCleared() {
+        isAudioPausedForSolving = false
+        idleSecondsLeft = 0
+        if (stage == RingingStage.MAIN_MISSION && configuredBackupMinutes > 0 && missionType != MissionType.NONE) {
+            // Stop main ringing sound and enter the one-time Post-Wake-Up Check countdown
+            val stopIntent = Intent(context, AlarmRingingService::class.java).apply {
+                action = AlarmRingingService.ACTION_STOP_ALARM
+            }
+            context.startService(stopIntent)
+            delaySecondsRemaining = configuredBackupMinutes * 60
+            stage = RingingStage.WAITING_BACKUP_DELAY
+        } else {
+            // Either backup mission finished (one-time per alarm) or backup check is Off
+            stage = RingingStage.FINISHED
+            onAlarmDismissed()
+        }
+    }
+
+    // If user tries to close, minimize, or switch away during an active mission, blast audio again
+    DisposableEffect(lifecycleOwner, stage) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+            if ((event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) &&
+                (stage == RingingStage.MAIN_MISSION || stage == RingingStage.BACKUP_MISSION)
+            ) {
                 resumeAudioImmediately()
             }
         }
@@ -100,9 +149,9 @@ fun RingingScreen(
         }
     }
 
-    // 12-second anti-sleep countdown while audio is paused for solving
-    LaunchedEffect(isAudioPausedForSolving, idleSecondsLeft) {
-        if (isAudioPausedForSolving && !isDismissed) {
+    // 12-second anti-sleep timer while audio is paused during a mission
+    LaunchedEffect(isAudioPausedForSolving, idleSecondsLeft, stage) {
+        if (isAudioPausedForSolving && (stage == RingingStage.MAIN_MISSION || stage == RingingStage.BACKUP_MISSION)) {
             if (idleSecondsLeft > 0) {
                 delay(1000L)
                 idleSecondsLeft -= 1
@@ -110,6 +159,158 @@ fun RingingScreen(
                 resumeAudioImmediately()
             }
         }
+    }
+
+    // Post-wake-up delay countdown (3, 5, or 10 minutes)
+    LaunchedEffect(stage, delaySecondsRemaining) {
+        if (stage == RingingStage.WAITING_BACKUP_DELAY) {
+            if (delaySecondsRemaining > 0) {
+                delay(1000L)
+                delaySecondsRemaining -= 1
+            } else {
+                confirmSecondsRemaining = 45
+                stage = RingingStage.CONFIRM_AWAKE_PROMPT
+            }
+        }
+    }
+
+    // 45-second window to tap "I'M AWAKE" before triggering the 10+ question backup alarm
+    LaunchedEffect(stage, confirmSecondsRemaining) {
+        if (stage == RingingStage.CONFIRM_AWAKE_PROMPT) {
+            if (confirmSecondsRemaining > 0) {
+                delay(1000L)
+                confirmSecondsRemaining -= 1
+            } else {
+                // Missed check-in -> launch one-time backup mission (10+ questions, same mission type)
+                stage = RingingStage.BACKUP_MISSION
+                val alarmId = alarm?.id ?: AlarmRingingService.currentRingingAlarmId
+                if (alarmId != -1) {
+                    val backupIntent = Intent(context, AlarmRingingService::class.java).apply {
+                        action = AlarmRingingService.ACTION_START_BACKUP_ALARM
+                        putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        context.startForegroundService(backupIntent)
+                    } else {
+                        context.startService(backupIntent)
+                    }
+                }
+            }
+        }
+    }
+
+    // Waiting for Post-Wake-Up Check screen
+    if (stage == RingingStage.WAITING_BACKUP_DELAY) {
+        val mins = delaySecondsRemaining / 60
+        val secs = delaySecondsRemaining % 60
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(OledBlack)
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.CheckCircle,
+                contentDescription = null,
+                tint = MintSuccess,
+                modifier = Modifier.size(64.dp)
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "Main Mission Cleared!",
+                color = TextPrimary,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Post-Wake-Up Check in ${String.format("%02d:%02d", mins, secs)}",
+                color = WarmAmber,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Stay up and moving. If you miss the check-in, a $configuredBackupCount-question backup alarm will ring once.",
+                color = TextSecondary,
+                fontSize = 14.sp,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(28.dp))
+            OutlinedButton(
+                onClick = {
+                    stage = RingingStage.FINISHED
+                    onAlarmDismissed()
+                },
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Text("Hide Waiting Screen", color = TextPrimary)
+            }
+        }
+        return
+    }
+
+    // Confirmation Prompt ("I'M AWAKE")
+    if (stage == RingingStage.CONFIRM_AWAKE_PROMPT) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(OledBlack)
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.NotificationsActive,
+                contentDescription = null,
+                tint = WarmAmber,
+                modifier = Modifier.size(68.dp)
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "POST-WAKE-UP CHECK",
+                color = WarmAmber,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Are You Still Awake?",
+                color = TextPrimary,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Tap below within ${confirmSecondsRemaining}s or the $configuredBackupCount-question backup alarm will start.",
+                color = TextSecondary,
+                fontSize = 15.sp,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(32.dp))
+            Button(
+                onClick = {
+                    stage = RingingStage.FINISHED
+                    onAlarmDismissed()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = MintSuccess)
+            ) {
+                Text(
+                    text = "I'M AWAKE • ALL GOOD",
+                    color = OledBlack,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+        return
     }
 
     val infiniteTransition = rememberInfiniteTransition(label = "pulse")
@@ -127,8 +328,7 @@ fun RingingScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(OledBlack)
-            .pointerInput(missionType) {
-                // Any touch on the mission screen pauses audio & resets the 12-second solve timer
+            .pointerInput(missionType, stage) {
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -142,7 +342,6 @@ fun RingingScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Top Header: Audio Status Pill + Live Clock
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             val statusBg = if (isAudioPausedForSolving) {
                 WarmAmber.copy(alpha = 0.22f)
@@ -171,6 +370,8 @@ fun RingingScreen(
                 Text(
                     text = if (isAudioPausedForSolving) {
                         "SOLVING PAUSE • RESUMES IN ${idleSecondsLeft}s"
+                    } else if (stage == RingingStage.BACKUP_MISSION) {
+                        "BACKUP MISSION ($activeMissionCount) • VOLUME LOCKED"
                     } else if (missionType != MissionType.NONE) {
                         "TAP MISSION TO PAUSE SOUND"
                     } else {
@@ -199,64 +400,55 @@ fun RingingScreen(
             )
 
             Text(
-                text = label,
+                text = if (stage == RingingStage.BACKUP_MISSION) "$label (Backup)" else label,
                 fontSize = 18.sp,
                 color = WarmAmber,
                 fontWeight = FontWeight.SemiBold
             )
         }
 
-        // Center: Wake-Up Mission Card
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
             contentAlignment = Alignment.Center
         ) {
-            when (missionType) {
-                MissionType.MATH -> {
-                    MathMissionView(
-                        difficulty = difficulty,
-                        totalProblems = missionCount,
-                        onAllSolved = {
-                            isDismissed = true
-                            onAlarmDismissed()
-                        }
-                    )
-                }
-                MissionType.QUIZ -> {
-                    QuizMissionView(
-                        totalQuestions = missionCount,
-                        onAllSolved = {
-                            isDismissed = true
-                            onAlarmDismissed()
-                        }
-                    )
-                }
-                MissionType.NONE -> {
-                    Button(
-                        onClick = {
-                            isDismissed = true
-                            onAlarmDismissed()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(68.dp),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ElectricCoral)
-                    ) {
-                        Text(
-                            text = "STOP ALARM",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
+            key(stage) {
+                when (missionType) {
+                    MissionType.MATH -> {
+                        MathMissionView(
+                            difficulty = difficulty,
+                            totalProblems = activeMissionCount,
+                            onAllSolved = { onMissionCleared() }
                         )
+                    }
+                    MissionType.QUIZ -> {
+                        QuizMissionView(
+                            totalQuestions = activeMissionCount,
+                            onAllSolved = { onMissionCleared() }
+                        )
+                    }
+                    MissionType.NONE -> {
+                        Button(
+                            onClick = { onMissionCleared() },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(68.dp),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = ElectricCoral)
+                        ) {
+                            Text(
+                                text = "STOP ALARM",
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Bottom Footer
         Text(
             text = if (missionType == MissionType.NONE) "" else "Closing or idling re-triggers the alarm automatically",
             color = TextSecondary,
