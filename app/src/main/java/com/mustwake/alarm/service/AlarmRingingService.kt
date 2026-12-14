@@ -25,14 +25,20 @@ class AlarmRingingService : Service() {
 
     companion object {
         const val ACTION_START_ALARM = "com.mustwake.alarm.ACTION_START_ALARM"
+        const val ACTION_START_BACKUP_ALARM = "com.mustwake.alarm.ACTION_START_BACKUP_ALARM"
         const val ACTION_STOP_ALARM = "com.mustwake.alarm.ACTION_STOP_ALARM"
         const val ACTION_PAUSE_FOR_SOLVING = "com.mustwake.alarm.ACTION_PAUSE_FOR_SOLVING"
         const val ACTION_RESUME_RINGING = "com.mustwake.alarm.ACTION_RESUME_RINGING"
+        const val EXTRA_IS_BACKUP_MISSION = "EXTRA_IS_BACKUP_MISSION"
         const val CHANNEL_ID = "mustwake_alarm_ringing_channel"
         const val NOTIFICATION_ID = 9001
 
         @Volatile
         var currentRingingAlarmId: Int = -1
+            private set
+
+        @Volatile
+        var isBackupMissionActive: Boolean = false
             private set
 
         @Volatile
@@ -80,12 +86,15 @@ class AlarmRingingService : Service() {
                     if (shouldVibrate) startVibration()
                 }
             }
-            ACTION_START_ALARM -> {
+            ACTION_START_ALARM, ACTION_START_BACKUP_ALARM -> {
                 val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
+                val asBackup = intent.action == ACTION_START_BACKUP_ALARM
                 if (alarmId != -1) {
                     currentRingingAlarmId = alarmId
+                    isBackupMissionActive = asBackup
                     isPausedForSolving = false
-                    startForegroundWithLockscreenIntent(alarmId, "Wake Up!")
+                    val initialTitle = if (asBackup) "Backup Check Missed — Wake Up!" else "Wake Up!"
+                    startForegroundWithLockscreenIntent(alarmId, initialTitle, asBackup)
                     acquireScreenWakeLock()
 
                     serviceScope.launch {
@@ -95,15 +104,20 @@ class AlarmRingingService : Service() {
                         if (alarm != null) {
                             isVolumeLocked = alarm.lockVolumeButtons
                             shouldVibrate = alarm.vibrate
-                            startForegroundWithLockscreenIntent(alarmId, alarm.label)
+                            val displayLabel = if (asBackup) {
+                                "${alarm.label} (Backup Check)"
+                            } else {
+                                alarm.label
+                            }
+                            startForegroundWithLockscreenIntent(alarmId, displayLabel, asBackup)
                             startAudioAndVolumeLock(alarm)
                             if (alarm.vibrate) startVibration()
-                            launchRingingActivity(alarmId)
+                            launchRingingActivity(alarmId, asBackup)
                         } else {
                             isVolumeLocked = true
                             shouldVibrate = true
                             startFallbackAudio()
-                            launchRingingActivity(alarmId)
+                            launchRingingActivity(alarmId, asBackup)
                         }
                     }
                 }
@@ -233,20 +247,22 @@ class AlarmRingingService : Service() {
         }
     }
 
-    private fun launchRingingActivity(alarmId: Int) {
+    private fun launchRingingActivity(alarmId: Int, isBackup: Boolean) {
         val fullScreenIntent = Intent(this, AlarmRingingActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+            putExtra(EXTRA_IS_BACKUP_MISSION, isBackup)
         }
         startActivity(fullScreenIntent)
     }
 
-    private fun startForegroundWithLockscreenIntent(alarmId: Int, label: String) {
+    private fun startForegroundWithLockscreenIntent(alarmId: Int, label: String, isBackup: Boolean) {
         val fullScreenIntent = Intent(this, AlarmRingingActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+            putExtra(EXTRA_IS_BACKUP_MISSION, isBackup)
         }
         val fullScreenPendingIntent = PendingIntent.getActivity(
             this,
@@ -305,6 +321,7 @@ class AlarmRingingService : Service() {
 
     private fun stopAlarmAndShutdown() {
         currentRingingAlarmId = -1
+        isBackupMissionActive = false
         isPausedForSolving = false
         volumeGuardJob?.cancel()
         releasePlayer()
@@ -316,17 +333,17 @@ class AlarmRingingService : Service() {
         stopSelf()
     }
 
-    // Swipe-Away Guard: re-launches the ringing screen if swiped from Recent Apps while ringing
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
         val activeId = currentRingingAlarmId
+        val backupFlag = isBackupMissionActive
         if (activeId != -1) {
-            startForegroundWithLockscreenIntent(activeId, "Complete mission to stop alarm")
-            launchRingingActivity(activeId)
+            startForegroundWithLockscreenIntent(activeId, "Complete mission to stop alarm", backupFlag)
+            launchRingingActivity(activeId, backupFlag)
             serviceScope.launch {
                 delay(500L)
                 if (currentRingingAlarmId == activeId) {
-                    launchRingingActivity(activeId)
+                    launchRingingActivity(activeId, backupFlag)
                 }
             }
         }
@@ -334,6 +351,7 @@ class AlarmRingingService : Service() {
 
     override fun onDestroy() {
         currentRingingAlarmId = -1
+        isBackupMissionActive = false
         isPausedForSolving = false
         volumeGuardJob?.cancel()
         releasePlayer()
