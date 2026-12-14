@@ -27,7 +27,6 @@ class AlarmRingingActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Ensure activity wakes screen and shows above keyguard/lockscreen
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
@@ -40,16 +39,19 @@ class AlarmRingingActivity : ComponentActivity() {
                     WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
         )
 
-        // Block hardware/gesture back button
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                // Intentionally blocked until mission is solved
+                // Blocked until mission is solved
             }
         })
 
         val alarmId = intent.getIntExtra(
             AlarmScheduler.EXTRA_ALARM_ID,
             AlarmRingingService.currentRingingAlarmId
+        )
+        val isBackupMission = intent.getBooleanExtra(
+            AlarmRingingService.EXTRA_IS_BACKUP_MISSION,
+            AlarmRingingService.isBackupMissionActive
         )
 
         setContent {
@@ -73,6 +75,7 @@ class AlarmRingingActivity : ComponentActivity() {
                     if (isLoaded) {
                         RingingScreen(
                             alarm = alarm,
+                            isBackupMission = isBackupMission,
                             onAlarmDismissed = {
                                 val stopIntent = Intent(this, AlarmRingingService::class.java).apply {
                                     action = AlarmRingingService.ACTION_STOP_ALARM
@@ -87,7 +90,6 @@ class AlarmRingingActivity : ComponentActivity() {
         }
     }
 
-    // Intercept and block physical volume buttons before system volume UI reacts
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (AlarmRingingService.isVolumeLocked) {
             when (event.keyCode) {
