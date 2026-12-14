@@ -15,6 +15,7 @@ data class QuizQuestion(
 
 object QuizBank {
 
+    // Generates fresh random arithmetic equations every time with no fixed question list
     fun generateMathProblem(difficulty: Difficulty): MathProblem {
         return when (difficulty) {
             Difficulty.EASY -> {
@@ -133,6 +134,10 @@ object QuizBank {
     )
 
     fun getRandomQuestions(count: Int): List<QuizQuestion> {
-        return defaultQuestions.shuffled().take(count.coerceAtMost(defaultQuestions.size))
+        val result = mutableListOf<QuizQuestion>()
+        while (result.size < count) {
+            result.addAll(defaultQuestions.shuffled())
+        }
+        return result.take(count)
     }
 }
