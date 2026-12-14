@@ -316,6 +316,22 @@ class AlarmRingingService : Service() {
         stopSelf()
     }
 
+    // Swipe-Away Guard: re-launches the ringing screen if swiped from Recent Apps while ringing
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        val activeId = currentRingingAlarmId
+        if (activeId != -1) {
+            startForegroundWithLockscreenIntent(activeId, "Complete mission to stop alarm")
+            launchRingingActivity(activeId)
+            serviceScope.launch {
+                delay(500L)
+                if (currentRingingAlarmId == activeId) {
+                    launchRingingActivity(activeId)
+                }
+            }
+        }
+    }
+
     override fun onDestroy() {
         currentRingingAlarmId = -1
         isPausedForSolving = false
