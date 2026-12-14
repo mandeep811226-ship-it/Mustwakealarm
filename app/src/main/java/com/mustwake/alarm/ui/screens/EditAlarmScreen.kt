@@ -80,10 +80,15 @@ fun EditAlarmScreen(
         mutableStateOf(existingAlarm?.difficulty ?: Difficulty.MEDIUM)
     }
     var missionCount by remember {
-        mutableIntStateOf(existingAlarm?.missionCount ?: 3)
+        mutableIntStateOf((existingAlarm?.missionCount ?: 3).coerceIn(1, 100))
+    }
+    var backupCheckMinutes by remember {
+        mutableIntStateOf(existingAlarm?.backupCheckMinutes ?: 5)
+    }
+    var backupMissionCount by remember {
+        mutableIntStateOf((existingAlarm?.backupMissionCount ?: 10).coerceAtLeast(10))
     }
 
-    // Live sample problem for the selected Math difficulty
     var sampleRefreshKey by remember { mutableIntStateOf(0) }
     val sampleMathProblem = remember(difficulty, sampleRefreshKey) {
         QuizBank.generateMathProblem(difficulty)
@@ -108,7 +113,9 @@ fun EditAlarmScreen(
             vibrate = vibrate,
             missionType = missionType,
             difficulty = difficulty,
-            missionCount = missionCount
+            missionCount = missionCount.coerceIn(1, 100),
+            backupCheckMinutes = backupCheckMinutes,
+            backupMissionCount = backupMissionCount.coerceAtLeast(10)
         )
     }
 
@@ -357,7 +364,6 @@ fun EditAlarmScreen(
 
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            // Live Difficulty Sample Preview Box
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -369,7 +375,7 @@ fun EditAlarmScreen(
                             ) {
                                 Column {
                                     Text(
-                                        text = "SAMPLE (${difficulty.name})",
+                                        text = "SAMPLE (${difficulty.name}) • FRESH NUMBERS DAILY",
                                         color = TextSecondary,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold
@@ -394,16 +400,17 @@ fun EditAlarmScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "Problems to solve: $missionCount",
+                                text = "Questions to solve: $missionCount",
                                 color = TextPrimary,
-                                fontSize = 14.sp
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
@@ -418,9 +425,95 @@ fun EditAlarmScreen(
                                     fontSize = 18.sp
                                 )
                                 IconButton(
-                                    onClick = { if (missionCount < 10) missionCount++ }
+                                    onClick = { if (missionCount < 100) missionCount++ }
                                 ) {
                                     Icon(Icons.Default.AddCircleOutline, null, tint = TextPrimary)
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(5, 10, 25, 50, 100).forEach { preset ->
+                                FilterChip(
+                                    selected = missionCount == preset,
+                                    onClick = { missionCount = preset },
+                                    label = { Text("$preset", fontSize = 12.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = ElectricCoral,
+                                        selectedLabelColor = Color.White
+                                    )
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 14.dp),
+                            color = Color.White.copy(alpha = 0.08f)
+                        )
+
+                        // Post-Wake-Up Backup Check (Once per alarm)
+                        Text(
+                            text = "Post-Wake-Up Backup Check (Once)",
+                            color = TextPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp
+                        )
+                        Text(
+                            text = "Asks 'I'm Awake' after delay; if missed, runs $backupMissionCount+ backup questions once.",
+                            color = TextSecondary,
+                            fontSize = 12.sp
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(0 to "Off", 3 to "3m", 5 to "5m", 10 to "10m").forEach { (mins, textLabel) ->
+                                FilterChip(
+                                    selected = backupCheckMinutes == mins,
+                                    onClick = { backupCheckMinutes = mins },
+                                    label = { Text(textLabel, fontSize = 12.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MintSuccess,
+                                        selectedLabelColor = OledBlack
+                                    )
+                                )
+                            }
+                        }
+
+                        if (backupCheckMinutes > 0) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Backup questions (min 10): $backupMissionCount",
+                                    color = TextPrimary,
+                                    fontSize = 13.sp
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(
+                                        onClick = { if (backupMissionCount > 10) backupMissionCount-- }
+                                    ) {
+                                        Icon(Icons.Default.RemoveCircleOutline, null, tint = TextPrimary)
+                                    }
+                                    Text(
+                                        text = "$backupMissionCount",
+                                        color = MintSuccess,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 16.sp
+                                    )
+                                    IconButton(
+                                        onClick = { if (backupMissionCount < 100) backupMissionCount++ }
+                                    ) {
+                                        Icon(Icons.Default.AddCircleOutline, null, tint = TextPrimary)
+                                    }
                                 }
                             }
                         }
