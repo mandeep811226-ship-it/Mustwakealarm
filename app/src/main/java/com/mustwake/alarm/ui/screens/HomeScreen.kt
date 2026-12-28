@@ -343,6 +343,25 @@ fun HomeScreen(
                         )
                     }
                     HorizontalDivider()
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Active-session uninstall protection", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "When enabled in Android Accessibility settings, MustWake detects common uninstall screens during an active wake-verification session and covers them with a protection screen. Android may still allow bypasses.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.AccessibilityNew, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Configure Accessibility Protection")
+                        }
+                    }
+                    HorizontalDivider()
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,

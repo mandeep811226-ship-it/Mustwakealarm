@@ -1,0 +1,121 @@
+package com.mustwake.alarm.service
+
+import android.accessibilityservice.AccessibilityService
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.view.Gravity
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.widget.FrameLayout
+import android.widget.TextView
+import android.os.Handler
+import android.os.Looper
+
+/**
+ * Best-effort, opt-in friction against ordinary uninstall flows while wake verification
+ * is active. It never reads or stores screen content; event text is inspected in-memory
+ * only for uninstall-related labels.
+ *
+ * Android can disable Accessibility, enter Safe Mode, or use other system paths, so this
+ * is not equivalent to Device Owner uninstall blocking.
+ */
+class ActiveSessionProtectionService : AccessibilityService() {
+    private val handler = Handler(Looper.getMainLooper())
+    private var protectionView: FrameLayout? = null
+    private var windowManager: WindowManager? = null
+
+    private val sessionWatcher = object : Runnable {
+        override fun run() {
+            if (!WakeVerificationStore.hasAnyActiveSession(this@ActiveSessionProtectionService)) {
+                removeProtectionView()
+            }
+            if (protectionView != null) handler.postDelayed(this, SESSION_POLL_MS)
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null) return
+        if (!WakeVerificationStore.hasAnyActiveSession(this)) {
+            removeProtectionView()
+            return
+        }
+
+        val text = buildString {
+            event.text.forEach { append(it).append(' ') }
+            event.contentDescription?.let { append(it) }
+        }.lowercase()
+
+        val uninstallFlow = text.contains("uninstall") ||
+            text.contains("remove app") ||
+            text.contains("remove application") ||
+            text.contains("uninstall updates")
+
+        if (uninstallFlow) {
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            showProtectionView()
+        }
+    }
+
+    override fun onInterrupt() = Unit
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        removeProtectionView()
+        super.onDestroy()
+    }
+
+    private fun showProtectionView() {
+        if (protectionView != null || !WakeVerificationStore.hasAnyActiveSession(this)) return
+        val manager = windowManager ?: return
+        val panel = FrameLayout(this).apply {
+            setBackgroundColor(Color.rgb(12, 14, 18))
+            isClickable = true
+            isFocusable = true
+            val message = TextView(this@ActiveSessionProtectionService).apply {
+                text = "MUSTWAKE SESSION ACTIVE\n\nComplete your wake verification and press I'M AWAKE to release protection.\n\nThis screen will close when the session ends."
+                setTextColor(Color.WHITE)
+                textSize = 20f
+                gravity = Gravity.CENTER
+                setPadding(40, 48, 40, 48)
+            }
+            addView(
+                message,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+        }
+        runCatching {
+            manager.addView(panel, params)
+            protectionView = panel
+            handler.postDelayed(sessionWatcher, SESSION_POLL_MS)
+        }
+    }
+
+    private fun removeProtectionView() {
+        val view = protectionView ?: return
+        protectionView = null
+        runCatching { windowManager?.removeView(view) }
+        handler.removeCallbacks(sessionWatcher)
+    }
+
+    private companion object {
+        const val SESSION_POLL_MS = 1_000L
+    }
+}

@@ -2,4 +2,5 @@
     <string name="app_name">MustWake Alarm</string>
     <string name="alarm_service_channel_name">MustWake Alarm Service</string>
     <string name="alarm_service_channel_desc">Active un-bypassable alarm ringing notifications</string>
+    <string name="active_session_protection_description">Detect common app uninstall screens and display a MustWake protection screen only while wake verification is active.</string>
 </resources>

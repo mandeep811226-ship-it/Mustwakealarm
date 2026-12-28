@@ -178,6 +178,19 @@ object WakeVerificationStore {
     @Synchronized
     fun hasActiveSession(context: Context, alarmId: Int): Boolean = load(context, alarmId) != null
 
+    /** True while at least one persisted wake-verification session remains active. */
+    @Synchronized
+    fun hasAnyActiveSession(context: Context): Boolean {
+        migrateLegacySession(context)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return prefs.all.keys.asSequence()
+            .filter { it.startsWith(KEY_PREFIX) && it.endsWith(KEY_STAGE_SUFFIX) }
+            .any { key ->
+                val stage = prefs.getString(key, null)
+                stage in VALID_STAGES
+            }
+    }
+
     /** Refreshes active notifications after the user's reminder preference changes. */
     @Synchronized
     fun refreshNotifications(context: Context) {
