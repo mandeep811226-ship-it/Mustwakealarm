@@ -66,13 +66,14 @@ fun QuizMissionView(
                 Text(
                     text = "QUESTION ${currentIndex + 1}",
                     color = WarmAmber,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
                 )
                 Text(
                     text = "${currentIndex + 1} / ${questions.size}",
                     color = MintSuccess,
-                    fontSize = 14.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -96,7 +97,7 @@ fun QuizMissionView(
 
             Text(
                 text = currentQuestion.question,
-                fontSize = 20.sp,
+                fontSize = 19.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = TextPrimary,
                 lineHeight = 26.sp
