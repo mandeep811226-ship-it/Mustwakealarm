@@ -11,20 +11,25 @@ import kotlinx.coroutines.launch
 class BootReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
-            intent.action == "android.intent.action.QUICKBOOT_POWERON"
-        ) {
-            val pendingResult = goAsync()
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    val dao = AlarmDatabase.getDatabase(context).alarmDao()
-                    val enabledAlarms = dao.getEnabledAlarms()
-                    enabledAlarms.forEach { alarm ->
-                        AlarmScheduler.scheduleAlarm(context, alarm)
-                    }
-                } finally {
-                    pendingResult.finish()
+        val supportedActions = setOf(
+            Intent.ACTION_BOOT_COMPLETED,
+            "android.intent.action.QUICKBOOT_POWERON",
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+            "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
+        )
+        if (intent.action !in supportedActions) return
+
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val dao = AlarmDatabase.getDatabase(context).alarmDao()
+                dao.getEnabledAlarms().forEach { alarm ->
+                    AlarmScheduler.scheduleAlarm(context, alarm)
                 }
+            } finally {
+                pendingResult.finish()
             }
         }
     }
