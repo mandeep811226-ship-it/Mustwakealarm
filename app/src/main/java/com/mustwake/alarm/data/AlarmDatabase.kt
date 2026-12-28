@@ -103,7 +103,7 @@ abstract class AlarmDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: AlarmDatabase? = null
 
-        private val MIGRATION_1_2 = object : Migration(1, 2) {
+        internal val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
                     """
