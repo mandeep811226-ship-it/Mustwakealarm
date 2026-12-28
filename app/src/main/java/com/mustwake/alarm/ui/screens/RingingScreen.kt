@@ -34,6 +34,7 @@ import com.mustwake.alarm.data.Difficulty
 import com.mustwake.alarm.data.MissionType
 import com.mustwake.alarm.service.AlarmRingingService
 import com.mustwake.alarm.service.AlarmScheduler
+import com.mustwake.alarm.service.WakeVerificationStore
 import com.mustwake.alarm.ui.components.MathMissionView
 import com.mustwake.alarm.ui.components.QuizMissionView
 import com.mustwake.alarm.ui.theme.*
@@ -66,13 +67,38 @@ fun RingingScreen(
     val configuredBackupMinutes = alarm?.backupCheckMinutes ?: 5
     val configuredBackupCount = (alarm?.backupMissionCount ?: 10).coerceAtLeast(10)
 
-    var stage by remember {
+    val alarmId = alarm?.id ?: AlarmRingingService.currentRingingAlarmId
+    val restoredSession = remember(alarmId, isBackupMission) {
+        if (isBackupMission) null else WakeVerificationStore.load(context, alarmId)
+    }
+    var stage by remember(alarmId, isBackupMission) {
         mutableStateOf(
-            if (isBackupMission) RingingStage.BACKUP_MISSION else RingingStage.MAIN_MISSION
+            when {
+                isBackupMission -> RingingStage.BACKUP_MISSION
+                restoredSession?.stage == WakeVerificationStore.STAGE_WAITING -> RingingStage.WAITING_BACKUP_DELAY
+                restoredSession?.stage == WakeVerificationStore.STAGE_CONFIRM -> RingingStage.CONFIRM_AWAKE_PROMPT
+                restoredSession?.stage == WakeVerificationStore.STAGE_BACKUP -> RingingStage.BACKUP_MISSION
+                else -> RingingStage.MAIN_MISSION
+            }
         )
     }
-    var delaySecondsRemaining by remember { mutableIntStateOf(configuredBackupMinutes * 60) }
-    var confirmSecondsRemaining by remember { mutableIntStateOf(45) }
+    var phaseDeadlineAt by remember(alarmId, isBackupMission) {
+        mutableLongStateOf(restoredSession?.deadlineAtMillis ?: 0L)
+    }
+    var delaySecondsRemaining by remember {
+        mutableIntStateOf(
+            if (stage == RingingStage.WAITING_BACKUP_DELAY) {
+                (((phaseDeadlineAt - System.currentTimeMillis()).coerceAtLeast(0L) + 999L) / 1000L).toInt()
+            } else configuredBackupMinutes * 60
+        )
+    }
+    var confirmSecondsRemaining by remember {
+        mutableIntStateOf(
+            if (stage == RingingStage.CONFIRM_AWAKE_PROMPT) {
+                (((phaseDeadlineAt - System.currentTimeMillis()).coerceAtLeast(0L) + 999L) / 1000L).toInt()
+            } else 45
+        )
+    }
 
     val missionType = alarm?.missionType ?: MissionType.MATH
     val difficulty = alarm?.difficulty ?: Difficulty.MEDIUM
@@ -118,9 +144,17 @@ fun RingingScreen(
             }
             context.startService(stopIntent)
             delaySecondsRemaining = configuredBackupMinutes * 60
+            phaseDeadlineAt = System.currentTimeMillis() + configuredBackupMinutes * 60_000L
+            WakeVerificationStore.save(
+                context,
+                alarmId,
+                WakeVerificationStore.STAGE_WAITING,
+                phaseDeadlineAt
+            )
             stage = RingingStage.WAITING_BACKUP_DELAY
         } else {
             // Either backup mission finished (one-time per alarm) or backup check is Off
+            WakeVerificationStore.clear(context, alarmId)
             stage = RingingStage.FINISHED
             onAlarmDismissed()
         }
@@ -164,11 +198,18 @@ fun RingingScreen(
     // Post-wake-up delay countdown (3, 5, or 10 minutes)
     LaunchedEffect(stage, delaySecondsRemaining) {
         if (stage == RingingStage.WAITING_BACKUP_DELAY) {
+            delaySecondsRemaining = (((phaseDeadlineAt - System.currentTimeMillis()).coerceAtLeast(0L) + 999L) / 1000L).toInt()
             if (delaySecondsRemaining > 0) {
                 delay(1000L)
-                delaySecondsRemaining -= 1
             } else {
                 confirmSecondsRemaining = 45
+                phaseDeadlineAt = System.currentTimeMillis() + 45_000L
+                WakeVerificationStore.save(
+                    context,
+                    alarmId,
+                    WakeVerificationStore.STAGE_CONFIRM,
+                    phaseDeadlineAt
+                )
                 stage = RingingStage.CONFIRM_AWAKE_PROMPT
             }
         }
@@ -177,13 +218,18 @@ fun RingingScreen(
     // 45-second window to tap "I'M AWAKE" before triggering the 10+ question backup alarm
     LaunchedEffect(stage, confirmSecondsRemaining) {
         if (stage == RingingStage.CONFIRM_AWAKE_PROMPT) {
+            confirmSecondsRemaining = (((phaseDeadlineAt - System.currentTimeMillis()).coerceAtLeast(0L) + 999L) / 1000L).toInt()
             if (confirmSecondsRemaining > 0) {
                 delay(1000L)
-                confirmSecondsRemaining -= 1
             } else {
                 // Missed check-in -> launch one-time backup mission (10+ questions, same mission type)
                 stage = RingingStage.BACKUP_MISSION
-                val alarmId = alarm?.id ?: AlarmRingingService.currentRingingAlarmId
+                WakeVerificationStore.save(
+                    context,
+                    alarmId,
+                    WakeVerificationStore.STAGE_BACKUP,
+                    0L
+                )
                 if (alarmId != -1) {
                     val backupIntent = Intent(context, AlarmRingingService::class.java).apply {
                         action = AlarmRingingService.ACTION_START_BACKUP_ALARM
@@ -286,6 +332,7 @@ fun RingingScreen(
             Spacer(modifier = Modifier.height(32.dp))
             Button(
                 onClick = {
+                    WakeVerificationStore.clear(context, alarmId)
                     stage = RingingStage.FINISHED
                     onAlarmDismissed()
                 },
