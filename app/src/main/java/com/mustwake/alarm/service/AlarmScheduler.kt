@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import com.mustwake.alarm.MainActivity
 import com.mustwake.alarm.data.AlarmEntity
+import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -24,6 +25,7 @@ object AlarmScheduler {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+            MustWakeDiagnostics.record(context, level = "ERROR", category = "PERMISSION", event = "exact_alarm_permission_missing", details = "Alarm could not be scheduled", alarmId = alarm.id)
             return false
         }
 
@@ -45,8 +47,14 @@ object AlarmScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val alarmClockInfo = AlarmManager.AlarmClockInfo(triggerTimeMillis, showIntent)
-        alarmManager.setAlarmClock(alarmClockInfo, pendingIntent)
-        return true
+        return try {
+            alarmManager.setAlarmClock(alarmClockInfo, pendingIntent)
+            MustWakeDiagnostics.record(context, category = "SCHEDULING", event = "alarm_scheduled", details = "triggerAtMillis=$triggerTimeMillis", alarmId = alarm.id)
+            true
+        } catch (error: RuntimeException) {
+            MustWakeDiagnostics.record(context, level = "ERROR", category = "SCHEDULING", event = "alarm_schedule_failed", details = error.toString(), alarmId = alarm.id)
+            false
+        }
     }
 
     fun cancelAlarm(context: Context, alarmId: Int) {
@@ -60,6 +68,7 @@ object AlarmScheduler {
         )
         alarmManager.cancel(pendingIntent)
         pendingIntent.cancel()
+        MustWakeDiagnostics.record(context, category = "SCHEDULING", event = "alarm_cancelled", alarmId = alarmId)
     }
 
     /**
