@@ -163,7 +163,7 @@ fun PermissionSetupScreen(
                     Spacer(modifier = Modifier.width(14.dp))
                     Column {
                         Text(
-                            text = if (status.allCriticalGranted) "All Protections Active" else "Action Needed for 100% Reliability",
+                            text = if (status.allCriticalGranted) "All Protections Active" else "Action Needed for Alarm Scheduling",
                             color = TextPrimary,
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp
@@ -187,18 +187,19 @@ fun PermissionSetupScreen(
                 onActionClick = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        }
+                        runCatching { context.startActivity(intent) }
                     }
-                    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                    }
-                    runCatching { context.startActivity(intent) }
                 }
             )
 
             // 4. Exact Alarms
             PermissionItemCard(
                 icon = Icons.Default.AlarmOn,
-                title = "4. Exact Alarms & Reminders",
+                title = "2. Exact Alarms & Reminders",
                 description = "Allows MustWake to schedule alarms at their intended time, subject to Android and device restrictions.",
                 isGranted = status.exactAlarmGranted,
                 buttonText = "Configure",
@@ -245,7 +246,7 @@ fun PermissionSetupScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "5. Lockscreen & Auto-Start (Xiaomi/Realme/Vivo)",
+                            text = "Device-specific background settings (Xiaomi/Realme/Vivo)",
                             color = TextPrimary,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 14.sp
