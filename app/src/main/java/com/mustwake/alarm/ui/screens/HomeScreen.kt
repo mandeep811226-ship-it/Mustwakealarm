@@ -1,5 +1,8 @@
 package com.mustwake.alarm.ui.screens
 
+import android.content.Intent
+import android.provider.Settings
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -341,6 +344,25 @@ fun HomeScreen(
                                     .edit().putBoolean("alarm_protection_enabled", enabled).apply()
                             }
                         )
+                    }
+                    HorizontalDivider()
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Active-session uninstall protection", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "When enabled in Android Accessibility settings, MustWake detects common uninstall screens during an active wake-verification session and covers them with a protection screen. Android may still allow bypasses.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Shield, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Configure Accessibility Protection")
+                        }
                     }
                     HorizontalDivider()
                     Row(
