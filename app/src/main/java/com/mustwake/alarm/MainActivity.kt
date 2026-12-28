@@ -93,25 +93,28 @@ fun MustWakeAppContent(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(permissionSnapshot.allCriticalGranted) {
-        if (permissionSnapshot.allCriticalGranted) {
-            WakeVerificationStore.pendingBackupAlarmId(context)?.let { alarmId ->
-                val backupIntent = Intent(context, AlarmRingingService::class.java).apply {
-                    action = AlarmRingingService.ACTION_START_BACKUP_ALARM
-                    putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
-                }
-                runCatching { context.startForegroundService(backupIntent) }
-                    .onFailure { error ->
-                        com.mustwake.alarm.diagnostics.MustWakeDiagnostics.record(
-                            context,
-                            level = "ERROR",
-                            category = "WAKE_CHECK",
-                            event = "backup_recovery_service_start_failed",
-                            details = error.toString(),
-                            alarmId = alarmId
-                        )
-                    }
+    // A due backup stage is already persisted. Recover it on a user-visible
+    // app launch even if POST_NOTIFICATIONS was denied: Android permits a
+    // foreground service to run without that runtime permission (its FGS
+    // notification may be hidden from the notification drawer). Gating audio
+    // recovery on notification permission could strand a due backup mission.
+    LaunchedEffect(Unit) {
+        WakeVerificationStore.pendingBackupAlarmId(context)?.let { alarmId ->
+            val backupIntent = Intent(context, AlarmRingingService::class.java).apply {
+                action = AlarmRingingService.ACTION_START_BACKUP_ALARM
+                putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
             }
+            runCatching { context.startForegroundService(backupIntent) }
+                .onFailure { error ->
+                    com.mustwake.alarm.diagnostics.MustWakeDiagnostics.record(
+                        context,
+                        level = "ERROR",
+                        category = "WAKE_CHECK",
+                        event = "backup_recovery_service_start_failed",
+                        details = error.toString(),
+                        alarmId = alarmId
+                    )
+                }
         }
     }
 
