@@ -44,6 +44,15 @@ class ActiveSessionProtectionService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+        ) return
+
+        // Ignore System UI (notification shade / Quick Settings) and all unrelated apps.
+        // Only inspect Android package-installer and Settings screens for uninstall labels.
+        val sourcePackage = event.packageName?.toString() ?: return
+        if (sourcePackage !in UNINSTALL_SOURCE_PACKAGES) return
+
         if (!WakeVerificationStore.hasAnyActiveSession(this)) {
             removeProtectionView()
             return
@@ -85,7 +94,7 @@ class ActiveSessionProtectionService : AccessibilityService() {
                 gravity = Gravity.CENTER
                 setPadding(40, 48, 40, 48)
                 val message = TextView(this@ActiveSessionProtectionService).apply {
-                    text = "MUSTWAKE SESSION ACTIVE\\n\\nComplete your wake verification and press I'M AWAKE to release protection.\\n\\nUninstall is blocked while this session remains active."
+                    text = "MUSTWAKE SESSION ACTIVE\n\nComplete your wake verification and press I'M AWAKE to release protection.\n\nUninstall attempts are being blocked while this session remains active."
                     setTextColor(Color.WHITE)
                     textSize = 20f
                     gravity = Gravity.CENTER
@@ -146,5 +155,12 @@ class ActiveSessionProtectionService : AccessibilityService() {
 
     private companion object {
         const val SESSION_POLL_MS = 1_000L
+
+        val UNINSTALL_SOURCE_PACKAGES = setOf(
+            "com.android.settings",
+            "com.android.packageinstaller",
+            "com.google.android.packageinstaller",
+            "com.google.android.permissioncontroller"
+        )
     }
 }
