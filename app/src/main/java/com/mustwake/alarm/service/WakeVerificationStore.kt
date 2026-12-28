@@ -116,13 +116,20 @@ object WakeVerificationStore {
         val completed = prefs.getInt(completedKey(alarmId), 0) + 1
         val mode = prefs.getString(modeKey(alarmId), "PERSISTENT") ?: "PERSISTENT"
         val maxRounds = prefs.getInt(maxRoundsKey(alarmId), 4).coerceIn(1, 10)
-        MustWakeDiagnostics.record(context, category = "WAKE_CHECK", event = "backup_round_completed", details = "completed=$completed mode=$mode maxRounds=$maxRounds", alarmId = alarmId)
-        if (mode == "LIMITED" && completed >= maxRounds) {
+        val intervalMinutes = prefs.getInt(intervalKey(alarmId), 5).coerceIn(1, 60)
+        val decision = WakeVerificationRoundPolicy.afterCompletedRound(
+            mode = mode,
+            completedRounds = completed,
+            maxRounds = maxRounds,
+            intervalMinutes = intervalMinutes,
+            nowMillis = nowMillis
+        )
+        MustWakeDiagnostics.record(context, category = "WAKE_CHECK", event = "backup_round_completed", details = "completed=$completed mode=$mode maxRounds=$maxRounds nextDeadline=${decision.nextDeadlineAtMillis}", alarmId = alarmId)
+        if (decision.stopVerification) {
             clear(context, alarmId)
             return false
         }
-        val intervalMinutes = prefs.getInt(intervalKey(alarmId), 5).coerceIn(1, 60)
-        val deadline = nowMillis + intervalMinutes * 60_000L
+        val deadline = decision.nextDeadlineAtMillis
         val saved = prefs.edit()
             .putInt(completedKey(alarmId), completed)
             .putString(stageKey(alarmId), STAGE_WAITING)
