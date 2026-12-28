@@ -13,7 +13,6 @@ import android.widget.TextView
 import android.content.Intent
 import android.widget.Button
 import com.mustwake.alarm.AlarmRingingActivity
-import com.mustwake.alarm.service.AlarmScheduler
 import android.os.Handler
 import android.os.Looper
 
@@ -50,11 +49,6 @@ class ActiveSessionProtectionService : AccessibilityService() {
             event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
         ) return
 
-        // Ignore System UI (notification shade / Quick Settings) and all unrelated apps.
-        // Only inspect Android package-installer and Settings screens for uninstall labels.
-        val sourcePackage = event.packageName?.toString() ?: return
-        if (sourcePackage !in UNINSTALL_SOURCE_PACKAGES) return
-
         if (!WakeVerificationStore.hasAnyActiveSession(this)) {
             removeProtectionView()
             return
@@ -62,15 +56,15 @@ class ActiveSessionProtectionService : AccessibilityService() {
 
         val text = buildString {
             event.text.forEach { append(it).append(' ') }
-            event.contentDescription?.let { append(it) }
-        }.lowercase()
+            event.contentDescription?.let { append(it).append(' ') }
+        }
 
-        val uninstallFlow = text.contains("uninstall") ||
-            text.contains("remove app") ||
-            text.contains("remove application") ||
-            text.contains("uninstall updates")
-
-        if (uninstallFlow) {
+        // Do not hard-code installer package names: OEMs (including Vivo/Funtouch OS)
+        // can use their own package for the uninstall confirmation screen. Match the
+        // uninstall UI wording instead, while excluding System UI, notification shade,
+        // launcher and Quickstep packages to avoid unrelated overlays.
+        val sourcePackage = event.packageName?.toString()
+        if (UninstallEventMatcher.matches(sourcePackage, text)) {
             performGlobalAction(GLOBAL_ACTION_BACK)
             showProtectionView()
         }
@@ -235,12 +229,5 @@ class ActiveSessionProtectionService : AccessibilityService() {
 
     private companion object {
         const val SESSION_POLL_MS = 1_000L
-
-        val UNINSTALL_SOURCE_PACKAGES = setOf(
-            "com.android.settings",
-            "com.android.packageinstaller",
-            "com.google.android.packageinstaller",
-            "com.google.android.permissioncontroller"
-        )
     }
 }
