@@ -47,10 +47,10 @@ interface AlarmOccurrenceDao {
     @Query("SELECT * FROM alarm_occurrences WHERE occurrenceId = :occurrenceId LIMIT 1")
     suspend fun getOccurrence(occurrenceId: String): AlarmOccurrenceEntity?
 
-    @Query("SELECT * FROM alarm_occurrences WHERE alarmId = :alarmId AND state = 'ringing' ORDER BY scheduledAtMillis DESC LIMIT 1")
+    @Query("SELECT * FROM alarm_occurrences WHERE alarmId = :alarmId AND state IN ('starting', 'ringing') ORDER BY scheduledAtMillis DESC LIMIT 1")
     suspend fun getActiveOccurrence(alarmId: Int): AlarmOccurrenceEntity?
 
-    @Query("UPDATE alarm_occurrences SET missionProgress = :progress, updatedAtMillis = :updatedAtMillis WHERE occurrenceId = :occurrenceId AND state = 'ringing'")
+    @Query("UPDATE alarm_occurrences SET missionProgress = :progress, updatedAtMillis = :updatedAtMillis WHERE occurrenceId = :occurrenceId AND state IN ('starting', 'ringing')")
     suspend fun saveMissionProgress(occurrenceId: String, progress: String, updatedAtMillis: Long): Int
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertOccurrence(occurrence: AlarmOccurrenceEntity): Long
