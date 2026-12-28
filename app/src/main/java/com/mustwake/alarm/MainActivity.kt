@@ -18,6 +18,7 @@ import com.mustwake.alarm.data.AlarmEntity
 import com.mustwake.alarm.service.AlarmRingingService
 import com.mustwake.alarm.service.AlarmPreviewStore
 import com.mustwake.alarm.service.AlarmScheduler
+import com.mustwake.alarm.service.WakeVerificationStore
 import com.mustwake.alarm.ui.screens.EditAlarmScreen
 import com.mustwake.alarm.ui.screens.HomeScreen
 import com.mustwake.alarm.ui.screens.PermissionSetupScreen
@@ -74,6 +75,20 @@ fun MustWakeAppContent(
     val initialPerms = remember { checkAllAlarmPermissions(context) }
     var showPermissionScreen by remember { mutableStateOf(!initialPerms.allCriticalGranted) }
     var isFirstLaunchOnboarding by remember { mutableStateOf(!initialPerms.allCriticalGranted) }
+
+    // A backup stage can survive a process crash/reboot even if its receiver could
+    // not start the foreground service. Recover it only after a user-visible app launch.
+    LaunchedEffect(initialPerms.allCriticalGranted) {
+        if (initialPerms.allCriticalGranted) {
+            WakeVerificationStore.pendingBackupAlarmId(context)?.let { alarmId ->
+                val backupIntent = Intent(context, AlarmRingingService::class.java).apply {
+                    action = AlarmRingingService.ACTION_START_BACKUP_ALARM
+                    putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+                }
+                context.startForegroundService(backupIntent)
+            }
+        }
+    }
 
     var editingAlarm by remember { mutableStateOf<AlarmEntity?>(null) }
     var isCreatingNew by remember { mutableStateOf(false) }
