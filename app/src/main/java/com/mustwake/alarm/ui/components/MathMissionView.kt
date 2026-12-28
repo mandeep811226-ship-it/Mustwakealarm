@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mustwake.alarm.data.MissionProgress
 import com.mustwake.alarm.data.Difficulty
 import com.mustwake.alarm.data.QuizBank
 import com.mustwake.alarm.ui.theme.*
@@ -25,13 +26,17 @@ import com.mustwake.alarm.ui.theme.*
 fun MathMissionView(
     difficulty: Difficulty,
     totalProblems: Int,
+    initialProgress: MissionProgress? = null,
+    onProgressChanged: (MissionProgress) -> Unit = {},
     onAllSolved: () -> Unit
 ) {
-    var currentIndex by remember { mutableIntStateOf(1) }
-    var problem by remember(currentIndex) {
-        mutableStateOf(QuizBank.generateMathProblem(difficulty))
+    var currentIndex by remember { mutableIntStateOf(initialProgress?.takeIf { it.kind == "math" }?.index ?: 1) }
+    var problem by remember {
+        mutableStateOf(initialProgress?.takeIf { it.kind == "math" }?.let {
+            com.mustwake.alarm.data.MathProblem(it.expression, it.answer)
+        } ?: QuizBank.generateMathProblem(difficulty))
     }
-    var userInput by remember { mutableStateOf("") }
+    var userInput by remember { mutableStateOf(initialProgress?.input.orEmpty()) }
     var isWrong by remember { mutableStateOf(false) }
 
     fun submitAnswer() {
@@ -43,10 +48,13 @@ fun MathMissionView(
                 onAllSolved()
             } else {
                 currentIndex++
+                problem = QuizBank.generateMathProblem(difficulty)
+                onProgressChanged(MissionProgress("math", currentIndex, totalProblems, "", problem.expression, problem.answer))
             }
         } else {
             isWrong = true
             userInput = ""
+            onProgressChanged(MissionProgress("math", currentIndex, totalProblems, "", problem.expression, problem.answer))
         }
     }
 
@@ -156,6 +164,7 @@ fun MathMissionView(
                                                 if (userInput.length < 7) userInput += key
                                             }
                                         }
+                                        onProgressChanged(MissionProgress("math", currentIndex, totalProblems, userInput, problem.expression, problem.answer))
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
