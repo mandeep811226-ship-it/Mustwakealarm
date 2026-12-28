@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -287,7 +288,7 @@ fun EditAlarmScreen(
                                     .size(48.dp)
                                     .clip(CircleShape)
                                     .background(if (isSelected) ElectricCoral else SurfaceDark)
-                                    .clickable(role = Role.Checkbox) {
+                                    .toggleable(value = isSelected, role = Role.Checkbox) {
                                         selectedDays = if (isSelected) {
                                             selectedDays - dayInt
                                         } else {
