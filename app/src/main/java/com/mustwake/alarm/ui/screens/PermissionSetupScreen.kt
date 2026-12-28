@@ -37,7 +37,8 @@ import com.mustwake.alarm.ui.theme.*
 
 data class PermissionStatusSnapshot(
     val notificationsGranted: Boolean,
-    val exactAlarmGranted: Boolean
+    val exactAlarmGranted: Boolean,
+    val fullScreenIntentGranted: Boolean
 ) {
     val allCriticalGranted: Boolean
         get() = notificationsGranted && exactAlarmGranted
@@ -60,9 +61,17 @@ fun checkAllAlarmPermissions(context: Context): PermissionStatusSnapshot {
         true
     }
 
+    val fullScreenIntentGranted = if (Build.VERSION.SDK_INT >= 34) {
+        val notificationManager = context.getSystemService(android.app.NotificationManager::class.java)
+        notificationManager.canUseFullScreenIntent()
+    } else {
+        true
+    }
+
     return PermissionStatusSnapshot(
         notificationsGranted = notificationsGranted,
-        exactAlarmGranted = exactAlarmGranted
+        exactAlarmGranted = exactAlarmGranted,
+        fullScreenIntentGranted = fullScreenIntentGranted
     )
 }
 
@@ -203,6 +212,23 @@ fun PermissionSetupScreen(
                     }
                 }
             )
+
+            // Android 14+ treats full-screen alarm access as a separate special app access.
+            if (Build.VERSION.SDK_INT >= 34 && !status.fullScreenIntentGranted) {
+                PermissionItemCard(
+                    icon = Icons.Default.NotificationsActive,
+                    title = "Full-Screen Alarm Display",
+                    description = "Optional but recommended. Without this access, Android shows an alarm notification that you must tap to open.",
+                    isGranted = false,
+                    buttonText = "Allow Display",
+                    onActionClick = {
+                        val intent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+                            data = Uri.parse("package:${context.packageName}")
+                        }
+                        runCatching { context.startActivity(intent) }
+                    }
+                )
+            }
 
             // 5. Extra OEM Lockscreen / Auto-Start Shortcut
             Card(
