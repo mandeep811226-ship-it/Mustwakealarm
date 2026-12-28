@@ -112,8 +112,8 @@ interface DiagnosticEventDao {
     @Query("SELECT * FROM diagnostic_events ORDER BY timestampMillis DESC LIMIT :limit")
     fun observeRecent(limit: Int = 500): Flow<List<DiagnosticEventEntity>>
 
-    @Query("SELECT * FROM diagnostic_events WHERE timestampMillis >= :sinceMillis ORDER BY timestampMillis ASC")
-    suspend fun getSince(sinceMillis: Long): List<DiagnosticEventEntity>
+    @Query("SELECT * FROM diagnostic_events WHERE timestampMillis >= :sinceMillis ORDER BY timestampMillis DESC LIMIT :limit")
+    suspend fun getSince(sinceMillis: Long, limit: Int): List<DiagnosticEventEntity>
 
     @Query("DELETE FROM diagnostic_events WHERE timestampMillis < :cutoffMillis")
     suspend fun deleteOlderThan(cutoffMillis: Long): Int
