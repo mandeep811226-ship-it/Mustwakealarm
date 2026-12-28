@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,7 +89,7 @@ fun QuizMissionView(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
                             .background(bgColor)
-                            .clickable {
+                            .clickable(role = Role.Button) {
                                 if (index == currentQuestion.correctIndex) {
                                     wrongOptionIndex = null
                                     if (currentIndex + 1 >= questions.size) {
@@ -104,7 +105,8 @@ fun QuizMissionView(
                                     }
                                 }
                             }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                            .heightIn(min = 52.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val letter = ('A' + index)
