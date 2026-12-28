@@ -1,0 +1,126 @@
+package com.mustwake.alarm.ui.screens
+
+import android.content.Intent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Material3
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mustwake.alarm.data.AlarmDatabase
+import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
+import com.mustwake.alarm.ui.theme.ElectricCoral
+import com.mustwake.alarm.ui.theme.MintSuccess
+import com.mustwake.alarm.ui.theme.SurfaceCard
+import com.mustwake.alarm.ui.theme.TextPrimary
+import com.mustwake.alarm.ui.theme.TextSecondary
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DiagnosticsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val dao = androidx.compose.runtime.remember { AlarmDatabase.getDatabase(context).diagnosticEventDao() }
+    val events by dao.observeRecent(500).collectAsState(initial = emptyList())
+    val formatter = SimpleDateFormat("MMM dd HH:mm:ss", Locale.ROOT)
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Diagnostic log", color = TextPrimary, fontWeight = FontWeight.Bold) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary) } },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.background)
+            )
+        },
+        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.background
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceCard)
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("LOCAL DIAGNOSTICS", color = ElectricCoral, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Stores up to ${MustWakeDiagnostics.MAX_EVENTS} events for up to ${MustWakeDiagnostics.RETENTION_DAYS} days.", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("Export includes the last four days. Logs stay on this device unless you choose to share the report.", color = TextSecondary, fontSize = 12.sp)
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                val report = MustWakeDiagnostics.exportText(context, 4)
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "MustWake diagnostic report — last 4 days")
+                                    putExtra(Intent.EXTRA_TEXT, report)
+                                }
+                                context.startActivity(Intent.createChooser(send, "Share diagnostic report"))
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null)
+                        Spacer(Modifier.height(1.dp))
+                        Text("Export last 4 days")
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text("RECENT EVENTS · ${events.size}", color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(events, key = { it.id }) { event ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = SurfaceCard)
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("${event.level} · ${event.category}", color = if (event.level == "ERROR") ElectricCoral else if (event.level == "WARN") Color(0xFFFFB74D) else MintSuccess, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(formatter.format(Date(event.timestampMillis)), color = TextSecondary, fontSize = 10.sp)
+                            }
+                            Text(event.event, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            if (event.details.isNotBlank()) Text(event.details, color = TextSecondary, fontSize = 11.sp)
+                            event.alarmId?.let { Text("Alarm ID: $it", color = TextSecondary, fontSize = 10.sp) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
