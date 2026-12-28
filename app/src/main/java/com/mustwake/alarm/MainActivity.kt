@@ -121,9 +121,23 @@ fun MustWakeAppContent(
                     }
                 },
                 onPreview = { draftAlarm ->
-                    // Preview is intentionally not persisted or scheduled as a real alarm.
-                    // A dedicated transient preview execution path is added in the alarm-engine workstream.
-                    triggerRingingService(draftAlarm.id)
+                    scope.launch {
+                        // Temporary compatibility path: isolated preview execution is tracked as a
+                        // separate alarm-engine fix so new-alarm preview remains functional meanwhile.
+                        val savedId = withContext(Dispatchers.IO) {
+                            if (draftAlarm.id == 0) {
+                                dao.insertAlarm(draftAlarm).toInt()
+                            } else {
+                                dao.updateAlarm(draftAlarm)
+                                draftAlarm.id
+                            }
+                        }
+                        val previewAlarm = draftAlarm.copy(id = savedId)
+                        editingAlarm = previewAlarm
+                        isCreatingNew = false
+                        AlarmScheduler.scheduleAlarm(context, previewAlarm)
+                        triggerRingingService(savedId)
+                    }
                 },
                 onDelete = { alarmToDelete ->
                     scope.launch {
