@@ -1,14 +1,12 @@
 package com.mustwake.alarm.ui.screens
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -39,12 +37,10 @@ import com.mustwake.alarm.ui.theme.*
 
 data class PermissionStatusSnapshot(
     val notificationsGranted: Boolean,
-    val exactAlarmGranted: Boolean,
-    val overlayGranted: Boolean,
-    val batteryUnrestricted: Boolean
+    val exactAlarmGranted: Boolean
 ) {
     val allCriticalGranted: Boolean
-        get() = notificationsGranted && exactAlarmGranted && overlayGranted && batteryUnrestricted
+        get() = notificationsGranted && exactAlarmGranted
 }
 
 fun checkAllAlarmPermissions(context: Context): PermissionStatusSnapshot {
@@ -64,20 +60,12 @@ fun checkAllAlarmPermissions(context: Context): PermissionStatusSnapshot {
         true
     }
 
-    val overlayGranted = Settings.canDrawOverlays(context)
-
-    val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-    val batteryUnrestricted = pm.isIgnoringBatteryOptimizations(context.packageName)
-
     return PermissionStatusSnapshot(
         notificationsGranted = notificationsGranted,
-        exactAlarmGranted = exactAlarmGranted,
-        overlayGranted = overlayGranted,
-        batteryUnrestricted = batteryUnrestricted
+        exactAlarmGranted = exactAlarmGranted
     )
 }
 
-@SuppressLint("BatteryLife")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PermissionSetupScreen(
@@ -172,7 +160,7 @@ fun PermissionSetupScreen(
                             fontSize = 16.sp
                         )
                         Text(
-                            text = "Grant these so Android never blocks your alarm or lockscreen math mission overnight.",
+                            text = "Grant exact-alarm access and notifications so MustWake can schedule alarms and show their fallback notifications.",
                             color = TextSecondary,
                             fontSize = 13.sp
                         )
@@ -198,43 +186,11 @@ fun PermissionSetupScreen(
                 }
             )
 
-            // 2. Display Over Other Apps (Lockscreen Takeover)
-            PermissionItemCard(
-                icon = Icons.Default.Layers,
-                title = "2. Display Over Other Apps",
-                description = "Lets the volume-locked Math/Quiz screen pop up immediately over your lockscreen.",
-                isGranted = status.overlayGranted,
-                buttonText = "Enable",
-                onActionClick = {
-                    val intent = Intent(
-                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:${context.packageName}")
-                    )
-                    context.startActivity(intent)
-                }
-            )
-
-            // 3. Unrestricted Battery
-            PermissionItemCard(
-                icon = Icons.Default.BatteryChargingFull,
-                title = "3. Unrestricted Battery",
-                description = "Prevents Android from putting MustWake Alarm to sleep while you sleep.",
-                isGranted = status.batteryUnrestricted,
-                buttonText = "Disable Limits",
-                onActionClick = {
-                    val intent = Intent(
-                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                        Uri.parse("package:${context.packageName}")
-                    )
-                    context.startActivity(intent)
-                }
-            )
-
             // 4. Exact Alarms
             PermissionItemCard(
                 icon = Icons.Default.AlarmOn,
                 title = "4. Exact Alarms & Reminders",
-                description = "Ensures your alarm triggers at the exact second even in deep Doze mode.",
+                description = "Allows MustWake to schedule alarms at their intended time, subject to Android and device restrictions.",
                 isGranted = status.exactAlarmGranted,
                 buttonText = "Configure",
                 onActionClick = {
