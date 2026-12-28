@@ -45,7 +45,7 @@ class AlarmDatabaseMigrationTest {
         legacy.close()
 
         val migrated = Room.databaseBuilder(context, AlarmDatabase::class.java, name)
-            .addMigrations(AlarmDatabase.MIGRATION_1_2, AlarmDatabase.MIGRATION_2_3, AlarmDatabase.MIGRATION_3_4)
+            .addMigrations(AlarmDatabase.MIGRATION_1_2, AlarmDatabase.MIGRATION_2_3, AlarmDatabase.MIGRATION_3_4, AlarmDatabase.MIGRATION_4_5)
             .allowMainThreadQueries().build()
         try {
             val preserved = migrated.alarmDao().getAlarmById(alarmId)
@@ -76,6 +76,22 @@ class AlarmDatabaseMigrationTest {
                 occurrence.updatedAtMillis + 2L
             )
             assertEquals(AlarmOccurrenceEntity.STATE_DISMISSED, migrated.occurrenceDao().getOccurrence(occurrence.occurrenceId)?.state)
+
+            val eventId = migrated.diagnosticEventDao().insert(
+                DiagnosticEventEntity(
+                    timestampMillis = 1_798_452_000_000L,
+                    level = "ERROR",
+                    category = "TEST",
+                    event = "migration_verified",
+                    details = "Diagnostic table survived migration",
+                    alarmId = alarmId,
+                    occurrenceId = occurrence.occurrenceId
+                )
+            )
+            val exportedEvents = migrated.diagnosticEventDao().getSince(1_798_451_999_999L)
+            assertEquals(1, exportedEvents.size)
+            assertEquals(eventId, exportedEvents.single().id)
+            assertEquals("migration_verified", exportedEvents.single().event)
         } finally {
             migrated.close()
             context.deleteDatabase(name)
