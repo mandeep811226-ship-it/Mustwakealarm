@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.mustwake.alarm.AlarmRingingActivity
+import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 
 /**
  * Persists and schedules post-wake verification independently of the ringing Activity.
@@ -55,6 +56,7 @@ object WakeVerificationStore {
             .putInt(confirmKey(alarmId), confirmationWindowSeconds.coerceIn(15, 120))
             .putInt(completedKey(alarmId), 0)
             .commit()
+        if (saved) MustWakeDiagnostics.record(context, category = "WAKE_CHECK", event = "session_saved", details = "stage=$stage mode=$mode maxRounds=$maxRounds intervalMinutes=$intervalMinutes confirmWindowSeconds=$confirmationWindowSeconds", alarmId = alarmId)
         if (saved && stage != STAGE_BACKUP) {
             schedule(context, alarmId, deadlineAtMillis, stage)
             showOngoingNotification(context, alarmId, stage)
@@ -95,6 +97,7 @@ object WakeVerificationStore {
             .commit()
         if (!saved) return null
 
+        MustWakeDiagnostics.record(context, category = "WAKE_CHECK", event = "stage_transition", details = "${current.stage} -> ${next.stage}", alarmId = alarmId)
         if (next.stage == STAGE_BACKUP) {
             cancel(context, alarmId)
             cancelOngoingNotification(context, alarmId)
@@ -113,6 +116,7 @@ object WakeVerificationStore {
         val completed = prefs.getInt(completedKey(alarmId), 0) + 1
         val mode = prefs.getString(modeKey(alarmId), "PERSISTENT") ?: "PERSISTENT"
         val maxRounds = prefs.getInt(maxRoundsKey(alarmId), 4).coerceIn(1, 10)
+        MustWakeDiagnostics.record(context, category = "WAKE_CHECK", event = "backup_round_completed", details = "completed=$completed mode=$mode maxRounds=$maxRounds", alarmId = alarmId)
         if (mode == "LIMITED" && completed >= maxRounds) {
             clear(context, alarmId)
             return false
@@ -145,6 +149,7 @@ object WakeVerificationStore {
             .commit()
         cancel(context, alarmId)
         cancelOngoingNotification(context, alarmId)
+        MustWakeDiagnostics.record(context, category = "WAKE_CHECK", event = "session_cleared", details = "Verification session cleared", alarmId = alarmId)
     }
 
     /** Returns one pending backup alarm; callers can drain again if several exist. */
