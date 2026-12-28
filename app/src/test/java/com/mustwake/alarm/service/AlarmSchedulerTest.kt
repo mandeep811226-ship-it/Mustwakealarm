@@ -78,6 +78,37 @@ class AlarmSchedulerTest {
     }
 
     @Test
+    fun repeatedReconciliationAtSameClockTimeProducesSameOccurrence() {
+        val alarm = AlarmEntity(
+            hour = 7,
+            minute = 30,
+            repeatDays = Calendar.MONDAY.toString()
+        )
+        val now = instant(12, 6, 0)
+        val first = AlarmScheduler.calculateNextTriggerTime(alarm, now, utc)
+        val second = AlarmScheduler.calculateNextTriggerTime(alarm, now, utc)
+        assertEquals(first, second)
+    }
+
+    @Test
+    fun daylightSavingGapNormalizesToFirstValidLocalTime() {
+        val newYork = TimeZone.getTimeZone("America/New_York")
+        val alarm = AlarmEntity(hour = 2, minute = 30, repeatDays = "")
+        val now = Calendar.getInstance(newYork).apply {
+            set(2026, Calendar.MARCH, 8, 0, 30, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        val next = Calendar.getInstance(newYork).apply {
+            timeInMillis = AlarmScheduler.calculateNextTriggerTime(alarm, now, newYork)
+        }
+        assertEquals(Calendar.MARCH, next.get(Calendar.MONTH))
+        assertEquals(8, next.get(Calendar.DAY_OF_MONTH))
+        assertEquals(3, next.get(Calendar.HOUR_OF_DAY))
+        assertEquals(30, next.get(Calendar.MINUTE))
+    }
+
+    @Test
     fun repeatingAlarmAtExactTargetMinuteMovesToNextMatchingWeek() {
         val alarm = AlarmEntity(
             hour = 7,
