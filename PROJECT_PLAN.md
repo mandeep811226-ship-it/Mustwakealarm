@@ -124,7 +124,7 @@ The follow-up verification is the product's strongest candidate differentiator, 
 
 - [ ] Interview at least 15 target users across students, workers, and heavy sleepers.
 - [ ] Review at least 100 recent competitor reviews and categorize complaints.
-- [ ] Test willingness to pay at ₹49/month and compare annual/lifetime alternatives.
+- [ ] Test willingness to pay at ₹50/month and ₹100/month; annual billing may be explored later, but no lifetime offer is planned.
 - [ ] Test free-tier usefulness with users who never subscribe.
 - [ ] Measure onboarding completion, alarm creation, successful ring, mission completion, wake-check completion, D1/D7 retention, paid conversion, refunds and churn.
 - [ ] Revisit positioning after closed beta; do not assume the first hypothesis is correct.
@@ -212,7 +212,7 @@ Workstreams may proceed concurrently where files and dependencies are independen
 
 ### MW-01 — Project plan and baseline / branch discipline
 
-**Goal:** establish the single source of truth and a safe implementation branch.
+**Goal:** establish the single source of truth and keep implementation on `main`.
 
 - [x] Create `PROJECT_PLAN.md` with product, market, pricing, design, architecture, roadmap and work log.
 - [x] Begin implementation directly on `main` (no PR gate for this work).
@@ -235,11 +235,11 @@ Workstreams may proceed concurrently where files and dependencies are independen
 
 ### MW-03 — Alarm permission and delivery reliability
 
-- [ ] Select one compliant exact-alarm permission strategy based on Play policy eligibility.
-- [ ] Add exact-alarm access checks, user education, denied/revoked handling and recovery.
-- [ ] Check full-screen-intent availability on Android 14+.
-- [ ] Build notification fallback with actionable controls.
-- [ ] Remove unnecessary overlay/battery-exemption requirements.
+- [x] Select `SCHEDULE_EXACT_ALARM` as the current user-granted exact-alarm strategy; `USE_EXACT_ALARM` has been removed pending a separate Play eligibility review.
+- [x] Add exact-alarm access checks to onboarding and make the scheduler report when access is unavailable; deeper runtime recovery validation remains open.
+- [x] Check full-screen-intent access on Android 14+ and avoid launching the ringing Activity when access is unavailable.
+- [x] Add a notification content-intent fallback so the user can open the ringing screen when full-screen access is unavailable.
+- [x] Remove overlay and battery-exemption permissions from the manifest and essential onboarding.
 - [ ] Validate PendingIntent identity, immutability, explicit intents and receiver export state.
 
 **Exit:** alarm delivery and permission state are visible, testable, and fail safely.
@@ -260,7 +260,7 @@ Workstreams may proceed concurrently where files and dependencies are independen
 - [ ] Persist mission progress and follow-up verification state.
 - [ ] Schedule follow-up checks independently of the current Activity lifecycle.
 - [ ] Recover safely after process death, Activity recreation, and reboot.
-- [ ] Keep preview mode isolated from real alarm records and schedules.
+- [x] Move alarm preview to transient storage with a reserved negative ID; it no longer writes to Room or schedules an AlarmManager alarm. Runtime verification remains open.
 - [ ] Add accessibility alternatives and safe dismissal paths.
 
 **Exit:** no mission or follow-up state depends solely on Compose memory; preview cannot create a real alarm.
@@ -268,7 +268,7 @@ Workstreams may proceed concurrently where files and dependencies are independen
 ### MW-06 — Product UI, themes and architecture
 
 - [x] Add semantic design tokens for Dark, Light and System Default.
-- [x] Add persisted System/Light/Dark appearance selection on the Home screen.
+- [x] Add persisted System/Light/Dark appearance selection on the Home screen and apply the saved selection to the ringing screen.
 - [ ] Audit and refine both themes across Home, Editor, Ringing, Mission and Settings screens.
 - [ ] Add ViewModels/repositories incrementally; keep scheduling logic out of composables.
 - [ ] Improve onboarding and permission explanations.
@@ -341,7 +341,7 @@ Targets such as 99.9% crash-free sessions are goals to measure, not claims to ad
 |---|---|---|
 | R-01 | Exact alarm access may be denied or revoked | Select one permission strategy, explain status, recover and provide fallback. |
 | R-02 | OEM background restrictions vary | Test real devices; avoid “guaranteed” claims. |
-| R-03 | Lifetime ₹99 pricing may underfund support | Treat as hypothesis; model costs and test recurring/annual alternatives first. |
+| R-03 | Subscription willingness to pay is unvalidated | Test ₹50/month Basic and ₹100/month Advanced with a beta cohort; no lifetime price is planned. |
 | R-04 | Paywall can damage trust | Keep basic alarm, delivery, safety, and both themes free. |
 | R-05 | Too many missions increase complexity | Ship advanced missions in measured stages after reliability. |
 | R-06 | Sleep tracking distracts from core value | Defer until validated and justified by user demand. |
@@ -363,3 +363,13 @@ Append a dated entry for every meaningful implementation, research update, test 
 - MW-01 static repository baseline is captured; its build-verification gate remains open.
 - MW-02 compatibility research: Android Developers lists AGP 8.9.1 as the minimum for API 36; the existing AGP 8.3.1 is too old. Upgrade AGP/Gradle/Kotlin/KSP/Compose as a tested compatibility set, not by changing only `compileSdk`.
 - Next: establish the pinned wrapper and compatible build toolchain, then move `compileSdk`/`targetSdk` to 36 with a reproducible build. Do not claim MW-01 fully closed until the baseline build is run.
+
+### 2026-12-28 — implementation continuation
+- Fixed the API 27 lock-screen theme attribute lint issue by moving ringing theme attributes into `values-v27`; preserved the remaining ringing window attributes in the qualified resource.
+- Updated CI so the debug APK build and lint report upload still run when lint fails, allowing independent build diagnosis.
+- Simplified permission onboarding to require only notifications and exact-alarm access; removed overlay and battery-exemption permissions from the manifest and onboarding.
+- Added a visible optional Android 14+ full-screen alarm access explanation and settings entry. The ringing service now respects full-screen-intent access and supplies a notification tap fallback.
+- Changed `AlarmScheduler.scheduleAlarm` to return whether scheduling succeeded, rather than silently hiding exact-alarm access denial.
+- Applied the saved Light/Dark/System theme selection to the ringing Activity.
+- Isolated alarm preview using transient preferences and a reserved negative ID. Preview no longer inserts or updates a Room alarm and no longer schedules a future AlarmManager trigger.
+- Latest verification run at this entry: pending; no build result claimed. The previous completed run passed unit tests but failed lint (5 errors, 31 warnings); debug APK build was skipped in that run.
