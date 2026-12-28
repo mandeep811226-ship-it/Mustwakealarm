@@ -53,6 +53,17 @@ fun HomeScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     var showThemePicker by remember { mutableStateOf(false) }
+    val hasEnabledAlarm = alarms.any { it.isEnabled }
+    val upcomingStatus = when {
+        !permStatus.allCriticalGranted -> "CHECK ACCESS"
+        !hasEnabledAlarm -> "NO ACTIVE ALARM"
+        else -> "READY"
+    }
+    val upcomingStatusColor = when {
+        !permStatus.allCriticalGranted -> WarmAmber
+        !hasEnabledAlarm -> TextSecondary
+        else -> MintSuccess
+    }
 
     var countdownText by remember(alarms) {
         mutableStateOf(AlarmScheduler.getTimeUntilNextAlarmText(alarms))
@@ -149,13 +160,13 @@ fun HomeScreen(
                     }
                     Box(
                         modifier = Modifier.clip(RoundedCornerShape(12.dp))
-                            .background(ElectricCoral.copy(alpha = 0.15f))
+                            .background(upcomingStatusColor.copy(alpha = 0.15f))
                             .padding(horizontal = 10.dp, vertical = 6.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Alarm, contentDescription = null, tint = ElectricCoral, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Alarm, contentDescription = null, tint = upcomingStatusColor, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("READY", color = ElectricCoral, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(upcomingStatus, color = upcomingStatusColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
