@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.mustwake.alarm.data.AlarmDatabase
 import com.mustwake.alarm.data.AlarmEntity
+import com.mustwake.alarm.data.AlarmOccurrenceEntity
 import com.mustwake.alarm.data.MissionProgress
 import com.mustwake.alarm.service.AlarmRingingService
 import com.mustwake.alarm.service.AlarmPreviewStore
@@ -24,6 +25,8 @@ import com.mustwake.alarm.ui.theme.MustWakeThemeMode
 import com.mustwake.alarm.ui.theme.OledBlack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 
 class AlarmRingingActivity : ComponentActivity() {
 
@@ -103,11 +106,22 @@ class AlarmRingingActivity : ComponentActivity() {
                             occurrenceId = occurrenceId,
                             initialMissionProgress = missionProgress,
                             onAlarmDismissed = {
-                                val stopIntent = Intent(this, AlarmRingingService::class.java).apply {
-                                    action = AlarmRingingService.ACTION_STOP_ALARM
+                                lifecycleScope.launch {
+                                    if (occurrenceId != null) {
+                                        withContext(Dispatchers.IO) {
+                                            AlarmDatabase.getDatabase(applicationContext).occurrenceDao().setState(
+                                                occurrenceId,
+                                                AlarmOccurrenceEntity.STATE_DISMISSED,
+                                                System.currentTimeMillis()
+                                            )
+                                        }
+                                    }
+                                    val stopIntent = Intent(this@AlarmRingingActivity, AlarmRingingService::class.java).apply {
+                                        action = AlarmRingingService.ACTION_STOP_ALARM
+                                    }
+                                    startService(stopIntent)
+                                    finishAndRemoveTask()
                                 }
-                                startService(stopIntent)
-                                finishAndRemoveTask()
                             }
                         )
                     }
