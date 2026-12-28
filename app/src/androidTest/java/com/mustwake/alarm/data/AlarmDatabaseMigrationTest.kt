@@ -11,6 +11,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -62,6 +63,7 @@ class AlarmDatabaseMigrationTest {
             )
             migrated.occurrenceDao().insertOccurrence(occurrence)
             assertEquals(occurrence, migrated.occurrenceDao().getOccurrence(occurrence.occurrenceId))
+            assertFalse(migrated.occurrenceDao().claimOccurrence(occurrence.copy(updatedAtMillis = occurrence.updatedAtMillis + 1L)))
             migrated.occurrenceDao().saveBackupMissionProgress(occurrence.occurrenceId, "backup-snapshot", occurrence.updatedAtMillis + 1L)
             assertEquals("backup-snapshot", migrated.occurrenceDao().getOccurrence(occurrence.occurrenceId)?.backupMissionProgress)
             migrated.occurrenceDao().setState(
