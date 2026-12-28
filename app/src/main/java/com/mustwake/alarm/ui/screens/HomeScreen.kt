@@ -56,6 +56,10 @@ fun HomeScreen(
     }
     var showThemePicker by remember { mutableStateOf(false) }
     var showProtectionSettings by remember { mutableStateOf(false) }
+    var alarmProtection by remember {
+        mutableStateOf(context.getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
+            .getBoolean("alarm_protection_enabled", true))
+    }
     var uninstallReminders by remember {
         mutableStateOf(context.getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
             .getBoolean("uninstall_reminders", true))
@@ -315,6 +319,29 @@ fun HomeScreen(
                         "Keep a visible reminder while a post-wake verification session is active.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Active alarm protection", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Prevent disabling or deleting an alarm while its wake verification is active.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = alarmProtection,
+                            onCheckedChange = { enabled ->
+                                alarmProtection = enabled
+                                context.getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
+                                    .edit().putBoolean("alarm_protection_enabled", enabled).apply()
+                            }
+                        )
+                    }
+                    HorizontalDivider()
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
