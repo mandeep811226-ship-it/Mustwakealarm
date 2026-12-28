@@ -239,7 +239,7 @@ Workstreams may proceed concurrently where files and dependencies are independen
 - [x] Check full-screen-intent access on Android 14+ and avoid launching the ringing Activity when access is unavailable.
 - [x] Add a notification content-intent fallback so the user can open the ringing screen when full-screen access is unavailable.
 - [x] Remove overlay and battery-exemption permissions from the manifest and essential onboarding.
-- [ ] Validate PendingIntent identity, immutability, explicit intents and receiver export state.
+- [x] Static audit of PendingIntent identity, immutability, explicit component targeting and receiver/service export state; runtime OEM/Android-version delivery validation remains open.
 
 **Exit:** alarm delivery and permission state are visible, testable, and fail safely.
 
@@ -268,10 +268,10 @@ Workstreams may proceed concurrently where files and dependencies are independen
 
 - [x] Add semantic design tokens for Dark, Light and System Default.
 - [x] Add persisted System/Light/Dark appearance selection on the Home screen and apply the saved selection to the ringing screen.
-- [ ] Audit and refine both themes across Home, Editor, Ringing, Mission and Settings screens.
+- [x] Audit semantic theme-token usage across Home, Editor, Ringing, Mission, Permission and Diagnostics screens; Light/Dark/System schemes and semantic aliases are in place. Visual contrast/accessibility validation remains open.
 - [ ] Add ViewModels/repositories incrementally; keep scheduling logic out of composables.
 - [ ] Improve onboarding and permission explanations.
-- [ ] Add accessibility, localization foundations and responsive layouts.
+- [ ] Complete accessibility semantics, large-font/screen-reader validation, localization foundations and responsive-layout checks.
 - [ ] Make free vs Plus feature labels clear without blocking essential alarm use.
 
 **Exit:** both themes are complete and consistent; core screens pass Compose UI and accessibility checks.
@@ -427,3 +427,7 @@ Append a dated entry for every meaningful implementation, research update, test 
 - Lifecycle safety pass: deleting an alarm or disabling it now clears any active post-wake verification session and cancels its pending exact alarms/ongoing notification, preventing orphaned backup checks after the user explicitly removes or disables that alarm. Commit: `af17fbf`. Runtime and device validation remain pending.
 
 - MW-04 diagnostic logging implementation: added Room schema v5 diagnostic_events table with timestamp/level/category/event/details plus optional alarm and occurrence identifiers; added local in-app Diagnostic log screen reachable from Home; added share/export for the last four days. Retention is capped at 25,000 events and seven days, whichever limit is reached first. Logs remain local until the user explicitly shares them. Wired events for alarm scheduling, exact-alarm permission failures, receiver delivery/service startup failures, boot/time-change reconciliation, wake-verification transitions and backup-round completion, plus alarm service stop. Added instrumentation coverage for diagnostic table migration and readback. Commits: `604ed06`, `9333242`, `5da7990`, `d68c44f`, `c31556c`, `1a2a4ae`, `025552d`, `75e1d2c`, `4c0ec71`, `fbb9a23`, `f036913`, `35a5307`. CI and on-device verification pending; event coverage is not yet complete for every dismissed/missed path.
+
+- Continued MW-04/MW-05 reliability work: deadline-triggered backup service now starts ringing only when that invocation successfully claims the CONFIRM→BACKUP transition, preventing duplicate deadline deliveries from restarting an active backup ring. Wake-check scheduling now logs exact-alarm denial, inexact WAITING fallback, fallback failure and general scheduling errors; notifications display the configured confirmation window and approximate next-check delay. Added alarm-dismissal and receiver-processing failure events, plus a service coroutine exception handler. Commits: `8535b0e`, `5e6bccc`, `59277e7`, `8243b23`, `3836ba6`.
+- MW-03 permission hygiene: removed broad READ_EXTERNAL_STORAGE and READ_MEDIA_AUDIO permissions because custom audio selection uses ACTION_OPEN_DOCUMENT with persistable URI permission. Static audit confirmed explicit immutable PendingIntents and non-exported internal receivers/services. Commit: `ca63c1d`.
+- CI diagnostics: unit-test, lint, debug-build and emulator-instrumentation output are now captured as downloadable build-diagnostics artifacts, and instrumentation is configured to run even if earlier verification fails. CI remains a final verification gate, not a reason to pause implementation. Commits: `d3f00b6`, `3ca6ca6`, `96c2f85`.
