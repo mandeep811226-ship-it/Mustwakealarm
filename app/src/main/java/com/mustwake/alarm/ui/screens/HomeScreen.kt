@@ -336,7 +336,7 @@ private fun AlarmCard(
     onToggle: (Boolean) -> Unit,
     onTestClick: () -> Unit
 ) {
-    val contentAlpha = if (alarm.isEnabled) 1f else 0.5f
+    val contentAlpha = if (alarm.isEnabled) 1f else 0.72f
     Card(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).clickable(role = Role.Button, onClick = onClick),
         shape = RoundedCornerShape(22.dp),
@@ -352,7 +352,14 @@ private fun AlarmCard(
                     Text(alarm.label.ifBlank { "Alarm" }, color = TextSecondary.copy(alpha = contentAlpha),
                         fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(alarm.getFormattedTime(), fontSize = 36.sp, fontWeight = FontWeight.Bold,
-                        color = TextPrimary.copy(alpha = contentAlpha))
+                        color = TextPrimary.copy(alpha = contentAlpha), maxLines = 1)
+                    Text(
+                        text = if (alarm.isEnabled) "ACTIVE" else "PAUSED",
+                        color = if (alarm.isEnabled) MintSuccess else TextSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
+                    )
                 }
                 Switch(
                     checked = alarm.isEnabled,
@@ -368,13 +375,22 @@ private fun AlarmCard(
             Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(formatRepeatDays(alarm.getRepeatDaysList()), color = WarmAmber.copy(alpha = contentAlpha),
-                    fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                TextButton(onClick = onTestClick, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                    modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(
+                    formatRepeatDays(alarm.getRepeatDaysList()),
+                    color = WarmAmber.copy(alpha = contentAlpha),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                TextButton(
+                    onClick = onTestClick,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null, tint = MintSuccess, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Preview", color = MintSuccess, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
