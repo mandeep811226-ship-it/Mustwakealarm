@@ -34,6 +34,7 @@ class AlarmReceiver : BroadcastReceiver() {
         )
 
         CoroutineScope(Dispatchers.IO).launch {
+            var serviceDispatched = false
             try {
                 wakeLock.acquire(30_000L)
                 val database = AlarmDatabase.getDatabase(context)
@@ -60,6 +61,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 }
                 try {
                     context.startForegroundService(serviceIntent)
+                    serviceDispatched = true
                     occurrenceDao.setState(
                         occurrenceId,
                         AlarmOccurrenceEntity.STATE_RINGING,
@@ -116,19 +118,23 @@ class AlarmReceiver : BroadcastReceiver() {
             } catch (error: Exception) {
                 Log.e(TAG, "Failed to process fired alarm $alarmId", error)
                 MustWakeDiagnostics.record(context, level = "ERROR", category = "ALARM", event = "receiver_processing_failed", details = error.toString(), alarmId = alarmId, occurrenceId = occurrenceId)
-                // Never leave a claimed occurrence permanently STARTING when any
-                // later receiver step fails. This is best-effort because the same
-                // database failure may also prevent recording the terminal state.
-                runCatching {
-                    AlarmDatabase.getDatabase(context).occurrenceDao().setState(
-                        occurrenceId,
-                        AlarmOccurrenceEntity.STATE_MISSED,
-                        System.currentTimeMillis()
-                    )
-                }.onFailure { stateError ->
-                    MustWakeDiagnostics.record(context, level = "ERROR", category = "DATABASE", event = "missed_occurrence_state_write_failed", details = stateError.toString(), alarmId = alarmId, occurrenceId = occurrenceId)
+                if (!serviceDispatched) {
+                    // Never leave a claimed occurrence permanently STARTING when
+                    // dispatch itself failed. Do not label it missed if the service
+                    // already started and only later bookkeeping/rescheduling failed.
+                    runCatching {
+                        AlarmDatabase.getDatabase(context).occurrenceDao().setState(
+                            occurrenceId,
+                            AlarmOccurrenceEntity.STATE_MISSED,
+                            System.currentTimeMillis()
+                        )
+                    }.onFailure { stateError ->
+                        MustWakeDiagnostics.record(context, level = "ERROR", category = "DATABASE", event = "missed_occurrence_state_write_failed", details = stateError.toString(), alarmId = alarmId, occurrenceId = occurrenceId)
+                    }
+                    MustWakeDiagnostics.record(context, level = "ERROR", category = "ALARM", event = "alarm_occurrence_missed", details = "Receiver processing aborted before successful ringing dispatch", alarmId = alarmId, occurrenceId = occurrenceId)
+                } else {
+                    MustWakeDiagnostics.record(context, level = "ERROR", category = "ALARM", event = "post_dispatch_processing_failed", details = "Ringing service was dispatched; subsequent receiver bookkeeping failed: $error", alarmId = alarmId, occurrenceId = occurrenceId)
                 }
-                MustWakeDiagnostics.record(context, level = "ERROR", category = "ALARM", event = "alarm_occurrence_missed", details = "Receiver processing aborted before successful ringing dispatch", alarmId = alarmId, occurrenceId = occurrenceId)
             } finally {
                 if (wakeLock.isHeld) wakeLock.release()
                 pendingResult.finish()
