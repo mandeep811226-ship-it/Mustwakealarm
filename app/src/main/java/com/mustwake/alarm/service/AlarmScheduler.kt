@@ -78,7 +78,11 @@ object AlarmScheduler {
             set(Calendar.MILLISECOND, 0)
         }
 
+        // Ignore malformed persisted day values. If no valid Calendar day remains,
+        // treat the schedule as a one-time alarm instead of returning a past trigger.
         val repeatDays = alarm.getRepeatDaysList()
+            .filter { it in Calendar.SUNDAY..Calendar.SATURDAY }
+            .distinct()
         if (repeatDays.isEmpty()) {
             if (candidate.timeInMillis <= now.timeInMillis) {
                 candidate.add(Calendar.DAY_OF_YEAR, 1)
