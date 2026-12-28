@@ -3,6 +3,7 @@ package com.mustwake.alarm
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -116,7 +117,17 @@ fun MustWakeAppContent(
                                 savedAlarm.id
                             }
                         }
-                        AlarmScheduler.scheduleAlarm(context, savedAlarm.copy(id = insertedId))
+                        val schedulingSucceeded = AlarmScheduler.scheduleAlarm(
+                            context,
+                            savedAlarm.copy(id = insertedId)
+                        )
+                        if (savedAlarm.isEnabled && !schedulingSucceeded) {
+                            Toast.makeText(
+                                context,
+                                "Alarm saved, but exact-alarm access is disabled. Enable it in permissions.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                         isCreatingNew = false
                         editingAlarm = null
                     }
@@ -152,8 +163,17 @@ fun MustWakeAppContent(
                     scope.launch {
                         val updated = alarm.copy(isEnabled = enabled)
                         withContext(Dispatchers.IO) { dao.updateAlarm(updated) }
-                        if (enabled) AlarmScheduler.scheduleAlarm(context, updated)
-                        else AlarmScheduler.cancelAlarm(context, updated.id)
+                        if (enabled) {
+                            if (!AlarmScheduler.scheduleAlarm(context, updated)) {
+                                Toast.makeText(
+                                    context,
+                                    "Alarm enabled but not scheduled. Enable exact-alarm access in permissions.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        } else {
+                            AlarmScheduler.cancelAlarm(context, updated.id)
+                        }
                     }
                 },
                 onTestAlarmClick = { alarm -> triggerRingingService(alarm.id) }
