@@ -107,10 +107,11 @@ class AlarmRingingActivity : ComponentActivity() {
                             initialMissionProgress = missionProgress,
                             onAlarmDismissed = {
                                 lifecycleScope.launch {
-                                    if (occurrenceId != null) {
+                                    val completedOccurrenceId = occurrenceId
+                                    if (completedOccurrenceId != null) {
                                         withContext(Dispatchers.IO) {
                                             AlarmDatabase.getDatabase(applicationContext).occurrenceDao().setState(
-                                                occurrenceId,
+                                                completedOccurrenceId,
                                                 AlarmOccurrenceEntity.STATE_DISMISSED,
                                                 System.currentTimeMillis()
                                             )
