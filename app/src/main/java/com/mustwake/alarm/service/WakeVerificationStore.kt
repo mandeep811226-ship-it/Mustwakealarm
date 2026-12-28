@@ -76,6 +76,16 @@ object WakeVerificationStore {
         }
     }
 
+    /** Returns a persisted backup stage that still needs its foreground service started. */
+    @Synchronized
+    fun pendingBackupAlarmId(context: Context): Int? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val alarmId = prefs.getInt(KEY_ALARM_ID, -1)
+        return alarmId.takeIf {
+            it >= 0 && prefs.getString(KEY_STAGE, null) == STAGE_BACKUP
+        }
+    }
+
     @Synchronized
     fun reschedule(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
