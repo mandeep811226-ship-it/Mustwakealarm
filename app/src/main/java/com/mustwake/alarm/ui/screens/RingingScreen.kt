@@ -239,15 +239,12 @@ fun RingingScreen(
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(28.dp))
-            OutlinedButton(
-                onClick = {
-                    stage = RingingStage.FINISHED
-                    onAlarmDismissed()
-                },
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Text("Hide Waiting Screen", color = TextPrimary)
-            }
+            Text(
+                text = "Keep this check active. You can confirm that you are awake when the timer ends.",
+                color = TextSecondary,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center
+            )
         }
         return
     }
