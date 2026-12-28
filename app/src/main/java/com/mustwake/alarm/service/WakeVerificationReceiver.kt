@@ -59,7 +59,7 @@ class WakeVerificationReceiver : BroadcastReceiver() {
         val message = if (isBackup) {
             "Your backup wake-up mission is ready. Tap to open MustWake."
         } else {
-            "Are you still awake? Confirm within 45 seconds or the backup alarm will ring."
+            "Are you still awake? Confirm within your selected time or the backup alarm will ring."
         }
         val notification = NotificationCompat.Builder(context, AlarmRingingService.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
