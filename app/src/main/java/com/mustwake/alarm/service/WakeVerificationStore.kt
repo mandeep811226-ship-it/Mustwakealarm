@@ -2,6 +2,7 @@ package com.mustwake.alarm.service
 
 import android.app.AlarmManager
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -154,6 +155,7 @@ object WakeVerificationStore {
         }
     }
 
+    @SuppressLint("MissingPermission")
     private fun showOngoingNotification(context: Context, alarmId: Int, stage: String) {
         val activityIntent = Intent(context, AlarmRingingActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
