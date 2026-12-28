@@ -22,6 +22,7 @@ import com.mustwake.alarm.service.AlarmRingingService
 import com.mustwake.alarm.service.AlarmPreviewStore
 import com.mustwake.alarm.service.AlarmScheduler
 import com.mustwake.alarm.service.WakeVerificationStore
+import com.mustwake.alarm.service.WakeProtectionPolicy
 import com.mustwake.alarm.ui.screens.DiagnosticsScreen
 import com.mustwake.alarm.ui.screens.EditAlarmScreen
 import com.mustwake.alarm.ui.screens.HomeScreen
@@ -188,7 +189,7 @@ fun MustWakeAppContent(
                 onDelete = { alarmToDelete ->
                     val protectionEnabled = context.getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
                         .getBoolean("alarm_protection_enabled", true)
-                    if (protectionEnabled && WakeVerificationStore.hasActiveSession(context, alarmToDelete.id)) {
+                    if (WakeProtectionPolicy.shouldBlockAlarmMutation(protectionEnabled, WakeVerificationStore.hasActiveSession(context, alarmToDelete.id))) {
                         Toast.makeText(
                             context,
                             "This alarm is protected until post-wake verification is complete.",
@@ -220,7 +221,7 @@ fun MustWakeAppContent(
                 onToggleAlarm = { alarm, enabled ->
                     val protectionEnabled = context.getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
                         .getBoolean("alarm_protection_enabled", true)
-                    if (!enabled && protectionEnabled && WakeVerificationStore.hasActiveSession(context, alarm.id)) {
+                    if (!enabled && WakeProtectionPolicy.shouldBlockAlarmMutation(protectionEnabled, WakeVerificationStore.hasActiveSession(context, alarm.id))) {
                         Toast.makeText(
                             context,
                             "It will only disable after all post-wake verification processes are completed.",
