@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.mustwake.alarm.data.AlarmDatabase
 import com.mustwake.alarm.data.AlarmEntity
 import com.mustwake.alarm.service.AlarmRingingService
+import com.mustwake.alarm.service.AlarmPreviewStore
 import com.mustwake.alarm.service.AlarmScheduler
 import com.mustwake.alarm.ui.screens.EditAlarmScreen
 import com.mustwake.alarm.ui.screens.HomeScreen
@@ -121,23 +122,10 @@ fun MustWakeAppContent(
                     }
                 },
                 onPreview = { draftAlarm ->
-                    scope.launch {
-                        // Temporary compatibility path: isolated preview execution is tracked as a
-                        // separate alarm-engine fix so new-alarm preview remains functional meanwhile.
-                        val savedId = withContext(Dispatchers.IO) {
-                            if (draftAlarm.id == 0) {
-                                dao.insertAlarm(draftAlarm).toInt()
-                            } else {
-                                dao.updateAlarm(draftAlarm)
-                                draftAlarm.id
-                            }
-                        }
-                        val previewAlarm = draftAlarm.copy(id = savedId)
-                        editingAlarm = previewAlarm
-                        isCreatingNew = false
-                        AlarmScheduler.scheduleAlarm(context, previewAlarm)
-                        triggerRingingService(savedId)
-                    }
+                    // Preview uses transient storage and a reserved negative ID. It never
+                    // writes to Room and never registers an AlarmManager trigger.
+                    AlarmPreviewStore.save(context, draftAlarm)
+                    triggerRingingService(AlarmPreviewStore.PREVIEW_ALARM_ID)
                 },
                 onDelete = { alarmToDelete ->
                     scope.launch {
