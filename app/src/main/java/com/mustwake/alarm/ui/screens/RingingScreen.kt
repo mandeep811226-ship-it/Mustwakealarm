@@ -266,10 +266,18 @@ fun RingingScreen(
             }
             // The exact AlarmManager service PendingIntent is the sole owner
             // of this transition. The Activity only observes its persisted result.
-            while (WakeVerificationStore.load(context, alarmId)?.stage != WakeVerificationStore.STAGE_BACKUP) {
+            while (true) {
+                val currentSession = WakeVerificationStore.load(context, alarmId)
+                // The user may explicitly confirm I'M AWAKE from a notification
+                // or another Activity instance while this observer is suspended.
+                // A cleared session is terminal; never poll forever for BACKUP.
+                if (currentSession == null) break
+                if (currentSession.stage == WakeVerificationStore.STAGE_BACKUP) {
+                    stage = RingingStage.BACKUP_MISSION
+                    break
+                }
                 delay(250L)
             }
-            stage = RingingStage.BACKUP_MISSION
         }
     }
 
