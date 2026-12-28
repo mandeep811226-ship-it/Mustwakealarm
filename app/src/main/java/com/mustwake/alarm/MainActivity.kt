@@ -19,6 +19,7 @@ import com.mustwake.alarm.service.AlarmRingingService
 import com.mustwake.alarm.service.AlarmPreviewStore
 import com.mustwake.alarm.service.AlarmScheduler
 import com.mustwake.alarm.service.WakeVerificationStore
+import com.mustwake.alarm.ui.screens.DiagnosticsScreen
 import com.mustwake.alarm.ui.screens.EditAlarmScreen
 import com.mustwake.alarm.ui.screens.HomeScreen
 import com.mustwake.alarm.ui.screens.PermissionSetupScreen
@@ -90,6 +91,7 @@ fun MustWakeAppContent(
         }
     }
 
+    var showDiagnostics by remember { mutableStateOf(false) }
     var editingAlarm by remember { mutableStateOf<AlarmEntity?>(null) }
     var isCreatingNew by remember { mutableStateOf(false) }
 
@@ -114,6 +116,9 @@ fun MustWakeAppContent(
                     isFirstLaunchOnboarding = false
                 }
             )
+        }
+        showDiagnostics -> {
+            DiagnosticsScreen(onBack = { showDiagnostics = false })
         }
         isCreatingNew || editingAlarm != null -> {
             EditAlarmScreen(
@@ -170,6 +175,7 @@ fun MustWakeAppContent(
                 alarms = alarms,
                 themeMode = themeMode,
                 onThemeModeChange = onThemeModeChange,
+                onOpenDiagnosticsClick = { showDiagnostics = true },
                 onOpenPermissionsClick = {
                     isFirstLaunchOnboarding = false
                     showPermissionScreen = true
