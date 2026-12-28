@@ -50,11 +50,13 @@ object WakeVerificationStore {
         val current = load(context, alarmId) ?: return null
         if (current.stage == STAGE_BACKUP || current.deadlineAtMillis > nowMillis) return null
 
-        val next = when (current.stage) {
-            STAGE_WAITING -> Session(alarmId, STAGE_CONFIRM, nowMillis + CONFIRM_WINDOW_MS)
-            STAGE_CONFIRM -> Session(alarmId, STAGE_BACKUP, 0L)
-            else -> return null
-        }
+        val transition = WakeVerificationTransition.next(
+            stage = current.stage,
+            deadlineAtMillis = current.deadlineAtMillis,
+            nowMillis = nowMillis,
+            confirmWindowMillis = CONFIRM_WINDOW_MS
+        ) ?: return null
+        val next = Session(alarmId, transition.stage, transition.deadlineAtMillis)
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putInt(KEY_ALARM_ID, next.alarmId)
             .putString(KEY_STAGE, next.stage)
