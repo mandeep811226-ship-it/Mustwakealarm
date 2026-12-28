@@ -255,7 +255,7 @@ Workstreams may proceed concurrently where files and dependencies are independen
 
 ### MW-05 — Durable ringing and wake verification
 
-- [ ] Add persistent AlarmOccurrence state and execution IDs.
+- [x] Add persistent AlarmOccurrence state and execution IDs.
 - [ ] Persist mission progress and follow-up verification state.
 - [x] Schedule follow-up checks independently of the current Activity lifecycle.
 - [ ] Recover safely after process death, Activity recreation, and reboot.
@@ -364,6 +364,7 @@ Append a dated entry for every meaningful implementation, research update, test 
 - Next: establish the pinned wrapper and compatible build toolchain, then move `compileSdk`/`targetSdk` to 36 with a reproducible build. Do not claim MW-01 fully closed until the baseline build is run.
 
 ### 2026-12-28 — implementation continuation
+- Room-backed occurrence tracking: added `AlarmOccurrenceEntity` with a stable `(alarmId, scheduledAtMillis)` execution identity, persisted state, timestamps, reserved mission-progress/follow-up fields, and indexes. Bumped Room to schema version 2 with a non-destructive 1→2 migration that preserves existing alarms. AlarmScheduler now passes the scheduled timestamp to AlarmReceiver; the receiver claims the occurrence transactionally before starting the ringing service, ignores duplicate deliveries, records ringing/failure state, and bounds occurrence history to 30 days. Added JVM tests for stable identity across duplicate deliveries and distinct alarms/occurrences. Mission progress is not yet written into the reserved field; migration/DAO integration tests and latest CI are still required.
 - Alarm scheduling edge-case hardening: malformed repeat-day values are filtered to valid Calendar weekdays; if none remain, the schedule safely follows one-time alarm semantics instead of potentially returning a past trigger. Added tests for an exact target-minute boundary, malformed repeat-day data, and a repeating alarm exactly at its scheduled minute. CI verification is pending.
 - Permission onboarding polish: removed an inaccurate “100% reliability” claim, fixed the notification-permission action so Android 13+ opens the runtime prompt without also launching Settings, and corrected the permission-card numbering. These are UX corrections; they do not remove Android/OEM delivery limitations.
 - Wake-verification isolation: changed persisted post-wake sessions from a single global slot to per-alarm keys, so a second alarm cannot overwrite the first alarm's waiting/confirmation/backup state. Added one-time migration of the previous preference layout and retained alarm-specific PendingIntent identities. This prevents state collisions but does not yet replace SharedPreferences with Room or persist mission question progress.
