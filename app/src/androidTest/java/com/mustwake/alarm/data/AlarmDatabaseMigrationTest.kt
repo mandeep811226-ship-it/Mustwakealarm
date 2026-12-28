@@ -25,6 +25,7 @@ interface LegacyAlarmDao {
 }
 
 @Database(entities = [AlarmEntity::class], version = 1, exportSchema = false)
+@androidx.room.TypeConverters(Converters::class)
 abstract class LegacyAlarmDatabase : RoomDatabase() {
     abstract fun alarms(): LegacyAlarmDao
 }
