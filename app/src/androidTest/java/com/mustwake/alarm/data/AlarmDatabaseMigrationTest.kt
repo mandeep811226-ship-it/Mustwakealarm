@@ -45,13 +45,17 @@ class AlarmDatabaseMigrationTest {
         legacy.close()
 
         val migrated = Room.databaseBuilder(context, AlarmDatabase::class.java, name)
-            .addMigrations(AlarmDatabase.MIGRATION_1_2, AlarmDatabase.MIGRATION_2_3)
+            .addMigrations(AlarmDatabase.MIGRATION_1_2, AlarmDatabase.MIGRATION_2_3, AlarmDatabase.MIGRATION_3_4)
             .allowMainThreadQueries().build()
         try {
             val preserved = migrated.alarmDao().getAlarmById(alarmId)
             assertNotNull(preserved)
             assertEquals("Existing alarm", preserved?.label)
             assertEquals("2,3,4", preserved?.repeatDays)
+            assertEquals("LIMITED", preserved?.verificationMode)
+            assertEquals(1, preserved?.verificationMaxRounds)
+            assertEquals(5, preserved?.verificationIntervalMinutes)
+            assertEquals(45, preserved?.confirmationWindowSeconds)
 
             val occurrence = AlarmOccurrenceEntity(
                 occurrenceId = AlarmOccurrenceEntity.stableId(alarmId, 1_798_452_000_000L),
