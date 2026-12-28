@@ -64,7 +64,7 @@ fun QuizMissionView(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "WAKE-UP QUIZ",
+                    text = "QUESTION ${currentIndex + 1}",
                     color = WarmAmber,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
@@ -85,6 +85,14 @@ fun QuizMissionView(
                 trackColor = SurfaceDark
             )
             Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = "Choose the correct answer to continue.",
+                color = TextSecondary,
+                fontSize = 13.sp
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
 
             Text(
                 text = currentQuestion.question,
