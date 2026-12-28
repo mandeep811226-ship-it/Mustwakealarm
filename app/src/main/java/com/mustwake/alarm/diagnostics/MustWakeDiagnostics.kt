@@ -71,7 +71,9 @@ object MustWakeDiagnostics {
     suspend fun exportText(context: Context, days: Long = EXPORT_DAYS): String {
         val dao = AlarmDatabase.getDatabase(context.applicationContext).diagnosticEventDao()
         val since = System.currentTimeMillis() - days.coerceIn(1L, RETENTION_DAYS) * 24L * 60L * 60L * 1000L
-        val rows = dao.getSince(since).takeLast(MAX_EVENTS)
+        // Fetch newest-first with a hard SQL limit, then reverse for chronological
+        // readability. Avoid loading an unbounded multi-day history into memory.
+        val rows = dao.getSince(since, MAX_EVENTS).asReversed()
         val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.ROOT)
         return buildString {
             appendLine("MustWake diagnostic report")
