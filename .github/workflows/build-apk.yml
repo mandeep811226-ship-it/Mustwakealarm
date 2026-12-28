@@ -39,9 +39,20 @@ jobs:
         run: gradle lintDebug --no-daemon
 
       - name: Build debug APK
+        id: build_apk
+        if: always()
         run: gradle assembleDebug --no-daemon
 
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MustWake-lint-report
+          path: app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+
       - name: Upload debug APK
+        if: always() && steps.build_apk.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: MustWake-debug-apk
