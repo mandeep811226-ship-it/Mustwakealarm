@@ -328,10 +328,21 @@ fun EditAlarmScreen(
                         )
                     }
 
+                    Text(
+                        text = when (missionType) {
+                            MissionType.NONE -> "Choose whether the alarm should require a task before it stops."
+                            MissionType.MATH -> "Solve arithmetic questions to stop the alarm. You can set the difficulty and question count."
+                            MissionType.QUIZ -> "Answer multiple-choice questions to stop the alarm."
+                        },
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp
+                    )
+
                     Spacer(modifier = Modifier.height(12.dp))
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         MissionType.entries.forEach { type ->
@@ -362,7 +373,7 @@ fun EditAlarmScreen(
                             Text("Math Difficulty", color = TextSecondary, fontSize = 13.sp)
                             Spacer(modifier = Modifier.height(6.dp))
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Difficulty.entries.forEach { diff ->
