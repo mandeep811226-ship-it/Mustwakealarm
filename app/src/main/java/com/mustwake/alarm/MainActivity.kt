@@ -36,7 +36,7 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val preferences = getSharedPreferences("mustwake_preferences", MODE_PRIVATE)
+        val preferences = getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
         setContent {
             var themeMode by remember {
                 mutableStateOf(
@@ -186,7 +186,7 @@ fun MustWakeAppContent(
                     triggerRingingService(AlarmPreviewStore.PREVIEW_ALARM_ID)
                 },
                 onDelete = { alarmToDelete ->
-                    val protectionEnabled = context.getSharedPreferences("mustwake_preferences", MODE_PRIVATE)
+                    val protectionEnabled = context.getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
                         .getBoolean("alarm_protection_enabled", true)
                     if (protectionEnabled && WakeVerificationStore.hasActiveSession(context, alarmToDelete.id)) {
                         Toast.makeText(
@@ -218,7 +218,7 @@ fun MustWakeAppContent(
                 onAddAlarmClick = { isCreatingNew = true },
                 onEditAlarmClick = { alarm -> editingAlarm = alarm },
                 onToggleAlarm = { alarm, enabled ->
-                    val protectionEnabled = context.getSharedPreferences("mustwake_preferences", MODE_PRIVATE)
+                    val protectionEnabled = context.getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
                         .getBoolean("alarm_protection_enabled", true)
                     if (!enabled && protectionEnabled && WakeVerificationStore.hasActiveSession(context, alarm.id)) {
                         Toast.makeText(
