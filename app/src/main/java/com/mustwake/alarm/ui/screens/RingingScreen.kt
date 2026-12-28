@@ -178,6 +178,10 @@ fun RingingScreen(
             )
             stage = RingingStage.WAITING_BACKUP_DELAY
         } else if (stage == RingingStage.BACKUP_MISSION) {
+            val stopIntent = Intent(context, AlarmRingingService::class.java).apply {
+                action = AlarmRingingService.ACTION_STOP_ALARM
+            }
+            context.startService(stopIntent)
             // Solving a backup mission is not proof of being awake. Only the explicit
             // I'M AWAKE button may terminate a Persistent verification session.
             val continues = WakeVerificationStore.completeBackupRound(context, alarmId)
@@ -260,16 +264,12 @@ fun RingingScreen(
                 if (confirmSecondsRemaining <= 0) break
                 delay(1000L)
             }
-            // Receiver and UI race through one persisted, exactly-once transition.
-            val transition = WakeVerificationStore.advanceIfDue(context, alarmId)
-            if (transition?.stage == WakeVerificationStore.STAGE_BACKUP ||
-                (transition == null && WakeVerificationStore.load(context, alarmId)?.stage == WakeVerificationStore.STAGE_BACKUP)
-            ) {
-                // The exact AlarmManager foreground-service PendingIntent owns audio startup.
-                // The Activity only switches its visible mission state; it must not race
-                // the deadline-triggered service with a second start request.
-                stage = RingingStage.BACKUP_MISSION
+            // The exact AlarmManager service PendingIntent is the sole owner
+            // of this transition. The Activity only observes its persisted result.
+            while (WakeVerificationStore.load(context, alarmId)?.stage != WakeVerificationStore.STAGE_BACKUP) {
+                delay(250L)
             }
+            stage = RingingStage.BACKUP_MISSION
         }
     }
 
