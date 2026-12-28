@@ -17,6 +17,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.mustwake.alarm.AlarmRingingActivity
 import com.mustwake.alarm.R
 import com.mustwake.alarm.data.AlarmDatabase
+import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import com.mustwake.alarm.service.AlarmPreviewStore
 import com.mustwake.alarm.data.AlarmEntity
 import kotlinx.coroutines.*
@@ -94,8 +95,10 @@ class AlarmRingingService : Service() {
                 if (isDeadlineTrigger) {
                     // The exact AlarmManager PendingIntent starts this service directly,
                     // preserving Android's exact-alarm foreground-service exemption.
+                    MustWakeDiagnostics.record(this, category = "WAKE_CHECK", event = "deadline_service_triggered", alarmId = alarmId)
                     WakeVerificationStore.advanceIfDue(this, alarmId)
                     if (WakeVerificationStore.load(this, alarmId)?.stage != WakeVerificationStore.STAGE_BACKUP) {
+                        MustWakeDiagnostics.record(this, level = "WARN", category = "WAKE_CHECK", event = "deadline_not_due_or_already_claimed", alarmId = alarmId)
                         stopSelf(startId)
                         return START_NOT_STICKY
                     }
@@ -126,6 +129,7 @@ class AlarmRingingService : Service() {
                                 alarm.label
                             }
                             startForegroundWithLockscreenIntent(alarmId, displayLabel, asBackup)
+                            MustWakeDiagnostics.record(this, category = "ALARM", event = if (asBackup) "backup_ringing_started" else "main_ringing_started", alarmId = alarmId)
                             startAudioAndVolumeLock(alarm)
                             if (alarm.vibrate) startVibration()
                             launchRingingActivity(alarmId, asBackup)
