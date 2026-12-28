@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import com.mustwake.alarm.data.AlarmDatabase
 import com.mustwake.alarm.data.AlarmEntity
 import com.mustwake.alarm.service.AlarmRingingService
+import com.mustwake.alarm.service.AlarmPreviewStore
 import com.mustwake.alarm.service.AlarmScheduler
 import com.mustwake.alarm.ui.screens.RingingScreen
 import com.mustwake.alarm.ui.theme.MustWakeAlarmTheme
@@ -73,10 +74,14 @@ class AlarmRingingActivity : ComponentActivity() {
                     var isLoaded by remember { mutableStateOf(false) }
 
                     LaunchedEffect(alarmId) {
-                        alarm = withContext(Dispatchers.IO) {
-                            AlarmDatabase.getDatabase(applicationContext)
-                                .alarmDao()
-                                .getAlarmById(alarmId)
+                        alarm = if (alarmId == AlarmPreviewStore.PREVIEW_ALARM_ID) {
+                            AlarmPreviewStore.load(applicationContext)
+                        } else {
+                            withContext(Dispatchers.IO) {
+                                AlarmDatabase.getDatabase(applicationContext)
+                                    .alarmDao()
+                                    .getAlarmById(alarmId)
+                            }
                         }
                         isLoaded = true
                     }
