@@ -163,13 +163,13 @@ fun PermissionSetupScreen(
                     Spacer(modifier = Modifier.width(14.dp))
                     Column {
                         Text(
-                            text = if (status.allCriticalGranted) "All Protections Active" else "Action Needed for Alarm Scheduling",
+                            text = if (status.allCriticalGranted) "Core Alarm Access Ready" else "Alarm Access Needs Attention",
                             color = TextPrimary,
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp
                         )
                         Text(
-                            text = "Grant exact-alarm access and notifications so MustWake can schedule alarms and show their fallback notifications.",
+                            text = "Notifications and exact-alarm access are the core requirements. Full-screen display is a separate, optional access on supported Android versions.",
                             color = TextSecondary,
                             fontSize = 13.sp
                         )
@@ -181,7 +181,7 @@ fun PermissionSetupScreen(
             PermissionItemCard(
                 icon = Icons.Default.NotificationsActive,
                 title = "1. Alarm Notifications",
-                description = "Required so the background alarm service can wake the screen.",
+                description = "Lets MustWake show the ongoing alarm notification and post-wake check alerts.",
                 isGranted = status.notificationsGranted,
                 buttonText = "Allow",
                 onActionClick = {
@@ -215,12 +215,12 @@ fun PermissionSetupScreen(
             )
 
             // Android 14+ treats full-screen alarm access as a separate special app access.
-            if (Build.VERSION.SDK_INT >= 34 && !status.fullScreenIntentGranted) {
+            if (Build.VERSION.SDK_INT >= 34) {
                 PermissionItemCard(
                     icon = Icons.Default.NotificationsActive,
                     title = "Full-Screen Alarm Display",
-                    description = "Optional but recommended. Without this access, Android shows an alarm notification that you must tap to open.",
-                    isGranted = false,
+                    description = "Optional special access. When allowed, Android may launch the alarm activity over the lock screen; without it, use the alarm notification to open the screen.",
+                    isGranted = status.fullScreenIntentGranted,
                     buttonText = "Allow Display",
                     onActionClick = {
                         val intent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
