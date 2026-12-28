@@ -181,8 +181,8 @@ object WakeVerificationStore {
                 val stage = prefs.getString(key, null)
                 val deadline = prefs.getLong(deadlineKey(alarmId), 0L)
                 if (stage == STAGE_WAITING || stage == STAGE_CONFIRM) {
-                    schedule(context, alarmId, deadline, stage!!)
-                    showOngoingNotification(context, alarmId, stage!!)
+                    schedule(context, alarmId, deadline, stage)
+                    showOngoingNotification(context, alarmId, stage)
                 }
             }
     }
@@ -222,10 +222,14 @@ object WakeVerificationStore {
             activityIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val message = if (stage == STAGE_CONFIRM) {
-            "Confirm you're awake now. Backup alarm follows if missed."
+            val seconds = prefs.getInt(confirmKey(alarmId), 45).coerceIn(15, 120)
+            "Confirm you're awake within $seconds seconds. Backup alarm follows if missed."
         } else {
-            "Your post-wake check is scheduled. Tap to view status."
+            val deadline = prefs.getLong(deadlineKey(alarmId), 0L)
+            val remainingMinutes = (((deadline - System.currentTimeMillis()).coerceAtLeast(0L) + 59_999L) / 60_000L).toInt()
+            "Next wake check in about $remainingMinutes minute(s). Tap to view status."
         }
         val notification = NotificationCompat.Builder(context, AlarmRingingService.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
@@ -264,10 +268,19 @@ object WakeVerificationStore {
             manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
         } catch (error: SecurityException) {
             android.util.Log.e(TAG, "Exact wake-verification alarm denied for alarm $alarmId; backup cannot be guaranteed", error)
-            // Never silently downgrade the critical 45-second deadline to an inexact alarm.
+            MustWakeDiagnostics.record(context, level = "ERROR", category = "PERMISSION", event = "wake_verification_exact_alarm_denied", details = "stage=$stage; $error", alarmId = alarmId)
+            // WAITING is a non-critical reminder and may use an inexact fallback.
+            // CONFIRM is the critical response deadline and is never silently downgraded.
             if (stage == STAGE_WAITING) {
-                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+                try {
+                    manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+                    MustWakeDiagnostics.record(context, level = "WARN", category = "SCHEDULING", event = "wake_check_inexact_fallback_scheduled", details = "Reminder may be delayed by Android", alarmId = alarmId)
+                } catch (fallbackError: RuntimeException) {
+                    MustWakeDiagnostics.record(context, level = "ERROR", category = "SCHEDULING", event = "wake_check_fallback_failed", details = fallbackError.toString(), alarmId = alarmId)
+                }
             }
+        } catch (error: RuntimeException) {
+            MustWakeDiagnostics.record(context, level = "ERROR", category = "SCHEDULING", event = "wake_check_schedule_failed", details = "stage=$stage; $error", alarmId = alarmId)
         }
     }
 
