@@ -22,6 +22,7 @@ data class AlarmOccurrenceEntity(
     val updatedAtMillis: Long,
     /** Reserved for serialized mission state; null until the mission engine persists progress. */
     val missionProgress: String? = null,
+    val backupMissionProgress: String? = null,
     /** Reserved for durable follow-up stage association. */
     val wakeStage: String? = null
 ) {
