@@ -3,6 +3,7 @@ package com.mustwake.alarm.data
 import android.content.Context
 import androidx.room.*
 import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.room.migration.Migration
 import kotlinx.coroutines.flow.Flow
 
 class Converters {
