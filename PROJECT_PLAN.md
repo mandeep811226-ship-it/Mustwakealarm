@@ -39,9 +39,18 @@ The free tier must be genuinely usable, not a crippled trial:
 
 **Non-negotiable:** alarm scheduling, alarm delivery, basic dismissal, critical reliability fixes, and emergency/accessibility paths are never paywalled. Do not put ads on the ringing screen.
 
-### MustWake Plus — paid advanced tier
+### MustWake Basic — ₹50/month
 
-Candidate paid benefits:
+Candidate benefits above the Free core:
+
+- More alarms and flexible repeat/label/sound controls.
+- Standard math and quiz mission configuration with more difficulty and question-count options.
+- Basic wake-up history and routine presets.
+- Basic customization and sound selection.
+
+### MustWake Advanced — ₹100/month
+
+Includes Basic, plus:
 
 - Advanced mission library and mission combinations/sequences.
 - QR/barcode and NFC wake-up missions, advanced photo missions, and advanced movement challenges.
@@ -49,9 +58,9 @@ Candidate paid benefits:
 - Advanced anti-snooze controls and configurable challenge difficulty.
 - Multiple wake-up profiles, advanced routines, and bedtime routines.
 - Detailed analytics, trends, and advanced personalization.
-- Premium sound/theme packs (while retaining usable free sounds and both free themes).
+- Premium sound packs (both Light and Dark themes remain free).
 
-Final feature allocation is subject to implementation cost, Play policy, user testing, and conversion data. Never promise a premium capability until it works reliably across supported devices.
+These are initial packaging hypotheses. Final feature allocation is subject to implementation cost, Play policy, user testing, and conversion data. Never promise a premium capability until it works reliably across supported devices.
 
 ### Initial India price hypotheses — validate, do not hard-code yet
 
