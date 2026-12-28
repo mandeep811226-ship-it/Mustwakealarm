@@ -97,6 +97,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 occurrenceDao.deleteOlderThan(System.currentTimeMillis() - RETENTION_MS)
             } catch (error: Exception) {
                 Log.e(TAG, "Failed to process fired alarm $alarmId", error)
+                MustWakeDiagnostics.record(context, level = "ERROR", category = "ALARM", event = "receiver_processing_failed", details = error.toString(), alarmId = alarmId, occurrenceId = occurrenceId)
             } finally {
                 if (wakeLock.isHeld) wakeLock.release()
                 pendingResult.finish()
