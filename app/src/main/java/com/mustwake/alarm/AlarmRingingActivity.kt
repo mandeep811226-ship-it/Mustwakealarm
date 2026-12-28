@@ -18,6 +18,7 @@ import com.mustwake.alarm.service.AlarmRingingService
 import com.mustwake.alarm.service.AlarmScheduler
 import com.mustwake.alarm.ui.screens.RingingScreen
 import com.mustwake.alarm.ui.theme.MustWakeAlarmTheme
+import com.mustwake.alarm.ui.theme.MustWakeThemeMode
 import com.mustwake.alarm.ui.theme.OledBlack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -54,8 +55,16 @@ class AlarmRingingActivity : ComponentActivity() {
             AlarmRingingService.isBackupMissionActive
         )
 
+        val savedThemeMode = runCatching {
+            MustWakeThemeMode.valueOf(
+                getSharedPreferences("mustwake_preferences", MODE_PRIVATE)
+                    .getString("theme_mode", MustWakeThemeMode.SYSTEM.name)
+                    ?: MustWakeThemeMode.SYSTEM.name
+            )
+        }.getOrDefault(MustWakeThemeMode.SYSTEM)
+
         setContent {
-            MustWakeAlarmTheme {
+            MustWakeAlarmTheme(themeMode = savedThemeMode) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = OledBlack
