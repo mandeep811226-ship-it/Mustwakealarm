@@ -480,7 +480,7 @@ fun RingingScreen(
                         MathMissionView(
                             difficulty = difficulty,
                             totalProblems = activeMissionCount,
-                            initialProgress = restoredMissionProgress,
+                            initialProgress = if (stage == RingingStage.MAIN_MISSION) restoredMissionProgress else null,
                             onProgressChanged = persistMissionProgress,
                             onAllSolved = { onMissionCleared() }
                         )
