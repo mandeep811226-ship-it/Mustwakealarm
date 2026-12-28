@@ -68,18 +68,6 @@ fun RingingScreen(
     val restoredMissionProgress = remember(occurrenceId, isBackupMission) {
         initialMissionProgress
     }
-    val persistMissionProgress: (MissionProgress) -> Unit = { progress ->
-        if (occurrenceId != null && !isBackupMission) {
-            scope.launch {
-                val occurrenceDao = AlarmDatabase.getDatabase(context).occurrenceDao()
-                if (isBackupMission || stage == RingingStage.BACKUP_MISSION) {
-                    occurrenceDao.saveBackupMissionProgress(occurrenceId, progress.encode(), System.currentTimeMillis())
-                } else {
-                    occurrenceDao.saveMissionProgress(occurrenceId, progress.encode(), System.currentTimeMillis())
-                }
-            }
-        }
-    }
 
     var currentTime by remember { mutableStateOf(formatCurrentTime()) }
     var isAudioPausedForSolving by remember { mutableStateOf(false) }
@@ -102,6 +90,18 @@ fun RingingScreen(
                 else -> RingingStage.MAIN_MISSION
             }
         )
+    }
+    val persistMissionProgress: (MissionProgress) -> Unit = { progress ->
+        if (occurrenceId != null) {
+            scope.launch {
+                val occurrenceDao = AlarmDatabase.getDatabase(context).occurrenceDao()
+                if (isBackupMission || stage == RingingStage.BACKUP_MISSION) {
+                    occurrenceDao.saveBackupMissionProgress(occurrenceId, progress.encode(), System.currentTimeMillis())
+                } else {
+                    occurrenceDao.saveMissionProgress(occurrenceId, progress.encode(), System.currentTimeMillis())
+                }
+            }
+        }
     }
     var phaseDeadlineAt by remember(alarmId, isBackupMission) {
         mutableLongStateOf(restoredSession?.deadlineAtMillis ?: 0L)
