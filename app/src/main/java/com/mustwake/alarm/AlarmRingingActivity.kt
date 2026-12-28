@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import com.mustwake.alarm.data.AlarmDatabase
 import com.mustwake.alarm.data.AlarmEntity
 import com.mustwake.alarm.data.AlarmOccurrenceEntity
+import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import com.mustwake.alarm.data.MissionProgress
 import com.mustwake.alarm.service.AlarmRingingService
 import com.mustwake.alarm.service.AlarmPreviewStore
@@ -118,6 +119,14 @@ class AlarmRingingActivity : ComponentActivity() {
                             onAlarmDismissed = {
                                 lifecycleScope.launch {
                                     val completedOccurrenceId = occurrenceId
+                                    MustWakeDiagnostics.record(
+                                        applicationContext,
+                                        category = "ALARM",
+                                        event = "alarm_dismissed",
+                                        details = "Mission completed and dismissal confirmed",
+                                        alarmId = alarmId,
+                                        occurrenceId = completedOccurrenceId
+                                    )
                                     if (completedOccurrenceId != null) {
                                         withContext(Dispatchers.IO) {
                                             AlarmDatabase.getDatabase(applicationContext).occurrenceDao().setState(
