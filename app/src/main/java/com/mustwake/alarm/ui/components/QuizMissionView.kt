@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mustwake.alarm.data.MissionProgress
 import com.mustwake.alarm.data.QuizBank
 import com.mustwake.alarm.ui.theme.*
 import kotlinx.coroutines.delay
@@ -21,12 +22,15 @@ import kotlinx.coroutines.launch
 @Composable
 fun QuizMissionView(
     totalQuestions: Int,
+    initialProgress: MissionProgress? = null,
+    onProgressChanged: (MissionProgress) -> Unit = {},
     onAllSolved: () -> Unit
 ) {
-    val questions = remember(totalQuestions) {
-        QuizBank.getRandomQuestions(totalQuestions)
+    val questions = remember(totalQuestions, initialProgress) {
+        initialProgress?.takeIf { it.kind == "quiz" && it.questions.isNotEmpty() }?.questions
+            ?: QuizBank.getRandomQuestions(totalQuestions)
     }
-    var currentIndex by remember { mutableIntStateOf(0) }
+    var currentIndex by remember { mutableIntStateOf(initialProgress?.takeIf { it.kind == "quiz" }?.index ?: 0) }
     var wrongOptionIndex by remember { mutableStateOf<Int?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -96,6 +100,7 @@ fun QuizMissionView(
                                         onAllSolved()
                                     } else {
                                         currentIndex++
+                                        onProgressChanged(MissionProgress("quiz", currentIndex, questions.size, questions = questions))
                                     }
                                 } else {
                                     wrongOptionIndex = index
