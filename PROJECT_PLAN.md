@@ -364,6 +364,7 @@ Append a dated entry for every meaningful implementation, research update, test 
 - Next: establish the pinned wrapper and compatible build toolchain, then move `compileSdk`/`targetSdk` to 36 with a reproducible build. Do not claim MW-01 fully closed until the baseline build is run.
 
 ### 2026-12-28 — implementation continuation
+- AlarmReceiver failure-path hardening: moved `goAsync()` setup ahead of foreground-service dispatch, wrapped service startup and Room/rescheduling work in guarded error handling, and guaranteed WakeLock/pending-result cleanup. A failed service start no longer marks a one-time alarm as consumed; repeating-alarm reschedule failures are logged rather than ignored. This is defensive handling, not a user-visible fallback: if Android refuses the foreground-service start, the alarm may still fail to sound and needs device-level validation.
 - Fixed the API 27 lock-screen theme attribute lint issue by moving ringing theme attributes into `values-v27`; preserved the remaining ringing window attributes in the qualified resource.
 - Updated CI so the debug APK build and lint report upload still run when lint fails, allowing independent build diagnosis.
 - Simplified permission onboarding to require only notifications and exact-alarm access; removed overlay and battery-exemption permissions from the manifest and onboarding.
