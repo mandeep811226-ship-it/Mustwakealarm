@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.mustwake.alarm.data.AlarmDatabase
 import com.mustwake.alarm.data.AlarmEntity
+import com.mustwake.alarm.data.MissionProgress
 import com.mustwake.alarm.service.AlarmRingingService
 import com.mustwake.alarm.service.AlarmPreviewStore
 import com.mustwake.alarm.service.AlarmScheduler
@@ -72,6 +73,8 @@ class AlarmRingingActivity : ComponentActivity() {
                 ) {
                     var alarm by remember { mutableStateOf<AlarmEntity?>(null) }
                     var isLoaded by remember { mutableStateOf(false) }
+                    var occurrenceId by remember { mutableStateOf<String?>(null) }
+                    var missionProgress by remember { mutableStateOf<MissionProgress?>(null) }
 
                     LaunchedEffect(alarmId) {
                         alarm = if (alarmId == AlarmPreviewStore.PREVIEW_ALARM_ID) {
@@ -83,6 +86,13 @@ class AlarmRingingActivity : ComponentActivity() {
                                     .getAlarmById(alarmId)
                             }
                         }
+                        if (alarmId >= 0) {
+                            val occurrence = withContext(Dispatchers.IO) {
+                                AlarmDatabase.getDatabase(applicationContext).occurrenceDao().getActiveOccurrence(alarmId)
+                            }
+                            occurrenceId = occurrence?.occurrenceId
+                            missionProgress = MissionProgress.decode(occurrence?.missionProgress)
+                        }
                         isLoaded = true
                     }
 
@@ -90,6 +100,8 @@ class AlarmRingingActivity : ComponentActivity() {
                         RingingScreen(
                             alarm = alarm,
                             isBackupMission = isBackupMission,
+                            occurrenceId = occurrenceId,
+                            initialMissionProgress = missionProgress,
                             onAlarmDismissed = {
                                 val stopIntent = Intent(this, AlarmRingingService::class.java).apply {
                                     action = AlarmRingingService.ACTION_STOP_ALARM
