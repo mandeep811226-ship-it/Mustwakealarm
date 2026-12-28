@@ -2,6 +2,7 @@ package com.mustwake.alarm.data
 
 import android.content.Context
 import androidx.room.*
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 class Converters {
@@ -41,14 +42,88 @@ interface AlarmDao {
     suspend fun deleteAlarm(alarm: AlarmEntity)
 }
 
-@Database(entities = [AlarmEntity::class], version = 1, exportSchema = false)
+@Dao
+interface AlarmOccurrenceDao {
+    @Query("SELECT * FROM alarm_occurrences WHERE occurrenceId = :occurrenceId LIMIT 1")
+    suspend fun getOccurrence(occurrenceId: String): AlarmOccurrenceEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertOccurrence(occurrence: AlarmOccurrenceEntity): Long
+
+    @Query(
+        "UPDATE alarm_occurrences SET state = :state, updatedAtMillis = :updatedAtMillis " +
+            "WHERE occurrenceId = :occurrenceId AND state = :expectedState"
+    )
+    suspend fun transitionState(
+        occurrenceId: String,
+        expectedState: String,
+        state: String,
+        updatedAtMillis: Long
+    ): Int
+
+    @Transaction
+    suspend fun claimOccurrence(occurrence: AlarmOccurrenceEntity): Boolean {
+        val existing = getOccurrence(occurrence.occurrenceId)
+        if (existing == null) return insertOccurrence(occurrence) != -1L
+        if (existing.state != AlarmOccurrenceEntity.STATE_FAILED) return false
+        return transitionState(
+            occurrenceId = occurrence.occurrenceId,
+            expectedState = AlarmOccurrenceEntity.STATE_FAILED,
+            state = AlarmOccurrenceEntity.STATE_STARTING,
+            updatedAtMillis = occurrence.updatedAtMillis
+        ) == 1
+    }
+
+    @Query(
+        "UPDATE alarm_occurrences SET state = :state, updatedAtMillis = :updatedAtMillis " +
+            "WHERE occurrenceId = :occurrenceId"
+    )
+    suspend fun setState(occurrenceId: String, state: String, updatedAtMillis: Long): Int
+
+    @Query("DELETE FROM alarm_occurrences WHERE updatedAtMillis < :cutoffMillis")
+    suspend fun deleteOlderThan(cutoffMillis: Long): Int
+}
+
+@Database(
+    entities = [AlarmEntity::class, AlarmOccurrenceEntity::class],
+    version = 2,
+    exportSchema = true
+)
 @TypeConverters(Converters::class)
 abstract class AlarmDatabase : RoomDatabase() {
     abstract fun alarmDao(): AlarmDao
+    abstract fun occurrenceDao(): AlarmOccurrenceDao
 
     companion object {
         @Volatile
         private var INSTANCE: AlarmDatabase? = null
+
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS alarm_occurrences (
+                        occurrenceId TEXT NOT NULL,
+                        alarmId INTEGER NOT NULL,
+                        scheduledAtMillis INTEGER NOT NULL,
+                        state TEXT NOT NULL,
+                        createdAtMillis INTEGER NOT NULL,
+                        updatedAtMillis INTEGER NOT NULL,
+                        missionProgress TEXT,
+                        wakeStage TEXT,
+                        PRIMARY KEY(occurrenceId)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_alarm_occurrences_alarmId_scheduledAtMillis " +
+                        "ON alarm_occurrences(alarmId, scheduledAtMillis)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_alarm_occurrences_state ON alarm_occurrences(state)"
+                )
+            }
+        }
 
         fun getDatabase(context: Context): AlarmDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -56,7 +131,9 @@ abstract class AlarmDatabase : RoomDatabase() {
                     context.applicationContext,
                     AlarmDatabase::class.java,
                     "alarms.db"
-                ).build()
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
                 INSTANCE = instance
                 instance
             }
