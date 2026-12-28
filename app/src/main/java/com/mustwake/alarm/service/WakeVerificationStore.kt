@@ -82,7 +82,7 @@ object WakeVerificationStore {
         val alarmId = prefs.getInt(KEY_ALARM_ID, -1)
         val stage = prefs.getString(KEY_STAGE, null)
         val deadline = prefs.getLong(KEY_DEADLINE, 0L)
-        if (alarmId >= 0 && stage in setOf(STAGE_WAITING, STAGE_CONFIRM)) {
+        if (alarmId >= 0 && (stage == STAGE_WAITING || stage == STAGE_CONFIRM)) {
             schedule(context, alarmId, deadline)
         }
     }
