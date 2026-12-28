@@ -73,6 +73,22 @@ class AlarmReceiver : BroadcastReceiver() {
                     )
                     Log.e(TAG, "Unable to start ringing service for alarm $alarmId", error)
                     MustWakeDiagnostics.record(context, level = "ERROR", category = "ALARM", event = "ringing_service_start_failed", details = error.toString(), alarmId = alarmId, occurrenceId = occurrenceId)
+                    MustWakeDiagnostics.record(context, level = "ERROR", category = "ALARM", event = "alarm_occurrence_missed", details = "Foreground ringing service could not start", alarmId = alarmId, occurrenceId = occurrenceId)
+                    // Preserve the next occurrence for repeating alarms even when this
+                    // delivery cannot start the ringing service. One-time alarms are
+                    // disabled after their missed occurrence rather than silently replayed.
+                    val failedAlarm = database.alarmDao().getAlarmById(alarmId)
+                    if (failedAlarm != null) {
+                        val repeatDays = failedAlarm.getRepeatDaysList()
+                            .filter { it in java.util.Calendar.SUNDAY..java.util.Calendar.SATURDAY }
+                            .distinct()
+                        if (repeatDays.isEmpty()) {
+                            database.alarmDao().updateAlarm(failedAlarm.copy(isEnabled = false))
+                            AlarmScheduler.cancelAlarm(context, alarmId)
+                        } else if (!AlarmScheduler.scheduleAlarm(context, failedAlarm)) {
+                            MustWakeDiagnostics.record(context, level = "ERROR", category = "SCHEDULING", event = "repeat_after_missed_delivery_failed", alarmId = alarmId)
+                        }
+                    }
                     return@launch
                 }
 
