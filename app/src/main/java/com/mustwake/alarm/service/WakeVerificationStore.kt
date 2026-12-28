@@ -22,20 +22,38 @@ object WakeVerificationStore {
     private const val LEGACY_KEY_ALARM_ID = "alarm_id"
     private const val LEGACY_KEY_STAGE = "stage"
     private const val LEGACY_KEY_DEADLINE = "deadline_at"
-    private const val CONFIRM_WINDOW_MS = 45_000L
     private const val KEY_PREFIX = "alarm_"
     private const val KEY_STAGE_SUFFIX = "_stage"
     private const val KEY_DEADLINE_SUFFIX = "_deadline"
+    private const val KEY_MODE_SUFFIX = "_mode"
+    private const val KEY_MAX_ROUNDS_SUFFIX = "_max_rounds"
+    private const val KEY_INTERVAL_SUFFIX = "_interval"
+    private const val KEY_CONFIRM_SUFFIX = "_confirm"
+    private const val KEY_COMPLETED_SUFFIX = "_completed"
 
     data class Session(val alarmId: Int, val stage: String, val deadlineAtMillis: Long)
 
     @Synchronized
-    fun save(context: Context, alarmId: Int, stage: String, deadlineAtMillis: Long) {
+    fun save(
+        context: Context,
+        alarmId: Int,
+        stage: String,
+        deadlineAtMillis: Long,
+        mode: String = "PERSISTENT",
+        maxRounds: Int = 4,
+        intervalMinutes: Int = 5,
+        confirmationWindowSeconds: Int = 45
+    ) {
         if (alarmId < 0 || stage !in VALID_STAGES) return
         migrateLegacySession(context)
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(stageKey(alarmId), stage)
             .putLong(deadlineKey(alarmId), deadlineAtMillis)
+            .putString(modeKey(alarmId), if (mode == "LIMITED") "LIMITED" else "PERSISTENT")
+            .putInt(maxRoundsKey(alarmId), maxRounds.coerceIn(1, 10))
+            .putInt(intervalKey(alarmId), intervalMinutes.coerceIn(1, 60))
+            .putInt(confirmKey(alarmId), confirmationWindowSeconds.coerceIn(15, 120))
+            .putInt(completedKey(alarmId), 0)
             .commit()
         if (saved && stage != STAGE_BACKUP) {
             schedule(context, alarmId, deadlineAtMillis, stage)
@@ -62,15 +80,16 @@ object WakeVerificationStore {
     fun advanceIfDue(context: Context, alarmId: Int, nowMillis: Long = System.currentTimeMillis()): Session? {
         val current = load(context, alarmId) ?: return null
         if (current.stage == STAGE_BACKUP || current.deadlineAtMillis > nowMillis) return null
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
         val transition = WakeVerificationTransition.next(
             stage = current.stage,
             deadlineAtMillis = current.deadlineAtMillis,
             nowMillis = nowMillis,
-            confirmWindowMillis = CONFIRM_WINDOW_MS
+            confirmWindowMillis = prefs.getInt(confirmKey(alarmId), 45).coerceIn(15, 120) * 1000L
         ) ?: return null
         val next = Session(alarmId, transition.stage, transition.deadlineAtMillis)
-        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        val saved = prefs.edit()
             .putString(stageKey(alarmId), next.stage)
             .putLong(deadlineKey(alarmId), next.deadlineAtMillis)
             .commit()
@@ -86,6 +105,31 @@ object WakeVerificationStore {
         return next
     }
 
+    /** Called only after the complete backup mission is solved. */
+    @Synchronized
+    fun completeBackupRound(context: Context, alarmId: Int, nowMillis: Long = System.currentTimeMillis()): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString(stageKey(alarmId), null) != STAGE_BACKUP) return false
+        val completed = prefs.getInt(completedKey(alarmId), 0) + 1
+        val mode = prefs.getString(modeKey(alarmId), "PERSISTENT") ?: "PERSISTENT"
+        val maxRounds = prefs.getInt(maxRoundsKey(alarmId), 4).coerceIn(1, 10)
+        if (mode == "LIMITED" && completed >= maxRounds) {
+            clear(context, alarmId)
+            return false
+        }
+        val intervalMinutes = prefs.getInt(intervalKey(alarmId), 5).coerceIn(1, 60)
+        val deadline = nowMillis + intervalMinutes * 60_000L
+        val saved = prefs.edit()
+            .putInt(completedKey(alarmId), completed)
+            .putString(stageKey(alarmId), STAGE_WAITING)
+            .putLong(deadlineKey(alarmId), deadline)
+            .commit()
+        if (!saved) return false
+        schedule(context, alarmId, deadline, STAGE_WAITING)
+        showOngoingNotification(context, alarmId, STAGE_WAITING)
+        return true
+    }
+
     @Synchronized
     fun clear(context: Context, alarmId: Int) {
         if (alarmId < 0) return
@@ -93,6 +137,11 @@ object WakeVerificationStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .remove(stageKey(alarmId))
             .remove(deadlineKey(alarmId))
+            .remove(modeKey(alarmId))
+            .remove(maxRoundsKey(alarmId))
+            .remove(intervalKey(alarmId))
+            .remove(confirmKey(alarmId))
+            .remove(completedKey(alarmId))
             .commit()
         cancel(context, alarmId)
         cancelOngoingNotification(context, alarmId)
@@ -195,6 +244,11 @@ object WakeVerificationStore {
 
     private fun stageKey(alarmId: Int) = "$KEY_PREFIX${alarmId}$KEY_STAGE_SUFFIX"
     private fun deadlineKey(alarmId: Int) = "$KEY_PREFIX${alarmId}$KEY_DEADLINE_SUFFIX"
+    private fun modeKey(alarmId: Int) = "$KEY_PREFIX${alarmId}$KEY_MODE_SUFFIX"
+    private fun maxRoundsKey(alarmId: Int) = "$KEY_PREFIX${alarmId}$KEY_MAX_ROUNDS_SUFFIX"
+    private fun intervalKey(alarmId: Int) = "$KEY_PREFIX${alarmId}$KEY_INTERVAL_SUFFIX"
+    private fun confirmKey(alarmId: Int) = "$KEY_PREFIX${alarmId}$KEY_CONFIRM_SUFFIX"
+    private fun completedKey(alarmId: Int) = "$KEY_PREFIX${alarmId}$KEY_COMPLETED_SUFFIX"
 
     private fun schedule(context: Context, alarmId: Int, deadlineAtMillis: Long, stage: String) {
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
