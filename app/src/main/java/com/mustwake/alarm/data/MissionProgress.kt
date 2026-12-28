@@ -27,8 +27,9 @@ data class MissionProgress(
     }
 
     companion object {
-        fun decode(raw: String?): MissionProgress? = runCatching {
+        fun decode(raw: String?): MissionProgress? {
             if (raw.isNullOrBlank()) return null
+            return runCatching {
             fun dec(value: String): String = String(Base64.getUrlDecoder().decode(value), Charsets.UTF_8)
             val parts = raw.split('|', limit = 8)
             require(parts.size == 8 && parts[0] == "v1")
@@ -39,6 +40,7 @@ data class MissionProgress(
             }
             MissionProgress(parts[1], parts[2].toInt(), parts[3].toInt(),
                 dec(parts[4]), dec(parts[5]), parts[6].toInt(), questions)
-        }.getOrNull()
+            }.getOrNull()
+        }
     }
 }
