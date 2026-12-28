@@ -356,7 +356,7 @@ fun HomeScreen(
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Default.AccessibilityNew, contentDescription = null)
+                            Icon(Icons.Default.Shield, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Configure Accessibility Protection")
                         }

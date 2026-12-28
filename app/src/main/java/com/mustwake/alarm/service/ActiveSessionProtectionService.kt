@@ -11,6 +11,7 @@ import android.widget.TextView
 import android.content.Intent
 import android.widget.Button
 import com.mustwake.alarm.AlarmRingingActivity
+import com.mustwake.alarm.service.AlarmScheduler
 import android.os.Handler
 import android.os.Looper
 
