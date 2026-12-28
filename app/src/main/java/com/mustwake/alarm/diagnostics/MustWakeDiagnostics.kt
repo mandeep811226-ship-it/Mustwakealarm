@@ -1,6 +1,7 @@
 package com.mustwake.alarm.diagnostics
 
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import com.mustwake.alarm.data.AlarmDatabase
 import com.mustwake.alarm.data.DiagnosticEventEntity
@@ -76,20 +77,26 @@ object MustWakeDiagnostics {
         val rows = dao.getSince(since, MAX_EVENTS).asReversed()
         val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.ROOT)
         return buildString {
+            val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
             appendLine("MustWake diagnostic report")
+            appendLine("Format: MustWake-Events-v1")
             appendLine("Generated: ${formatter.format(Date())}")
             appendLine("Window: last ${days.coerceIn(1L, RETENTION_DAYS)} days")
             appendLine("Records: ${rows.size}")
             appendLine("Storage cap: $MAX_EVENTS records; retention: $RETENTION_DAYS days")
+            appendLine("App: ${context.packageName} version=${packageInfo.versionName ?: "unknown"} (${packageInfo.versionCode})")
+            appendLine("Android: SDK ${Build.VERSION.SDK_INT}; release=${Build.VERSION.RELEASE}")
+            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("Timezone: ${java.util.TimeZone.getDefault().id}")
             appendLine("------------------------------------------------------------")
             rows.forEach { row ->
                 append(formatter.format(Date(row.timestampMillis)))
                 append(" | ").append(row.level)
                 append(" | ").append(row.category)
-                append(" | ").append(row.event)
+                append(" | ").append(row.event.replace("|", "\\|"))
                 row.alarmId?.let { append(" | alarmId=").append(it) }
-                row.occurrenceId?.let { append(" | occurrence=").append(it) }
-                if (row.details.isNotBlank()) append(" | ").append(row.details)
+                row.occurrenceId?.let { append(" | occurrence=").append(it.replace("|", "\\|")) }
+                if (row.details.isNotBlank()) append(" | ").append(row.details.replace("|", "\\|"))
                 appendLine()
             }
             if (rows.isEmpty()) appendLine("No diagnostic events recorded in this period.")
