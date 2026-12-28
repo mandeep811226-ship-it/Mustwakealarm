@@ -375,3 +375,5 @@ Append a dated entry for every meaningful implementation, research update, test 
 - Latest verification run at this entry: pending; no build result claimed. The previous completed run passed unit tests but failed lint (5 errors, 31 warnings); debug APK build was skipped in that run.
 
 - Follow-up from run `52240945584`: unit tests and debug APK build both succeeded; lint failed with 3 instances of the same `RestrictedApi` issue around `ComponentActivity.dispatchKeyEvent` (not an Android SDK download/link failure). Replaced that override with paired `onKeyDown`/`onKeyUp` volume-key handling in commit `8d9c8cc`. The lint rerun is pending; the prior run reported 34 warnings which still need review after errors are cleared.
+
+- Follow-up UX audit: removed the "Hide Waiting Screen" action from the post-wake delay screen. It previously called the normal alarm-dismiss path and allowed users to bypass the backup check entirely. The waiting stage now remains active until the confirmation prompt; durable recovery across process death is still outstanding and is not claimed complete.
