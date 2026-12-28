@@ -17,6 +17,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.mustwake.alarm.AlarmRingingActivity
 import com.mustwake.alarm.R
 import com.mustwake.alarm.data.AlarmDatabase
+import com.mustwake.alarm.service.AlarmPreviewStore
 import com.mustwake.alarm.data.AlarmEntity
 import kotlinx.coroutines.*
 import kotlin.math.roundToInt
@@ -98,8 +99,12 @@ class AlarmRingingService : Service() {
                     acquireScreenWakeLock()
 
                     serviceScope.launch {
-                        val alarm = withContext(Dispatchers.IO) {
-                            AlarmDatabase.getDatabase(applicationContext).alarmDao().getAlarmById(alarmId)
+                        val alarm = if (alarmId == AlarmPreviewStore.PREVIEW_ALARM_ID) {
+                            AlarmPreviewStore.load(applicationContext)
+                        } else {
+                            withContext(Dispatchers.IO) {
+                                AlarmDatabase.getDatabase(applicationContext).alarmDao().getAlarmById(alarmId)
+                            }
                         }
                         if (alarm != null) {
                             isVolumeLocked = alarm.lockVolumeButtons
@@ -333,6 +338,9 @@ class AlarmRingingService : Service() {
     }
 
     private fun stopAlarmAndShutdown() {
+        if (currentRingingAlarmId == AlarmPreviewStore.PREVIEW_ALARM_ID) {
+            AlarmPreviewStore.clear(applicationContext)
+        }
         currentRingingAlarmId = -1
         isBackupMissionActive = false
         isPausedForSolving = false
@@ -363,6 +371,9 @@ class AlarmRingingService : Service() {
     }
 
     override fun onDestroy() {
+        if (currentRingingAlarmId == AlarmPreviewStore.PREVIEW_ALARM_ID) {
+            AlarmPreviewStore.clear(applicationContext)
+        }
         currentRingingAlarmId = -1
         isBackupMissionActive = false
         isPausedForSolving = false
