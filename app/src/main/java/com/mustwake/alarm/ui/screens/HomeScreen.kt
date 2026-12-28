@@ -36,6 +36,7 @@ import java.util.Calendar
 fun HomeScreen(
     alarms: List<AlarmEntity>,
     onOpenPermissionsClick: () -> Unit,
+    onOpenDiagnosticsClick: () -> Unit,
     onAddAlarmClick: () -> Unit,
     onEditAlarmClick: (AlarmEntity) -> Unit,
     onToggleAlarm: (AlarmEntity, Boolean) -> Unit,
@@ -99,6 +100,9 @@ fun HomeScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onOpenDiagnosticsClick) {
+                        Icon(Icons.Default.BugReport, contentDescription = "Diagnostic log", tint = MaterialTheme.colorScheme.onSurface)
+                    }
                     IconButton(onClick = { showThemePicker = true }) {
                         Icon(
                             imageVector = when (themeMode) {
