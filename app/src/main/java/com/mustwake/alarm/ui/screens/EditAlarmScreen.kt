@@ -448,35 +448,22 @@ fun EditAlarmScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
-                                text = "Questions to solve: $missionCount",
-                                color = TextPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Mission length", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Choose how many questions to answer", color = TextSecondary, fontSize = 12.sp)
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
-                                    onClick = { if (missionCount > 1) missionCount-- }
-                                ) {
-                                    Icon(Icons.Default.RemoveCircleOutline, null, tint = TextPrimary)
+                                IconButton(onClick = { if (missionCount > 1) missionCount-- }, enabled = missionCount > 1) {
+                                    Icon(Icons.Default.RemoveCircleOutline, contentDescription = "Decrease question count", tint = if (missionCount > 1) TextPrimary else TextSecondary)
                                 }
-                                Text(
-                                    text = "$missionCount",
-                                    color = ElectricCoral,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp
-                                )
-                                IconButton(
-                                    onClick = { if (missionCount < 100) missionCount++ }
-                                ) {
-                                    Icon(Icons.Default.AddCircleOutline, null, tint = TextPrimary)
+                                Text("$missionCount", color = ElectricCoral, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                IconButton(onClick = { if (missionCount < 100) missionCount++ }, enabled = missionCount < 100) {
+                                    Icon(Icons.Default.AddCircleOutline, contentDescription = "Increase question count", tint = if (missionCount < 100) TextPrimary else TextSecondary)
                                 }
                             }
                         }
-
-                        Spacer(modifier = Modifier.height(6.dp))
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             listOf(5, 10, 25, 50, 100).forEach { preset ->
@@ -505,16 +492,17 @@ fun EditAlarmScreen(
                             fontSize = 15.sp
                         )
                         Text(
-                            text = "Asks 'I'm Awake' after delay; if missed, runs $backupMissionCount+ backup questions once.",
+                            text = if (backupCheckMinutes == 0) "Disabled. Turn it on to ask for an awake confirmation after the alarm." else "After $backupCheckMinutes minutes, MustWake asks you to confirm you're awake. If you miss it, a backup mission starts.",
                             color = TextSecondary,
-                            fontSize = 12.sp
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            listOf(0 to "Off", 3 to "3m", 5 to "5m", 10 to "10m").forEach { (mins, textLabel) ->
+                            listOf(0 to "Off", 3 to "3 min", 5 to "5 min", 10 to "10 min").forEach { (mins, textLabel) ->
                                 FilterChip(
                                     selected = backupCheckMinutes == mins,
                                     onClick = { backupCheckMinutes = mins },
@@ -534,27 +522,17 @@ fun EditAlarmScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(
-                                    text = "Backup mission questions: $backupMissionCount",
-                                    color = TextPrimary,
-                                    fontSize = 13.sp
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Backup mission", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                    Text("$backupMissionCount questions", color = TextSecondary, fontSize = 12.sp)
+                                }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(
-                                        onClick = { if (backupMissionCount > 10) backupMissionCount-- }
-                                    ) {
-                                        Icon(Icons.Default.RemoveCircleOutline, null, tint = TextPrimary)
+                                    IconButton(onClick = { if (backupMissionCount > 10) backupMissionCount-- }, enabled = backupMissionCount > 10) {
+                                        Icon(Icons.Default.RemoveCircleOutline, contentDescription = "Decrease backup question count", tint = if (backupMissionCount > 10) TextPrimary else TextSecondary)
                                     }
-                                    Text(
-                                        text = "$backupMissionCount",
-                                        color = MintSuccess,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 16.sp
-                                    )
-                                    IconButton(
-                                        onClick = { if (backupMissionCount < 100) backupMissionCount++ }
-                                    ) {
-                                        Icon(Icons.Default.AddCircleOutline, null, tint = TextPrimary)
+                                    Text("$backupMissionCount", color = MintSuccess, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                    IconButton(onClick = { if (backupMissionCount < 100) backupMissionCount++ }, enabled = backupMissionCount < 100) {
+                                        Icon(Icons.Default.AddCircleOutline, contentDescription = "Increase backup question count", tint = if (backupMissionCount < 100) TextPrimary else TextSecondary)
                                     }
                                 }
                             }
@@ -659,11 +637,17 @@ fun EditAlarmScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    Text(
-                        text = "Alarm volume target: ${targetVolume.roundToInt()}%",
-                        color = TextPrimary,
-                        fontSize = 14.sp
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text("Alarm volume target", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Selected level: ${targetVolume.roundToInt()}%", color = ElectricCoral, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text("20–100%", color = TextSecondary, fontSize = 11.sp)
+                    }
                     Slider(
                         value = targetVolume,
                         onValueChange = { targetVolume = it },
@@ -701,19 +685,23 @@ fun EditAlarmScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Gradual fade-in", color = TextPrimary, fontWeight = FontWeight.SemiBold)
                         Text(
-                            text = "Gradual Fade-In",
-                            color = TextPrimary,
-                            fontWeight = FontWeight.Medium
+                            text = when (fadeInSeconds) {
+                                0 -> "Starts at the selected volume immediately."
+                                else -> "Ringtone volume rises gradually over $fadeInSeconds seconds."
+                            },
+                            color = TextSecondary,
+                            fontSize = 12.sp
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                             listOf(0, 15, 30).forEach { sec ->
                                 FilterChip(
                                     selected = fadeInSeconds == sec,
@@ -725,17 +713,21 @@ fun EditAlarmScreen(
                                     )
                                 )
                             }
-                        }
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .clickable { vibrate = !vibrate }
+                            .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Vibrate", color = TextPrimary, fontWeight = FontWeight.Medium)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Vibration", color = TextPrimary, fontWeight = FontWeight.Medium)
+                            Text(if (vibrate) "Enabled" else "Disabled", color = TextSecondary, fontSize = 12.sp)
+                        }
                         Switch(
                             checked = vibrate,
                             onCheckedChange = { vibrate = it },
