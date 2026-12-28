@@ -1,17 +1,14 @@
 package com.mustwake.alarm.service
 
 /**
- * Matches uninstall confirmation UI across stock Android and OEM installer packages.
+ * Matches uninstall confirmation UI across stock Android and OEM installer/launcher packages.
  * Only event text is examined; callers must already have verified an active session
  * and filtered event types.
  */
 internal object UninstallEventMatcher {
-    private val ignoredPackageMarkers = listOf(
-        "systemui",
-        "notification",
-        "launcher",
-        "quickstep"
-    )
+    // The notification shade is owned by System UI. Do not exclude launchers:
+    // home-screen long-press uninstall dialogs can be emitted by the launcher itself.
+    private val ignoredPackageMarkers = listOf("systemui")
 
     private val uninstallPhrases = listOf(
         "uninstall",

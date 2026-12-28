@@ -7,12 +7,7 @@ import org.junit.Test
 class UninstallEventMatcherTest {
     @Test
     fun detectsUninstallTextFromUnknownOemInstallerPackage() {
-        assertTrue(
-            UninstallEventMatcher.matches(
-                "com.vivo.appmanager",
-                "Uninstall MustWake?"
-            )
-        )
+        assertTrue(UninstallEventMatcher.matches("com.vivo.appmanager", "Uninstall MustWake?"))
     }
 
     @Test
@@ -21,6 +16,16 @@ class UninstallEventMatcherTest {
             UninstallEventMatcher.matches(
                 "com.google.android.packageinstaller",
                 "Do you want to uninstall this app?"
+            )
+        )
+    }
+
+    @Test
+    fun detectsHomeScreenUninstallDialogFromLauncherPackage() {
+        assertTrue(
+            UninstallEventMatcher.matches(
+                "com.bbk.launcher2",
+                "Uninstall MustWake? This app and its data will be deleted."
             )
         )
     }
@@ -36,11 +41,11 @@ class UninstallEventMatcherTest {
     }
 
     @Test
-    fun ignoresLauncherEvenIfTextContainsUninstall() {
+    fun ignoresLauncherEventsWithoutUninstallText() {
         assertFalse(
             UninstallEventMatcher.matches(
-                "com.vivo.launcher",
-                "Uninstall MustWake"
+                "com.bbk.launcher2",
+                "Home screen settings"
             )
         )
     }
