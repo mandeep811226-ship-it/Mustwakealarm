@@ -2,6 +2,8 @@ package com.mustwake.alarm.service
 
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.WindowManager
@@ -85,50 +87,128 @@ class ActiveSessionProtectionService : AccessibilityService() {
     private fun showProtectionView() {
         if (protectionView != null || !WakeVerificationStore.hasAnyActiveSession(this)) return
         val manager = windowManager ?: return
+
+        fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+        fun rounded(color: Int, radius: Int): GradientDrawable =
+            GradientDrawable().apply {
+                setColor(color)
+                cornerRadius = dp(radius).toFloat()
+            }
+
         val panel = FrameLayout(this).apply {
-            setBackgroundColor(Color.rgb(12, 14, 18))
+            setBackgroundColor(Color.rgb(8, 11, 18))
             isClickable = true
             isFocusable = true
-            val content = android.widget.LinearLayout(this@ActiveSessionProtectionService).apply {
-                orientation = android.widget.LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(40, 48, 40, 48)
-                val message = TextView(this@ActiveSessionProtectionService).apply {
-                    text = "MUSTWAKE SESSION ACTIVE\n\nComplete your wake verification and press I'M AWAKE to release protection.\n\nUninstall attempts are being blocked while this session remains active."
-                    setTextColor(Color.WHITE)
-                    textSize = 20f
-                    gravity = Gravity.CENTER
-                }
-                addView(message, android.widget.LinearLayout.LayoutParams(
-                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
-                ))
-                val returnButton = Button(this@ActiveSessionProtectionService).apply {
-                    text = "RETURN TO WAKE VERIFICATION"
-                    setOnClickListener {
-                        val alarmId = WakeVerificationStore.firstActiveSessionAlarmId(this@ActiveSessionProtectionService)
-                        if (alarmId != null) {
-                            startActivity(Intent(this@ActiveSessionProtectionService, AlarmRingingActivity::class.java).apply {
-                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                                putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
-                            })
-                        }
-                        removeProtectionView()
-                    }
-                }
-                addView(returnButton, android.widget.LinearLayout.LayoutParams(
-                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = 32 })
-            }
-            addView(
-                content,
-                FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT
-                )
-            )
         }
+
+        val card = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(28), dp(24), dp(24))
+            background = rounded(Color.rgb(22, 28, 40), 28)
+            elevation = dp(18).toFloat()
+        }
+
+        val iconTile = FrameLayout(this).apply {
+            background = rounded(Color.rgb(38, 57, 83), 22)
+        }
+        val shield = TextView(this).apply {
+            text = "◆"
+            textSize = 38f
+            setTextColor(Color.rgb(112, 190, 255))
+            gravity = Gravity.CENTER
+        }
+        iconTile.addView(shield, FrameLayout.LayoutParams(dp(76), dp(76)))
+
+        val status = TextView(this).apply {
+            text = "  WAKE SESSION ACTIVE  "
+            textSize = 11f
+            letterSpacing = 0.08f
+            setTextColor(Color.rgb(139, 220, 184))
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            gravity = Gravity.CENTER
+            background = rounded(Color.rgb(29, 65, 57), 50)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+
+        val title = TextView(this).apply {
+            text = "Stay awake.\nFinish your verification."
+            textSize = 25f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setLineSpacing(dp(3).toFloat(), 1f)
+        }
+
+        val body = TextView(this).apply {
+            text = "Your wake-up session is still running. Return to MustWake and press I'M AWAKE when you're fully up."
+            textSize = 15f
+            setTextColor(Color.rgb(190, 199, 213))
+            gravity = Gravity.CENTER
+            setLineSpacing(dp(4).toFloat(), 1f)
+        }
+
+        val note = TextView(this).apply {
+            text = "UNINSTALL PROTECTION IS ACTIVE"
+            textSize = 11f
+            letterSpacing = 0.04f
+            setTextColor(Color.rgb(255, 199, 120))
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            gravity = Gravity.CENTER
+            background = rounded(Color.rgb(62, 49, 34), 12)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+
+        val returnButton = Button(this).apply {
+            text = "RETURN TO WAKE VERIFICATION"
+            textSize = 13f
+            isAllCaps = true
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(Color.rgb(12, 23, 38))
+            background = rounded(Color.rgb(125, 195, 255), 16)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setOnClickListener {
+                val alarmId = WakeVerificationStore.firstActiveSessionAlarmId(this@ActiveSessionProtectionService)
+                if (alarmId != null) {
+                    startActivity(Intent(this@ActiveSessionProtectionService, AlarmRingingActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+                    })
+                }
+                removeProtectionView()
+            }
+        }
+
+        fun addSpaced(view: android.view.View, top: Int, bottom: Int = 0) {
+            card.addView(view, android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(top)
+                bottomMargin = dp(bottom)
+            })
+        }
+
+        card.addView(iconTile, android.widget.LinearLayout.LayoutParams(dp(76), dp(76)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            bottomMargin = dp(20)
+        })
+        addSpaced(status, 0, 22)
+        addSpaced(title, 0, 14)
+        addSpaced(body, 0, 22)
+        addSpaced(note, 0, 22)
+        addSpaced(returnButton, 0)
+
+        val cardHolder = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.CENTER
+        ).apply {
+            leftMargin = dp(22)
+            rightMargin = dp(22)
+        }
+        panel.addView(card, cardHolder)
+
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
