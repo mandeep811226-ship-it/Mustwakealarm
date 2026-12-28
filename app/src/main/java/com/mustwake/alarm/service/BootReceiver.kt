@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.mustwake.alarm.data.AlarmDatabase
+import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -14,6 +15,7 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in SUPPORTED_ACTIONS) return
 
+        MustWakeDiagnostics.record(context, category = "RECOVERY", event = "reconciliation_started", details = "System action: ${intent.action}")
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
@@ -21,19 +23,24 @@ class BootReceiver : BroadcastReceiver() {
                 dao.getEnabledAlarms().forEach { alarm ->
                     try {
                         if (!AlarmScheduler.scheduleAlarm(context, alarm)) {
+                            MustWakeDiagnostics.record(context, level = "WARN", category = "RECOVERY", event = "alarm_restore_not_scheduled", details = "Exact alarm access unavailable", alarmId = alarm.id)
                             Log.w(TAG, "Exact alarm access unavailable while restoring alarm ${alarm.id}")
                         }
                     } catch (error: RuntimeException) {
                         Log.e(TAG, "Failed to restore alarm ${alarm.id}", error)
+                        MustWakeDiagnostics.record(context, level = "ERROR", category = "RECOVERY", event = "alarm_restore_failed", details = error.toString(), alarmId = alarm.id)
                     }
                 }
                 try {
                     WakeVerificationStore.reschedule(context)
+                    MustWakeDiagnostics.record(context, category = "RECOVERY", event = "wake_verification_rescheduled", details = "Persisted verification deadlines restored")
                 } catch (error: RuntimeException) {
                     Log.e(TAG, "Failed to restore wake-verification deadline", error)
                 }
             } catch (error: Exception) {
                 Log.e(TAG, "Alarm reconciliation failed after system event", error)
+                MustWakeDiagnostics.record(context, level = "ERROR", category = "RECOVERY", event = "reconciliation_failed", details = error.toString())
+                MustWakeDiagnostics.record(context, category = "RECOVERY", event = "reconciliation_finished")
             } finally {
                 pendingResult.finish()
             }
