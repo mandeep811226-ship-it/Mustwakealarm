@@ -264,8 +264,8 @@ object WakeVerificationStore {
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)
-        if (stage == STAGE_WAITING && deadline > 0L) {
-            // Android renders this as a live countdown in the notification shade.
+        if ((stage == STAGE_WAITING || stage == STAGE_CONFIRM) && deadline > 0L) {
+            // Android renders this as a live countdown in the notification shade for both waiting and confirmation deadlines.
             notificationBuilder
                 .setWhen(deadline)
                 .setUsesChronometer(true)
