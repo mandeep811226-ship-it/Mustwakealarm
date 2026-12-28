@@ -85,13 +85,15 @@ interface AlarmOccurrenceDao {
     )
     suspend fun setState(occurrenceId: String, state: String, updatedAtMillis: Long): Int
 
+    @Query("UPDATE alarm_occurrences SET backupMissionProgress = :progress, updatedAtMillis = :updatedAtMillis WHERE occurrenceId = :occurrenceId AND state IN ('starting', 'ringing')")
+    suspend fun saveBackupMissionProgress(occurrenceId: String, progress: String, updatedAtMillis: Long): Int
     @Query("DELETE FROM alarm_occurrences WHERE updatedAtMillis < :cutoffMillis")
     suspend fun deleteOlderThan(cutoffMillis: Long): Int
 }
 
 @Database(
     entities = [AlarmEntity::class, AlarmOccurrenceEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -130,6 +132,11 @@ abstract class AlarmDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE alarm_occurrences ADD COLUMN backupMissionProgress TEXT")
+            }
+        }
         fun getDatabase(context: Context): AlarmDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -137,7 +144,7 @@ abstract class AlarmDatabase : RoomDatabase() {
                     AlarmDatabase::class.java,
                     "alarms.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                 INSTANCE = instance
                 instance
