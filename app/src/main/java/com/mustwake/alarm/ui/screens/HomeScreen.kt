@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import com.mustwake.alarm.data.AlarmEntity
 import com.mustwake.alarm.data.MissionType
 import com.mustwake.alarm.service.AlarmScheduler
+import com.mustwake.alarm.service.WakeVerificationStore
 import com.mustwake.alarm.ui.theme.*
 import kotlinx.coroutines.delay
 import java.util.Calendar
@@ -361,6 +362,7 @@ fun HomeScreen(
                                 uninstallReminders = enabled
                                 context.getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
                                     .edit().putBoolean("uninstall_reminders", enabled).apply()
+                                WakeVerificationStore.refreshNotifications(context)
                             }
                         )
                     }
