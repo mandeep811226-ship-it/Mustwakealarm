@@ -92,15 +92,46 @@ interface AlarmOccurrenceDao {
     suspend fun deleteOlderThan(cutoffMillis: Long): Int
 }
 
+@Entity(tableName = "diagnostic_events", indices = [Index(value = ["timestampMillis"]), Index(value = ["level"])])
+data class DiagnosticEventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val timestampMillis: Long,
+    val level: String,
+    val category: String,
+    val event: String,
+    val details: String,
+    val alarmId: Int? = null,
+    val occurrenceId: String? = null
+)
+
+@Dao
+interface DiagnosticEventDao {
+    @Insert
+    suspend fun insert(event: DiagnosticEventEntity): Long
+
+    @Query("SELECT * FROM diagnostic_events ORDER BY timestampMillis DESC LIMIT :limit")
+    fun observeRecent(limit: Int = 500): Flow<List<DiagnosticEventEntity>>
+
+    @Query("SELECT * FROM diagnostic_events WHERE timestampMillis >= :sinceMillis ORDER BY timestampMillis ASC")
+    suspend fun getSince(sinceMillis: Long): List<DiagnosticEventEntity>
+
+    @Query("DELETE FROM diagnostic_events WHERE timestampMillis < :cutoffMillis")
+    suspend fun deleteOlderThan(cutoffMillis: Long): Int
+
+    @Query("DELETE FROM diagnostic_events WHERE id NOT IN (SELECT id FROM diagnostic_events ORDER BY timestampMillis DESC LIMIT :keepCount)")
+    suspend fun keepNewest(keepCount: Int): Int
+}
+
 @Database(
-    entities = [AlarmEntity::class, AlarmOccurrenceEntity::class],
-    version = 4,
+    entities = [AlarmEntity::class, AlarmOccurrenceEntity::class, DiagnosticEventEntity::class],
+    version = 5,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
 abstract class AlarmDatabase : RoomDatabase() {
     abstract fun alarmDao(): AlarmDao
     abstract fun occurrenceDao(): AlarmOccurrenceDao
+    abstract fun diagnosticEventDao(): DiagnosticEventDao
 
     companion object {
         @Volatile
@@ -149,6 +180,25 @@ abstract class AlarmDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS diagnostic_events (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        timestampMillis INTEGER NOT NULL,
+                        level TEXT NOT NULL,
+                        category TEXT NOT NULL,
+                        event TEXT NOT NULL,
+                        details TEXT NOT NULL,
+                        alarmId INTEGER,
+                        occurrenceId TEXT
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_diagnostic_events_timestampMillis ON diagnostic_events(timestampMillis)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_diagnostic_events_level ON diagnostic_events(level)")
+            }
+        }
+
         fun getDatabase(context: Context): AlarmDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -156,7 +206,7 @@ abstract class AlarmDatabase : RoomDatabase() {
                     AlarmDatabase::class.java,
                     "alarms.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                 INSTANCE = instance
                 instance
