@@ -5,7 +5,9 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -19,7 +21,7 @@ import com.mustwake.alarm.ui.screens.HomeScreen
 import com.mustwake.alarm.ui.screens.PermissionSetupScreen
 import com.mustwake.alarm.ui.screens.checkAllAlarmPermissions
 import com.mustwake.alarm.ui.theme.MustWakeAlarmTheme
-import com.mustwake.alarm.ui.theme.OledBlack
+import com.mustwake.alarm.ui.theme.MustWakeThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -27,13 +29,30 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val preferences = getSharedPreferences("mustwake_preferences", MODE_PRIVATE)
         setContent {
-            MustWakeAlarmTheme {
+            var themeMode by remember {
+                mutableStateOf(
+                    runCatching {
+                        MustWakeThemeMode.valueOf(
+                            preferences.getString("theme_mode", MustWakeThemeMode.SYSTEM.name)
+                                ?: MustWakeThemeMode.SYSTEM.name
+                        )
+                    }.getOrDefault(MustWakeThemeMode.SYSTEM)
+                )
+            }
+            MustWakeAlarmTheme(themeMode = themeMode) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = OledBlack
+                    color = MaterialTheme.colorScheme.background
                 ) {
-                    MustWakeAppContent()
+                    MustWakeAppContent(
+                        themeMode = themeMode,
+                        onThemeModeChange = { selected ->
+                            themeMode = selected
+                            preferences.edit().putString("theme_mode", selected.name).apply()
+                        }
+                    )
                 }
             }
         }
@@ -41,7 +60,10 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun MustWakeAppContent() {
+fun MustWakeAppContent(
+    themeMode: MustWakeThemeMode,
+    onThemeModeChange: (MustWakeThemeMode) -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val dao = remember { AlarmDatabase.getDatabase(context).alarmDao() }
@@ -93,36 +115,20 @@ fun MustWakeAppContent() {
                                 savedAlarm.id
                             }
                         }
-                        val finalAlarm = savedAlarm.copy(id = insertedId)
-                        AlarmScheduler.scheduleAlarm(context, finalAlarm)
+                        AlarmScheduler.scheduleAlarm(context, savedAlarm.copy(id = insertedId))
                         isCreatingNew = false
                         editingAlarm = null
                     }
                 },
                 onPreview = { draftAlarm ->
-                    scope.launch {
-                        // Save draft first so preview uses your exact custom audio, volume & mission
-                        val savedId = withContext(Dispatchers.IO) {
-                            if (draftAlarm.id == 0) {
-                                dao.insertAlarm(draftAlarm).toInt()
-                            } else {
-                                dao.updateAlarm(draftAlarm)
-                                draftAlarm.id
-                            }
-                        }
-                        val finalAlarm = draftAlarm.copy(id = savedId)
-                        editingAlarm = finalAlarm
-                        isCreatingNew = false
-                        AlarmScheduler.scheduleAlarm(context, finalAlarm)
-                        triggerRingingService(savedId)
-                    }
+                    // Preview is intentionally not persisted or scheduled as a real alarm.
+                    // A dedicated transient preview execution path is added in the alarm-engine workstream.
+                    triggerRingingService(draftAlarm.id)
                 },
                 onDelete = { alarmToDelete ->
                     scope.launch {
                         AlarmScheduler.cancelAlarm(context, alarmToDelete.id)
-                        withContext(Dispatchers.IO) {
-                            dao.deleteAlarm(alarmToDelete)
-                        }
+                        withContext(Dispatchers.IO) { dao.deleteAlarm(alarmToDelete) }
                         isCreatingNew = false
                         editingAlarm = null
                     }
@@ -132,32 +138,23 @@ fun MustWakeAppContent() {
         else -> {
             HomeScreen(
                 alarms = alarms,
+                themeMode = themeMode,
+                onThemeModeChange = onThemeModeChange,
                 onOpenPermissionsClick = {
                     isFirstLaunchOnboarding = false
                     showPermissionScreen = true
                 },
-                onAddAlarmClick = {
-                    isCreatingNew = true
-                },
-                onEditAlarmClick = { alarm ->
-                    editingAlarm = alarm
-                },
+                onAddAlarmClick = { isCreatingNew = true },
+                onEditAlarmClick = { alarm -> editingAlarm = alarm },
                 onToggleAlarm = { alarm, enabled ->
                     scope.launch {
                         val updated = alarm.copy(isEnabled = enabled)
-                        withContext(Dispatchers.IO) {
-                            dao.updateAlarm(updated)
-                        }
-                        if (enabled) {
-                            AlarmScheduler.scheduleAlarm(context, updated)
-                        } else {
-                            AlarmScheduler.cancelAlarm(context, updated.id)
-                        }
+                        withContext(Dispatchers.IO) { dao.updateAlarm(updated) }
+                        if (enabled) AlarmScheduler.scheduleAlarm(context, updated)
+                        else AlarmScheduler.cancelAlarm(context, updated.id)
                     }
                 },
-                onTestAlarmClick = { alarm ->
-                    triggerRingingService(alarm.id)
-                }
+                onTestAlarmClick = { alarm -> triggerRingingService(alarm.id) }
             )
         }
     }
