@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -137,10 +138,10 @@ fun MathMissionView(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(50.dp)
+                                    .heightIn(min = 52.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(SurfaceDark)
-                                    .clickable {
+                                    .clickable(role = Role.Button) {
                                         isWrong = false
                                         when (key) {
                                             "DEL" -> {
