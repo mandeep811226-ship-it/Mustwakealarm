@@ -97,9 +97,12 @@ class AlarmRingingService : Service() {
                     // The exact AlarmManager PendingIntent starts this service directly,
                     // preserving Android's exact-alarm foreground-service exemption.
                     MustWakeDiagnostics.record(this, category = "WAKE_CHECK", event = "deadline_service_triggered", alarmId = alarmId)
-                    WakeVerificationStore.advanceIfDue(this, alarmId)
-                    if (WakeVerificationStore.load(this, alarmId)?.stage != WakeVerificationStore.STAGE_BACKUP) {
-                        MustWakeDiagnostics.record(this, level = "WARN", category = "WAKE_CHECK", event = "deadline_not_due_or_already_claimed", alarmId = alarmId)
+                    val claimedTransition = WakeVerificationStore.advanceIfDue(this, alarmId)
+                    // Only the service invocation that atomically moved CONFIRM -> BACKUP
+                    // may start the backup ring. A duplicate PendingIntent delivery must
+                    // never restart audio over an already-running backup mission.
+                    if (claimedTransition?.stage != WakeVerificationStore.STAGE_BACKUP) {
+                        MustWakeDiagnostics.record(this, level = "WARN", category = "WAKE_CHECK", event = "duplicate_or_not_due_deadline_ignored", details = "No new CONFIRM -> BACKUP transition was claimed", alarmId = alarmId)
                         stopSelf(startId)
                         return START_NOT_STICKY
                     }
