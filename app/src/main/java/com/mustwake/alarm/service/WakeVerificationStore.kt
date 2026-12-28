@@ -147,6 +147,7 @@ object WakeVerificationStore {
             .putInt(completedKey(alarmId), completed)
             .putString(stageKey(alarmId), STAGE_WAITING)
             .putLong(deadlineKey(alarmId), deadline)
+            .putLong(missionCompletedAtKey(alarmId), nowMillis)
             .commit()
         if (!saved) return false
         schedule(context, alarmId, deadline, STAGE_WAITING)
