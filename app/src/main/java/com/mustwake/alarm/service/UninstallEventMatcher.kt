@@ -6,7 +6,7 @@ package com.mustwake.alarm.service
  * and filtered event types.
  */
 internal object UninstallEventMatcher {
-    // The notification shade is owned by System UI. Do not exclude launchers:
+    // Notification shade is owned by System UI. Do not exclude launchers:
     // home-screen long-press uninstall dialogs can be emitted by the launcher itself.
     private val ignoredPackageMarkers = listOf("systemui")
 
@@ -25,7 +25,6 @@ internal object UninstallEventMatcher {
         val packageName = sourcePackage?.lowercase()?.trim().orEmpty()
         if (packageName.isEmpty()) return false
         if (ignoredPackageMarkers.any(packageName::contains)) return false
-
         val normalizedText = eventText.lowercase()
         return uninstallPhrases.any(normalizedText::contains)
     }
