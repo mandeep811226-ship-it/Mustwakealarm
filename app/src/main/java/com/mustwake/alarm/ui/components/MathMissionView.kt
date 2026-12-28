@@ -88,7 +88,7 @@ fun MathMissionView(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "$currentIndex / $totalProblems",
+                    text = "QUESTION $currentIndex OF $totalProblems",
                     color = MintSuccess,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
@@ -103,6 +103,15 @@ fun MathMissionView(
                 trackColor = SurfaceDark
             )
             Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = "Solve the equation to continue.",
+                color = TextSecondary,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
 
             // Equation Display
             Text(
@@ -127,8 +136,8 @@ fun MathMissionView(
                 Text(
                     text = when {
                         userInput.isNotEmpty() -> userInput
-                        isWrong -> "Wrong! Try again"
-                        else -> "Enter answer"
+                        isWrong -> "Not quite — try again"
+                        else -> "Your answer"
                     },
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
