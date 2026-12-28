@@ -36,12 +36,13 @@ class BootReceiver : BroadcastReceiver() {
                     MustWakeDiagnostics.record(context, category = "RECOVERY", event = "wake_verification_rescheduled", details = "Persisted verification deadlines restored")
                 } catch (error: RuntimeException) {
                     Log.e(TAG, "Failed to restore wake-verification deadline", error)
+                    MustWakeDiagnostics.record(context, level = "ERROR", category = "RECOVERY", event = "wake_verification_restore_failed", details = error.toString())
                 }
             } catch (error: Exception) {
                 Log.e(TAG, "Alarm reconciliation failed after system event", error)
                 MustWakeDiagnostics.record(context, level = "ERROR", category = "RECOVERY", event = "reconciliation_failed", details = error.toString())
-                MustWakeDiagnostics.record(context, category = "RECOVERY", event = "reconciliation_finished")
             } finally {
+                MustWakeDiagnostics.record(context, category = "RECOVERY", event = "reconciliation_finished", details = "System action: ${intent.action}")
                 pendingResult.finish()
             }
         }
