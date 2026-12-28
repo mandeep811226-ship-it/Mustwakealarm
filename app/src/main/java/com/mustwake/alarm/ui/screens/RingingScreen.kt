@@ -203,15 +203,15 @@ fun RingingScreen(
                 if (delaySecondsRemaining <= 0) break
                 delay(1000L)
             }
-            confirmSecondsRemaining = 45
-            phaseDeadlineAt = System.currentTimeMillis() + 45_000L
-            WakeVerificationStore.save(
-                context,
-                alarmId,
-                WakeVerificationStore.STAGE_CONFIRM,
-                phaseDeadlineAt
-            )
-            stage = RingingStage.CONFIRM_AWAKE_PROMPT
+            val next = WakeVerificationStore.advanceIfDue(context, alarmId)
+                ?: WakeVerificationStore.load(context, alarmId)
+            if (next?.stage == WakeVerificationStore.STAGE_CONFIRM) {
+                phaseDeadlineAt = next.deadlineAtMillis
+                confirmSecondsRemaining = (((phaseDeadlineAt - System.currentTimeMillis()).coerceAtLeast(0L) + 999L) / 1000L).toInt()
+                stage = RingingStage.CONFIRM_AWAKE_PROMPT
+            } else if (next?.stage == WakeVerificationStore.STAGE_BACKUP) {
+                stage = RingingStage.BACKUP_MISSION
+            }
         }
     }
 
@@ -223,15 +223,11 @@ fun RingingScreen(
                 if (confirmSecondsRemaining <= 0) break
                 delay(1000L)
             }
-            // Missed check-in -> launch one-time backup mission (10+ questions, same mission type)
-            stage = RingingStage.BACKUP_MISSION
-            WakeVerificationStore.save(
-                context,
-                alarmId,
-                WakeVerificationStore.STAGE_BACKUP,
-                0L
-            )
-            if (alarmId != -1) {
+            // Receiver and UI race through one persisted, exactly-once transition.
+            val next = WakeVerificationStore.advanceIfDue(context, alarmId)
+                ?: WakeVerificationStore.load(context, alarmId)
+            if (next?.stage == WakeVerificationStore.STAGE_BACKUP) {
+                stage = RingingStage.BACKUP_MISSION
                 val backupIntent = Intent(context, AlarmRingingService::class.java).apply {
                     action = AlarmRingingService.ACTION_START_BACKUP_ALARM
                     putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
