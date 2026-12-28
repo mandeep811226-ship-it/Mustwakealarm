@@ -230,6 +230,21 @@ fun EditAlarmScreen(
                         color = TextSecondary,
                         fontSize = 13.sp
                     )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(
+                            Calendar.getInstance().apply {
+                                set(Calendar.HOUR_OF_DAY, timePickerState.hour)
+                                set(Calendar.MINUTE, timePickerState.minute)
+                            }.time
+                        ),
+                        color = TextPrimary,
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.8).sp
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text("Tap the hour or minute to adjust", color = TextSecondary, fontSize = 12.sp)
                     Spacer(modifier = Modifier.height(8.dp))
                     TimeInput(
                         state = timePickerState,
@@ -589,6 +604,11 @@ fun EditAlarmScreen(
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Tap to choose a sound • use play to preview",
+                                color = TextSecondary,
+                                fontSize = 11.sp
                             )
                         }
                         Row {
