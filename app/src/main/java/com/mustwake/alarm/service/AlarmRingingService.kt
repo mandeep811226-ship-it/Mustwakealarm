@@ -174,7 +174,7 @@ class AlarmRingingService : Service() {
                                 alarm.label
                             }
                             startForegroundWithLockscreenIntent(alarmId, displayLabel, asBackup)
-                            MustWakeDiagnostics.record(this, category = "ALARM", event = if (asBackup) "backup_ringing_started" else "main_ringing_started", alarmId = alarmId)
+                            MustWakeDiagnostics.record(this@AlarmRingingService, category = "ALARM", event = if (asBackup) "backup_ringing_started" else "main_ringing_started", alarmId = alarmId)
                             startAudioAndVolumeLock(alarm)
                             if (alarm.vibrate) startVibration()
                             launchRingingActivity(alarmId, asBackup)
