@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.mustwake.alarm.data.AlarmEntity
+import com.mustwake.alarm.data.AlarmDatabase
+import com.mustwake.alarm.data.MissionProgress
 import com.mustwake.alarm.data.Difficulty
 import com.mustwake.alarm.data.MissionType
 import com.mustwake.alarm.service.AlarmRingingService
@@ -39,6 +41,7 @@ import com.mustwake.alarm.ui.components.MathMissionView
 import com.mustwake.alarm.ui.components.QuizMissionView
 import com.mustwake.alarm.ui.theme.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -55,10 +58,27 @@ private enum class RingingStage {
 fun RingingScreen(
     alarm: AlarmEntity?,
     isBackupMission: Boolean = false,
+    occurrenceId: String? = null,
+    initialMissionProgress: MissionProgress? = null,
     onAlarmDismissed: () -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    val restoredMissionProgress = remember(occurrenceId, isBackupMission) {
+        if (isBackupMission) null else initialMissionProgress
+    }
+    val persistMissionProgress: (MissionProgress) -> Unit = { progress ->
+        if (occurrenceId != null && !isBackupMission) {
+            scope.launch {
+                AlarmDatabase.getDatabase(context).occurrenceDao().saveMissionProgress(
+                    occurrenceId,
+                    progress.encode(),
+                    System.currentTimeMillis()
+                )
+            }
+        }
+    }
 
     var currentTime by remember { mutableStateOf(formatCurrentTime()) }
     var isAudioPausedForSolving by remember { mutableStateOf(false) }
@@ -460,12 +480,16 @@ fun RingingScreen(
                         MathMissionView(
                             difficulty = difficulty,
                             totalProblems = activeMissionCount,
+                            initialProgress = restoredMissionProgress,
+                            onProgressChanged = persistMissionProgress,
                             onAllSolved = { onMissionCleared() }
                         )
                     }
                     MissionType.QUIZ -> {
                         QuizMissionView(
                             totalQuestions = activeMissionCount,
+                            initialProgress = restoredMissionProgress,
+                            onProgressChanged = persistMissionProgress,
                             onAllSolved = { onMissionCleared() }
                         )
                     }
