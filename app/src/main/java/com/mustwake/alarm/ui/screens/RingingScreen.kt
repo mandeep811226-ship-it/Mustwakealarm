@@ -196,13 +196,13 @@ fun RingingScreen(
                 victoryReturnStage = RingingStage.WAITING_BACKUP_DELAY
                 stage = RingingStage.VICTORY_MOMENT
             } else {
-                stage = RingingStage.FINISHED
-                onAlarmDismissed()
+                victoryReturnStage = RingingStage.FINISHED
+                stage = RingingStage.VICTORY_MOMENT
             }
         } else {
             WakeVerificationStore.clear(context, alarmId)
-            stage = RingingStage.FINISHED
-            onAlarmDismissed()
+            victoryReturnStage = RingingStage.FINISHED
+            stage = RingingStage.VICTORY_MOMENT
         }
     }
 
@@ -247,6 +247,7 @@ fun RingingScreen(
         if (stage == RingingStage.VICTORY_MOMENT) {
             delay(2600L)
             stage = victoryReturnStage
+            if (victoryReturnStage == RingingStage.FINISHED) onAlarmDismissed()
         }
     }
 
