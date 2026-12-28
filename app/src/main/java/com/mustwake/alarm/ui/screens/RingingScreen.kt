@@ -196,47 +196,47 @@ fun RingingScreen(
     }
 
     // Post-wake-up delay countdown (3, 5, or 10 minutes)
-    LaunchedEffect(stage, delaySecondsRemaining) {
+    LaunchedEffect(stage) {
         if (stage == RingingStage.WAITING_BACKUP_DELAY) {
-            delaySecondsRemaining = (((phaseDeadlineAt - System.currentTimeMillis()).coerceAtLeast(0L) + 999L) / 1000L).toInt()
-            if (delaySecondsRemaining > 0) {
+            while (true) {
+                delaySecondsRemaining = (((phaseDeadlineAt - System.currentTimeMillis()).coerceAtLeast(0L) + 999L) / 1000L).toInt()
+                if (delaySecondsRemaining <= 0) break
                 delay(1000L)
-            } else {
-                confirmSecondsRemaining = 45
-                phaseDeadlineAt = System.currentTimeMillis() + 45_000L
-                WakeVerificationStore.save(
-                    context,
-                    alarmId,
-                    WakeVerificationStore.STAGE_CONFIRM,
-                    phaseDeadlineAt
-                )
-                stage = RingingStage.CONFIRM_AWAKE_PROMPT
             }
+            confirmSecondsRemaining = 45
+            phaseDeadlineAt = System.currentTimeMillis() + 45_000L
+            WakeVerificationStore.save(
+                context,
+                alarmId,
+                WakeVerificationStore.STAGE_CONFIRM,
+                phaseDeadlineAt
+            )
+            stage = RingingStage.CONFIRM_AWAKE_PROMPT
         }
     }
 
     // 45-second window to tap "I'M AWAKE" before triggering the 10+ question backup alarm
-    LaunchedEffect(stage, confirmSecondsRemaining) {
+    LaunchedEffect(stage) {
         if (stage == RingingStage.CONFIRM_AWAKE_PROMPT) {
-            confirmSecondsRemaining = (((phaseDeadlineAt - System.currentTimeMillis()).coerceAtLeast(0L) + 999L) / 1000L).toInt()
-            if (confirmSecondsRemaining > 0) {
+            while (true) {
+                confirmSecondsRemaining = (((phaseDeadlineAt - System.currentTimeMillis()).coerceAtLeast(0L) + 999L) / 1000L).toInt()
+                if (confirmSecondsRemaining <= 0) break
                 delay(1000L)
-            } else {
-                // Missed check-in -> launch one-time backup mission (10+ questions, same mission type)
-                stage = RingingStage.BACKUP_MISSION
-                WakeVerificationStore.save(
-                    context,
-                    alarmId,
-                    WakeVerificationStore.STAGE_BACKUP,
-                    0L
-                )
-                if (alarmId != -1) {
-                    val backupIntent = Intent(context, AlarmRingingService::class.java).apply {
-                        action = AlarmRingingService.ACTION_START_BACKUP_ALARM
-                        putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
-                    }
-                    context.startForegroundService(backupIntent)
+            }
+            // Missed check-in -> launch one-time backup mission (10+ questions, same mission type)
+            stage = RingingStage.BACKUP_MISSION
+            WakeVerificationStore.save(
+                context,
+                alarmId,
+                WakeVerificationStore.STAGE_BACKUP,
+                0L
+            )
+            if (alarmId != -1) {
+                val backupIntent = Intent(context, AlarmRingingService::class.java).apply {
+                    action = AlarmRingingService.ACTION_START_BACKUP_ALARM
+                    putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
                 }
+                context.startForegroundService(backupIntent)
             }
         }
     }
