@@ -126,7 +126,11 @@ class AlarmRingingService : Service() {
                     // never restart audio over an already-running backup mission.
                     if (claimedTransition?.stage != WakeVerificationStore.STAGE_BACKUP) {
                         MustWakeDiagnostics.record(this, level = "WARN", category = "WAKE_CHECK", event = "duplicate_or_not_due_deadline_ignored", details = "No new CONFIRM -> BACKUP transition was claimed", alarmId = alarmId)
-                        stopSelf(startId)
+                        // Do not stop the service if another startId is already
+                        // playing this alarm's backup audio.
+                        if (currentRingingAlarmId != alarmId || !isBackupMissionActive) {
+                            stopSelf(startId)
+                        }
                         return START_NOT_STICKY
                     }
                 }
