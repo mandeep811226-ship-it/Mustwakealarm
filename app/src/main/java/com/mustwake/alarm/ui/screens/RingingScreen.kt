@@ -120,7 +120,7 @@ fun RingingScreen(
         mutableIntStateOf(
             if (stage == RingingStage.CONFIRM_AWAKE_PROMPT) {
                 (((phaseDeadlineAt - System.currentTimeMillis()).coerceAtLeast(0L) + 999L) / 1000L).toInt()
-            } else 45
+            } else (alarm?.confirmationWindowSeconds ?: 45)
         )
     }
 
