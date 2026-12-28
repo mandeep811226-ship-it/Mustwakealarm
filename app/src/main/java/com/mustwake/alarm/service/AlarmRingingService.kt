@@ -80,7 +80,21 @@ class AlarmRingingService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
+        // A sticky restart with a null Intent cannot safely reconstruct which
+        // alarm/backup action was active. Do not leave an idle foreground service
+        // running after Android recreates it without the original command.
+        if (intent == null) {
+            MustWakeDiagnostics.record(
+                this,
+                level = "WARN",
+                category = "SERVICE",
+                event = "service_restart_without_intent",
+                details = "Ignoring sticky restart without a recoverable alarm command"
+            )
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        when (intent.action) {
             ACTION_STOP_ALARM -> {
                 if (currentRingingAlarmId != -1) MustWakeDiagnostics.record(this, category = "ALARM", event = "ringing_service_stopped", details = "Stop action received; backupActive=$isBackupMissionActive", alarmId = currentRingingAlarmId)
                 stopAlarmAndShutdown()
