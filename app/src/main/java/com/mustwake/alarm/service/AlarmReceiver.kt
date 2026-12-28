@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.PowerManager
 import android.util.Log
 import com.mustwake.alarm.data.AlarmDatabase
+import com.mustwake.alarm.data.AlarmOccurrenceEntity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -14,8 +15,15 @@ class AlarmReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
-        if (alarmId == -1) return
+        if (alarmId < 0) return
 
+        val now = System.currentTimeMillis()
+        // Legacy PendingIntents created before EXTRA_SCHEDULED_AT existed are grouped
+        // by minute, which still makes duplicate deliveries in that firing window stable.
+        val scheduledAt = intent.getLongExtra(AlarmScheduler.EXTRA_SCHEDULED_AT, 0L)
+            .takeIf { it > 0L }
+            ?: (now / 60_000L) * 60_000L
+        val occurrenceId = "$alarmId:$scheduledAt"
         val pendingResult = goAsync()
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         val wakeLock = powerManager.newWakeLock(
@@ -23,30 +31,56 @@ class AlarmReceiver : BroadcastReceiver() {
             "MustWakeAlarm::AlarmReceiverWakeLock"
         )
 
-        var serviceStarted = false
-        try {
-            wakeLock.acquire(10_000L)
-            val serviceIntent = Intent(context, AlarmRingingService::class.java).apply {
-                action = AlarmRingingService.ACTION_START_ALARM
-                putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
-            }
-            context.startForegroundService(serviceIntent)
-            serviceStarted = true
-        } catch (error: RuntimeException) {
-            // Background-start restrictions or a revoked platform capability must not
-            // crash the receiver or silently mark a one-time alarm as consumed.
-            Log.e(TAG, "Unable to start ringing service for alarm $alarmId", error)
-        }
-
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                if (!serviceStarted) return@launch
+                wakeLock.acquire(30_000L)
+                val database = AlarmDatabase.getDatabase(context)
+                val occurrenceDao = database.occurrenceDao()
+                val claimed = occurrenceDao.claimOccurrence(
+                    AlarmOccurrenceEntity(
+                        occurrenceId = occurrenceId,
+                        alarmId = alarmId,
+                        scheduledAtMillis = scheduledAt,
+                        state = AlarmOccurrenceEntity.STATE_STARTING,
+                        createdAtMillis = now,
+                        updatedAtMillis = now
+                    )
+                )
+                if (!claimed) {
+                    Log.i(TAG, "Ignoring duplicate delivery for occurrence $occurrenceId")
+                    return@launch
+                }
 
-                val dao = AlarmDatabase.getDatabase(context).alarmDao()
-                val alarm = dao.getAlarmById(alarmId)
+                val serviceIntent = Intent(context, AlarmRingingService::class.java).apply {
+                    action = AlarmRingingService.ACTION_START_ALARM
+                    putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+                    putExtra(AlarmScheduler.EXTRA_SCHEDULED_AT, scheduledAt)
+                }
+                try {
+                    context.startForegroundService(serviceIntent)
+                    occurrenceDao.setState(
+                        occurrenceId,
+                        AlarmOccurrenceEntity.STATE_RINGING,
+                        System.currentTimeMillis()
+                    )
+                } catch (error: RuntimeException) {
+                    occurrenceDao.setState(
+                        occurrenceId,
+                        AlarmOccurrenceEntity.STATE_FAILED,
+                        System.currentTimeMillis()
+                    )
+                    Log.e(TAG, "Unable to start ringing service for alarm $alarmId", error)
+                    return@launch
+                }
+
+                val alarmDao = database.alarmDao()
+                val alarm = alarmDao.getAlarmById(alarmId)
                 if (alarm != null) {
-                    if (alarm.getRepeatDaysList().isEmpty()) {
-                        dao.updateAlarm(alarm.copy(isEnabled = false))
+                    val validRepeatDays = alarm.getRepeatDaysList()
+                        .filter { it in java.util.Calendar.SUNDAY..java.util.Calendar.SATURDAY }
+                        .distinct()
+                    if (validRepeatDays.isEmpty()) {
+                        alarmDao.updateAlarm(alarm.copy(isEnabled = false))
                     } else {
                         val scheduled = AlarmScheduler.scheduleAlarm(context, alarm)
                         if (!scheduled) {
@@ -54,6 +88,9 @@ class AlarmReceiver : BroadcastReceiver() {
                         }
                     }
                 }
+
+                // Keep occurrence history bounded; mission state remains available for recent sessions.
+                occurrenceDao.deleteOlderThan(System.currentTimeMillis() - RETENTION_MS)
             } catch (error: Exception) {
                 Log.e(TAG, "Failed to process fired alarm $alarmId", error)
             } finally {
@@ -65,5 +102,6 @@ class AlarmReceiver : BroadcastReceiver() {
 
     private companion object {
         const val TAG = "MustWakeAlarmReceiver"
+        const val RETENTION_MS = 30L * 24L * 60L * 60L * 1000L
     }
 }
