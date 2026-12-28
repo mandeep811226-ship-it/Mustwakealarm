@@ -90,6 +90,7 @@ fun EditAlarmScreen(
     var backupMissionCount by remember {
         mutableIntStateOf((existingAlarm?.backupMissionCount ?: 10).coerceAtLeast(10))
     }
+    var showDeleteConfirmation by remember { mutableStateOf(false) }
 
     var sampleRefreshKey by remember { mutableIntStateOf(0) }
     val sampleMathProblem = remember(difficulty, sampleRefreshKey) {
@@ -716,7 +717,7 @@ fun EditAlarmScreen(
 
             if (existingAlarm != null) {
                 OutlinedButton(
-                    onClick = { onDelete(existingAlarm) },
+                    onClick = { showDeleteConfirmation = true },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = ElectricCoral)
@@ -729,6 +730,30 @@ fun EditAlarmScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+
+    if (showDeleteConfirmation && existingAlarm != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmation = false },
+            title = { Text("Delete this alarm?") },
+            text = {
+                Text("“${existingAlarm.label.ifBlank { "Alarm" }}” will be removed and its scheduled ring will be cancelled.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirmation = false
+                        onDelete(existingAlarm)
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = ElectricCoral)
+                ) { Text("Delete alarm") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmation = false }) {
+                    Text("Keep alarm")
+                }
+            }
+        )
     }
 }
 
