@@ -544,7 +544,7 @@ fun EditAlarmScreen(
                         Icon(Icons.Default.MusicNote, contentDescription = null, tint = WarmAmber)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Custom Audio & Anti-Cheat Lock",
+                            text = "Alarm Sound & Volume",
                             color = TextPrimary,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 17.sp
@@ -626,7 +626,7 @@ fun EditAlarmScreen(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     Text(
-                        text = "Locked Alarm Volume: ${targetVolume.roundToInt()}%",
+                        text = "Alarm volume target: ${targetVolume.roundToInt()}%",
                         color = TextPrimary,
                         fontSize = 14.sp
                     )
@@ -647,12 +647,12 @@ fun EditAlarmScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Lock Hardware Volume Buttons",
+                                text = "Keep alarm volume at target",
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = "Blocks Volume Down & forces max alarm stream",
+                                text = "Reapplies the selected alarm volume while ringing. Device behaviour may vary.",
                                 color = TextSecondary,
                                 fontSize = 12.sp
                             )
