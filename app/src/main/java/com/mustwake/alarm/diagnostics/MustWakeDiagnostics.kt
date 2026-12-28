@@ -1,0 +1,96 @@
+package com.mustwake.alarm.diagnostics
+
+import android.content.Context
+import android.util.Log
+import com.mustwake.alarm.data.AlarmDatabase
+import com.mustwake.alarm.data.DiagnosticEventEntity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Local, privacy-conscious diagnostic history.
+ * Keeps up to 25,000 records and seven days of history (whichever limit is reached first).
+ * Export defaults to the most recent four days.
+ */
+object MustWakeDiagnostics {
+    const val MAX_EVENTS = 25_000
+    const val RETENTION_DAYS = 7L
+    const val EXPORT_DAYS = 4L
+    private const val TAG = "MustWakeDiagnostics"
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var writesSinceTrim = 0
+
+    fun record(
+        context: Context,
+        level: String = "INFO",
+        category: String,
+        event: String,
+        details: String = "",
+        alarmId: Int? = null,
+        occurrenceId: String? = null
+    ) {
+        val safeLevel = level.uppercase(Locale.ROOT).take(10)
+        val safeCategory = category.take(48)
+        val safeEvent = event.take(120)
+        val safeDetails = details.replace(Regex("[\\r\\n\\t]+"), " ").take(1200)
+        when (safeLevel) {
+            "ERROR" -> Log.e(TAG, "$safeCategory/$safeEvent: $safeDetails")
+            "WARN" -> Log.w(TAG, "$safeCategory/$safeEvent: $safeDetails")
+            else -> Log.i(TAG, "$safeCategory/$safeEvent: $safeDetails")
+        }
+        scope.launch {
+            runCatching {
+                val dao = AlarmDatabase.getDatabase(context.applicationContext).diagnosticEventDao()
+                dao.insert(
+                    DiagnosticEventEntity(
+                        timestampMillis = System.currentTimeMillis(),
+                        level = safeLevel,
+                        category = safeCategory,
+                        event = safeEvent,
+                        details = safeDetails,
+                        alarmId = alarmId,
+                        occurrenceId = occurrenceId
+                    )
+                )
+                writesSinceTrim++
+                if (writesSinceTrim >= 20) {
+                    writesSinceTrim = 0
+                    val cutoff = System.currentTimeMillis() - RETENTION_DAYS * 24L * 60L * 60L * 1000L
+                    dao.deleteOlderThan(cutoff)
+                    dao.keepNewest(MAX_EVENTS)
+                }
+            }.onFailure { Log.e(TAG, "Could not persist diagnostic event", it) }
+        }
+    }
+
+    suspend fun exportText(context: Context, days: Long = EXPORT_DAYS): String {
+        val dao = AlarmDatabase.getDatabase(context.applicationContext).diagnosticEventDao()
+        val since = System.currentTimeMillis() - days.coerceIn(1L, RETENTION_DAYS) * 24L * 60L * 60L * 1000L
+        val rows = dao.getSince(since).takeLast(MAX_EVENTS)
+        val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.ROOT)
+        return buildString {
+            appendLine("MustWake diagnostic report")
+            appendLine("Generated: ${formatter.format(Date())}")
+            appendLine("Window: last ${days.coerceIn(1L, RETENTION_DAYS)} days")
+            appendLine("Records: ${rows.size}")
+            appendLine("Storage cap: $MAX_EVENTS records; retention: $RETENTION_DAYS days")
+            appendLine("------------------------------------------------------------")
+            rows.forEach { row ->
+                append(formatter.format(Date(row.timestampMillis)))
+                append(" | ").append(row.level)
+                append(" | ").append(row.category)
+                append(" | ").append(row.event)
+                row.alarmId?.let { append(" | alarmId=").append(it) }
+                row.occurrenceId?.let { append(" | occurrence=").append(it) }
+                if (row.details.isNotBlank()) append(" | ").append(row.details)
+                appendLine()
+            }
+            if (rows.isEmpty()) appendLine("No diagnostic events recorded in this period.")
+        }
+    }
+}
