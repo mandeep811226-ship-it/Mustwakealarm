@@ -4,6 +4,9 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.mustwake.alarm.AlarmRingingActivity
 
 /**
  * Persists and schedules post-wake verification independently of the ringing Activity.
@@ -29,8 +32,14 @@ object WakeVerificationStore {
             .putString(stageKey(alarmId), stage)
             .putLong(deadlineKey(alarmId), deadlineAtMillis)
             .commit()
-        if (saved && stage != STAGE_BACKUP) schedule(context, alarmId, deadlineAtMillis)
-        if (stage == STAGE_BACKUP) cancel(context, alarmId)
+        if (saved && stage != STAGE_BACKUP) {
+            schedule(context, alarmId, deadlineAtMillis)
+            showOngoingNotification(context, alarmId, stage)
+        }
+        if (stage == STAGE_BACKUP) {
+            cancel(context, alarmId)
+            cancelOngoingNotification(context, alarmId)
+        }
     }
 
     @Synchronized
@@ -62,8 +71,13 @@ object WakeVerificationStore {
             .commit()
         if (!saved) return null
 
-        if (next.stage == STAGE_BACKUP) cancel(context, alarmId)
-        else schedule(context, alarmId, next.deadlineAtMillis)
+        if (next.stage == STAGE_BACKUP) {
+            cancel(context, alarmId)
+            cancelOngoingNotification(context, alarmId)
+        } else {
+            schedule(context, alarmId, next.deadlineAtMillis)
+            showOngoingNotification(context, alarmId, next.stage)
+        }
         return next
     }
 
@@ -76,6 +90,7 @@ object WakeVerificationStore {
             .remove(deadlineKey(alarmId))
             .commit()
         cancel(context, alarmId)
+        cancelOngoingNotification(context, alarmId)
     }
 
     /** Returns one pending backup alarm; callers can drain again if several exist. */
@@ -108,6 +123,7 @@ object WakeVerificationStore {
                 val deadline = prefs.getLong(deadlineKey(alarmId), 0L)
                 if (stage == STAGE_WAITING || stage == STAGE_CONFIRM) {
                     schedule(context, alarmId, deadline)
+                    showOngoingNotification(context, alarmId, stage!!)
                 }
             }
     }
@@ -133,6 +149,42 @@ object WakeVerificationStore {
         } else if (legacyStage == STAGE_BACKUP) {
             cancel(context, legacyAlarmId)
         }
+    }
+
+    private fun showOngoingNotification(context: Context, alarmId: Int, stage: String) {
+        val activityIntent = Intent(context, AlarmRingingActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            NOTIFICATION_REQUEST_BASE + alarmId,
+            activityIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val message = if (stage == STAGE_CONFIRM) {
+            "Confirm you're awake now. Backup alarm follows if missed."
+        } else {
+            "Your post-wake check is scheduled. Tap to view status."
+        }
+        val notification = NotificationCompat.Builder(context, AlarmRingingService.CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("MustWake • Wake-up check active")
+            .setContentText(message)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(pendingIntent)
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_REQUEST_BASE + alarmId, notification)
+        }
+    }
+
+    private fun cancelOngoingNotification(context: Context, alarmId: Int) {
+        NotificationManagerCompat.from(context).cancel(NOTIFICATION_REQUEST_BASE + alarmId)
     }
 
     private fun stageKey(alarmId: Int) = "$KEY_PREFIX${alarmId}$KEY_STAGE_SUFFIX"
@@ -175,5 +227,6 @@ object WakeVerificationStore {
     const val STAGE_CONFIRM = "confirm"
     const val STAGE_BACKUP = "backup"
 
+    private const val NOTIFICATION_REQUEST_BASE = 11000
     private val VALID_STAGES = setOf(STAGE_WAITING, STAGE_CONFIRM, STAGE_BACKUP)
 }
