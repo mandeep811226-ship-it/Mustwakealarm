@@ -8,6 +8,7 @@ import android.os.Build
 import com.mustwake.alarm.MainActivity
 import com.mustwake.alarm.data.AlarmEntity
 import java.util.Calendar
+import java.util.TimeZone
 
 object AlarmScheduler {
 
@@ -26,25 +27,21 @@ object AlarmScheduler {
         }
 
         val triggerTimeMillis = calculateNextTriggerTime(alarm)
-
         val alarmIntent = Intent(context, AlarmReceiver::class.java).apply {
             putExtra(EXTRA_ALARM_ID, alarm.id)
         }
-
         val pendingIntent = PendingIntent.getBroadcast(
             context,
             alarm.id,
             alarmIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
         val showIntent = PendingIntent.getActivity(
             context,
             alarm.id,
             Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
         val alarmClockInfo = AlarmManager.AlarmClockInfo(triggerTimeMillis, showIntent)
         alarmManager.setAlarmClock(alarmClockInfo, pendingIntent)
     }
@@ -62,9 +59,18 @@ object AlarmScheduler {
         pendingIntent.cancel()
     }
 
-    fun calculateNextTriggerTime(alarm: AlarmEntity): Long {
-        val now = Calendar.getInstance()
-        val candidate = Calendar.getInstance().apply {
+    /**
+     * Calculates the next wall-clock occurrence. Clock and timezone are injectable so
+     * repeat-day and midnight boundary behaviour can be covered by deterministic tests.
+     */
+    fun calculateNextTriggerTime(
+        alarm: AlarmEntity,
+        nowMillis: Long = System.currentTimeMillis(),
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): Long {
+        val now = Calendar.getInstance(timeZone).apply { timeInMillis = nowMillis }
+        val candidate = Calendar.getInstance(timeZone).apply {
+            timeInMillis = nowMillis
             set(Calendar.HOUR_OF_DAY, alarm.hour)
             set(Calendar.MINUTE, alarm.minute)
             set(Calendar.SECOND, 0)
@@ -72,16 +78,13 @@ object AlarmScheduler {
         }
 
         val repeatDays = alarm.getRepeatDaysList()
-
         if (repeatDays.isEmpty()) {
-            // One-time alarm: if time has already passed today, schedule for tomorrow
             if (candidate.timeInMillis <= now.timeInMillis) {
                 candidate.add(Calendar.DAY_OF_YEAR, 1)
             }
             return candidate.timeInMillis
         }
 
-        // Repeating alarm: find the nearest matching day of week (Calendar.SUNDAY = 1 .. SATURDAY = 7)
         for (daysAhead in 0..7) {
             val checkCal = (candidate.clone() as Calendar).apply {
                 add(Calendar.DAY_OF_YEAR, daysAhead)
@@ -92,6 +95,7 @@ object AlarmScheduler {
             }
         }
 
+        // A valid repeat-day set should always match within seven days.
         return candidate.timeInMillis
     }
 
@@ -101,7 +105,6 @@ object AlarmScheduler {
 
         val nextMillis = enabledAlarms.minOf { calculateNextTriggerTime(it) }
         val diffMillis = (nextMillis - System.currentTimeMillis()).coerceAtLeast(0L)
-
         val totalMinutes = diffMillis / (1000 * 60)
         val days = totalMinutes / (60 * 24)
         val hours = (totalMinutes % (60 * 24)) / 60
