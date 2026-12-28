@@ -30,6 +30,15 @@ import kotlinx.coroutines.launch
 
 class AlarmRingingActivity : ComponentActivity() {
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // The activity uses singleInstance launch mode. Notification taps can therefore
+        // arrive here instead of creating a new Activity; refresh the Intent and rebuild
+        // Compose state so the correct alarm/backup stage is loaded from durable storage.
+        setIntent(intent)
+        recreate()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
