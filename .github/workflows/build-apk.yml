@@ -1,9 +1,10 @@
 name: MustWake Android CI
 
 on:
-  # Temporarily manual-only during feature development.
-  # Run from Actions -> MustWake Android CI -> Run workflow when the
-  # planned feature set is ready for consolidated verification.
+  push:
+    branches:
+      - "feature/wake-protection-victory-timer"
+  # Full emulator instrumentation remains a deliberate manual run.
   workflow_dispatch:
 
 permissions:
@@ -100,7 +101,7 @@ jobs:
 
   instrumentation:
     needs: verify
-    if: always()
+    if: always() && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
