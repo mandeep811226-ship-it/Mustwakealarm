@@ -5,8 +5,7 @@ on:
     branches:
       - "feature/wake-protection-victory-timer"
       - "feature/active-session-uninstall-protection"
-  # Full emulator instrumentation remains a deliberate manual run.
-  workflow_dispatch:
+      - "main"
 
 permissions:
   contents: read
