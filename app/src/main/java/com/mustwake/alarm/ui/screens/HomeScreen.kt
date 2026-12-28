@@ -150,33 +150,42 @@ fun HomeScreen(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = SurfaceDark)
             ) {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth().padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column {
-                        Text("NEXT ALARM", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(countdownText, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Text(
-                            text = "$enabledAlarmCount enabled • ${alarms.size} total",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Box(
-                        modifier = Modifier.clip(RoundedCornerShape(12.dp))
-                            .background(upcomingStatusColor.copy(alpha = 0.15f))
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Alarm, contentDescription = null, tint = upcomingStatusColor, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(upcomingStatus, color = upcomingStatusColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "NEXT ALARM",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        Box(
+                            modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                                .background(upcomingStatusColor.copy(alpha = 0.15f))
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Alarm, contentDescription = null, tint = upcomingStatusColor, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(upcomingStatus, color = upcomingStatusColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
+                    Text(
+                        countdownText,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "$enabledAlarmCount enabled • ${alarms.size} total",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 
