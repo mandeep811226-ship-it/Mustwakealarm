@@ -249,18 +249,12 @@ fun RingingScreen(
             }
             // Receiver and UI race through one persisted, exactly-once transition.
             val transition = WakeVerificationStore.advanceIfDue(context, alarmId)
-            if (transition?.stage == WakeVerificationStore.STAGE_BACKUP) {
-                // This UI instance claimed the transition, so it owns service startup.
-                stage = RingingStage.BACKUP_MISSION
-                val backupIntent = Intent(context, AlarmRingingService::class.java).apply {
-                    action = AlarmRingingService.ACTION_START_BACKUP_ALARM
-                    putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
-                }
-                context.startForegroundService(backupIntent)
-            } else if (transition == null &&
-                WakeVerificationStore.load(context, alarmId)?.stage == WakeVerificationStore.STAGE_BACKUP
+            if (transition?.stage == WakeVerificationStore.STAGE_BACKUP ||
+                (transition == null && WakeVerificationStore.load(context, alarmId)?.stage == WakeVerificationStore.STAGE_BACKUP)
             ) {
-                // The receiver already claimed the transition and started the service.
+                // The exact AlarmManager foreground-service PendingIntent owns audio startup.
+                // The Activity only switches its visible mission state; it must not race
+                // the deadline-triggered service with a second start request.
                 stage = RingingStage.BACKUP_MISSION
             }
         }
