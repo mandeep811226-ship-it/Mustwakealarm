@@ -215,11 +215,12 @@ Workstreams may proceed concurrently where files and dependencies are independen
 
 ### MW-02 — Android 16 and build foundation
 
-- [ ] Set `compileSdk = 36` and `targetSdk = 36`.
-- [ ] Verify Android Gradle Plugin, Kotlin, Compose compiler, Gradle and JDK compatibility before changing versions.
-- [ ] Pin/commit Gradle Wrapper; avoid generating an unpinned wrapper during CI.
-- [ ] Resolve dependency updates in small, build-verified increments.
-- [ ] Add unit-test, lint and release-build CI jobs.
+- [x] Set `compileSdk = 36` and `targetSdk = 36`.
+- [x] Upgrade Android Gradle Plugin to 8.9.1, Kotlin to 2.0.21, KSP to 2.0.21-1.0.28, and Gradle CI runtime to 8.11.1.
+- [x] Align Compose compiler with the Kotlin Compose plugin and update Compose/AndroidX/Media3 dependencies.
+- [x] Add unit-test and lint CI steps alongside the debug build.
+- [ ] Commit a Gradle Wrapper and confirm the new toolchain with a successful CI run.
+- [ ] Resolve any dependency/compiler issues revealed by CI.
 
 **Exit:** debug and release variants compile; CI is reproducible; Android 16 compatibility issues are documented.
 
@@ -236,8 +237,8 @@ Workstreams may proceed concurrently where files and dependencies are independen
 
 ### MW-04 — Scheduling recovery and event logging
 
-- [ ] Add idempotent schedule reconciliation.
-- [ ] Handle reboot, app replacement, manual time changes, timezone changes and exact-alarm permission changes.
+- [x] Reconcile enabled alarms after reboot, app replacement, manual time changes, timezone changes and exact-alarm permission changes.
+- [ ] Add durable event logging and test idempotent reconciliation.
 - [ ] Add durable alarm event records: scheduled, fired, dismissed, missed, follow-up triggered, permission failure.
 - [ ] Use elapsed realtime for relative snooze timers where appropriate.
 - [ ] Test DST, timezone changes, clock edits, duplicates and reboot recovery.
@@ -257,8 +258,9 @@ Workstreams may proceed concurrently where files and dependencies are independen
 
 ### MW-06 — Product UI, themes and architecture
 
-- [ ] Add semantic design tokens for Dark, Light and System Default.
-- [ ] Implement both complete themes across Home, Editor, Ringing, Mission and Settings screens.
+- [x] Add semantic design tokens for Dark, Light and System Default.
+- [x] Add persisted System/Light/Dark appearance selection on the Home screen.
+- [ ] Audit and refine both themes across Home, Editor, Ringing, Mission and Settings screens.
 - [ ] Add ViewModels/repositories incrementally; keep scheduling logic out of composables.
 - [ ] Improve onboarding and permission explanations.
 - [ ] Add accessibility, localization foundations and responsive layouts.
