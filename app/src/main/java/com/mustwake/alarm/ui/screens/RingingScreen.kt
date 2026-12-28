@@ -71,11 +71,12 @@ fun RingingScreen(
     val persistMissionProgress: (MissionProgress) -> Unit = { progress ->
         if (occurrenceId != null && !isBackupMission) {
             scope.launch {
-                AlarmDatabase.getDatabase(context).occurrenceDao().saveMissionProgress(
-                    occurrenceId,
-                    progress.encode(),
-                    System.currentTimeMillis()
-                )
+                val occurrenceDao = AlarmDatabase.getDatabase(context).occurrenceDao()
+                if (isBackupMission) {
+                    occurrenceDao.saveBackupMissionProgress(occurrenceId, progress.encode(), System.currentTimeMillis())
+                } else {
+                    occurrenceDao.saveMissionProgress(occurrenceId, progress.encode(), System.currentTimeMillis())
+                }
             }
         }
     }
