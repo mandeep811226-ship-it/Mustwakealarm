@@ -169,8 +169,8 @@ Current inspected configuration (main branch snapshot inspected 2026-12-28):
 - Manifest uses `SCHEDULE_EXACT_ALARM`; `USE_EXACT_ALARM`, overlay, and battery-optimization-exemption permissions have been removed.
 - Unit tests now exist for deterministic alarm scheduling. CI runs unit tests, Android lint, and a debug APK build, and uploads lint/APK artifacts.
 - A committed Gradle Wrapper is still absent; CI currently invokes the pinned Gradle runtime directly.
-- No instrumentation test source tree is currently present.
-- Room remains version 1 with `exportSchema = false`; no occurrence/session migration has been added.
+- Android instrumentation tests exist for Room migration and occurrence/diagnostic storage; execution remains subject to CI/emulator verification.
+- Room is currently schema version 5 with exported schemas, migrations through 4→5, persistent alarm occurrences, mission progress fields, per-alarm verification settings, and a durable diagnostic event table.
 - The current main branch has one app module with activity, data, service, UI screens/components, theme, and resources.
 
 ### Production blockers / risks to resolve
@@ -246,8 +246,8 @@ Workstreams may proceed concurrently where files and dependencies are independen
 ### MW-04 — Scheduling recovery and event logging
 
 - [x] Reconcile enabled alarms after reboot, app replacement, manual time changes, timezone changes and exact-alarm permission changes.
-- [ ] Add durable event logging and test idempotent reconciliation.
-- [ ] Add durable alarm event records: scheduled, fired, dismissed, missed, follow-up triggered, permission failure.
+- [ ] Complete idempotent reconciliation tests; a durable local diagnostic event logger is now implemented, but reconciliation test coverage is still open.
+- [ ] Complete event coverage for all lifecycle outcomes (scheduled, fired, dismissed, missed, follow-up triggered, permission failure); current logger records scheduling, delivery, service start/stop, recovery, verification transitions and exact-alarm permission failures.
 - [ ] Use elapsed realtime for relative snooze timers where appropriate.
 - [ ] Test DST, timezone changes, clock edits, duplicates and reboot recovery.
 
@@ -256,9 +256,9 @@ Workstreams may proceed concurrently where files and dependencies are independen
 ### MW-05 — Durable ringing and wake verification
 
 - [x] Add persistent AlarmOccurrence state and execution IDs.
-- [ ] Persist mission progress and follow-up verification state.
+- [x] Persist mission progress and follow-up verification state (Room mission snapshots plus persisted per-alarm verification session/deadline; full reboot/process recovery validation remains open).
 - [x] Schedule follow-up checks independently of the current Activity lifecycle.
-- [ ] Recover safely after process death, Activity recreation, and reboot.
+- [ ] Verify recovery after process death, Activity recreation, and reboot on instrumentation and real devices.
 - [x] Move alarm preview to transient storage with a reserved negative ID; it no longer writes to Room or schedules an AlarmManager alarm. Runtime verification remains open.
 - [ ] Add accessibility alternatives and safe dismissal paths.
 
@@ -425,3 +425,5 @@ Append a dated entry for every meaningful implementation, research update, test 
 - Limited-mode editor copy clarified: the configured limit counts completed backup missions, not notification prompts. Commit: `0c6f76f`.
 
 - Lifecycle safety pass: deleting an alarm or disabling it now clears any active post-wake verification session and cancels its pending exact alarms/ongoing notification, preventing orphaned backup checks after the user explicitly removes or disables that alarm. Commit: `af17fbf`. Runtime and device validation remain pending.
+
+- MW-04 diagnostic logging implementation: added Room schema v5 diagnostic_events table with timestamp/level/category/event/details plus optional alarm and occurrence identifiers; added local in-app Diagnostic log screen reachable from Home; added share/export for the last four days. Retention is capped at 25,000 events and seven days, whichever limit is reached first. Logs remain local until the user explicitly shares them. Wired events for alarm scheduling, exact-alarm permission failures, receiver delivery/service startup failures, boot/time-change reconciliation, wake-verification transitions and backup-round completion, plus alarm service stop. Added instrumentation coverage for diagnostic table migration and readback. Commits: `604ed06`, `9333242`, `5da7990`, `d68c44f`, `c31556c`, `1a2a4ae`, `025552d`, `75e1d2c`, `4c0ec71`, `fbb9a23`, `f036913`, `35a5307`. CI and on-device verification pending; event coverage is not yet complete for every dismissed/missed path.
