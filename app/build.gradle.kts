@@ -83,6 +83,7 @@ dependencies {
     implementation("androidx.room:room-runtime:$roomVersion")
     implementation("androidx.room:room-ktx:$roomVersion")
     ksp("androidx.room:room-compiler:$roomVersion")
+    kspAndroidTest("androidx.room:room-compiler:$roomVersion")
 
     // Test foundation
     testImplementation("junit:junit:4.13.2")
