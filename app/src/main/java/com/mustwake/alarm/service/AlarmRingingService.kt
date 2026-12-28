@@ -247,7 +247,16 @@ class AlarmRingingService : Service() {
         }
     }
 
+    private fun canUseFullScreenIntent(): Boolean {
+        if (Build.VERSION.SDK_INT < 34) return true
+        val notificationManager = getSystemService(NotificationManager::class.java)
+        return notificationManager.canUseFullScreenIntent()
+    }
+
     private fun launchRingingActivity(alarmId: Int, isBackup: Boolean) {
+        // Android 14+ may deny full-screen intent access. In that case keep the
+        // foreground alarm notification visible and let the user open it explicitly.
+        if (!canUseFullScreenIntent()) return
         val fullScreenIntent = Intent(this, AlarmRingingActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
@@ -279,7 +288,11 @@ class AlarmRingingService : Service() {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setOngoing(true)
             .setAutoCancel(false)
-            .setFullScreenIntent(fullScreenPendingIntent, true)
+            .setContentIntent(fullScreenPendingIntent)
+            .setFullScreenIntent(
+                if (canUseFullScreenIntent()) fullScreenPendingIntent else null,
+                true
+            )
             .build()
 
         startForeground(NOTIFICATION_ID, notification)
