@@ -64,6 +64,12 @@ class AlarmDatabaseMigrationTest {
             assertEquals(occurrence, migrated.occurrenceDao().getOccurrence(occurrence.occurrenceId))
             migrated.occurrenceDao().saveBackupMissionProgress(occurrence.occurrenceId, "backup-snapshot", occurrence.updatedAtMillis + 1L)
             assertEquals("backup-snapshot", migrated.occurrenceDao().getOccurrence(occurrence.occurrenceId)?.backupMissionProgress)
+            migrated.occurrenceDao().setState(
+                occurrence.occurrenceId,
+                AlarmOccurrenceEntity.STATE_DISMISSED,
+                occurrence.updatedAtMillis + 2L
+            )
+            assertEquals(AlarmOccurrenceEntity.STATE_DISMISSED, migrated.occurrenceDao().getOccurrence(occurrence.occurrenceId)?.state)
         } finally {
             migrated.close()
             context.deleteDatabase(name)
