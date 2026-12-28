@@ -53,6 +53,7 @@ private enum class RingingStage {
     WAITING_BACKUP_DELAY,
     CONFIRM_AWAKE_PROMPT,
     BACKUP_MISSION,
+    VICTORY_MOMENT,
     FINISHED
 }
 
@@ -94,6 +95,16 @@ fun RingingScreen(
             }
         )
     }
+    var victoryReturnStage by remember(alarmId, isBackupMission) {
+        mutableStateOf(
+            when {
+                isBackupMission -> RingingStage.WAITING_BACKUP_DELAY
+                restoredSession?.stage == WakeVerificationStore.STAGE_WAITING -> RingingStage.WAITING_BACKUP_DELAY
+                restoredSession?.stage == WakeVerificationStore.STAGE_CONFIRM -> RingingStage.CONFIRM_AWAKE_PROMPT
+                else -> RingingStage.WAITING_BACKUP_DELAY
+            }
+        )
+    }
     val persistMissionProgress: (MissionProgress) -> Unit = { progress ->
         if (occurrenceId != null) {
             scope.launch {
@@ -108,6 +119,9 @@ fun RingingScreen(
     }
     var phaseDeadlineAt by remember(alarmId, isBackupMission) {
         mutableLongStateOf(restoredSession?.deadlineAtMillis ?: 0L)
+    }
+    var missionCompletedAtMillis by remember(alarmId, isBackupMission) {
+        mutableLongStateOf(restoredSession?.missionCompletedAtMillis ?: 0L)
     }
     var delaySecondsRemaining by remember {
         mutableIntStateOf(
@@ -169,14 +183,18 @@ fun RingingScreen(
             context.startService(stopIntent)
             delaySecondsRemaining = configuredBackupMinutes * 60
             phaseDeadlineAt = System.currentTimeMillis() + configuredBackupMinutes * 60_000L
+            val missionCompletedAt = System.currentTimeMillis()
+            missionCompletedAtMillis = missionCompletedAt
             WakeVerificationStore.save(
                 context, alarmId, WakeVerificationStore.STAGE_WAITING, phaseDeadlineAt,
                 mode = alarm?.verificationMode ?: "PERSISTENT",
                 maxRounds = alarm?.verificationMaxRounds ?: 4,
                 intervalMinutes = alarm?.verificationIntervalMinutes ?: 5,
-                confirmationWindowSeconds = alarm?.confirmationWindowSeconds ?: 45
+                confirmationWindowSeconds = alarm?.confirmationWindowSeconds ?: 45,
+                missionCompletedAtMillis = missionCompletedAt
             )
-            stage = RingingStage.WAITING_BACKUP_DELAY
+            victoryReturnStage = RingingStage.WAITING_BACKUP_DELAY
+            stage = RingingStage.VICTORY_MOMENT
         } else if (stage == RingingStage.BACKUP_MISSION) {
             val stopIntent = Intent(context, AlarmRingingService::class.java).apply {
                 action = AlarmRingingService.ACTION_STOP_ALARM
@@ -188,16 +206,18 @@ fun RingingScreen(
             if (continues) {
                 val session = WakeVerificationStore.load(context, alarmId)
                 phaseDeadlineAt = session?.deadlineAtMillis ?: 0L
+                missionCompletedAtMillis = session?.missionCompletedAtMillis ?: System.currentTimeMillis()
                 delaySecondsRemaining = (((phaseDeadlineAt - System.currentTimeMillis()).coerceAtLeast(0L) + 999L) / 1000L).toInt()
-                stage = RingingStage.WAITING_BACKUP_DELAY
+                victoryReturnStage = RingingStage.WAITING_BACKUP_DELAY
+                stage = RingingStage.VICTORY_MOMENT
             } else {
-                stage = RingingStage.FINISHED
-                onAlarmDismissed()
+                victoryReturnStage = RingingStage.FINISHED
+                stage = RingingStage.VICTORY_MOMENT
             }
         } else {
             WakeVerificationStore.clear(context, alarmId)
-            stage = RingingStage.FINISHED
-            onAlarmDismissed()
+            victoryReturnStage = RingingStage.FINISHED
+            stage = RingingStage.VICTORY_MOMENT
         }
     }
 
@@ -233,6 +253,16 @@ fun RingingScreen(
             } else {
                 resumeAudioImmediately()
             }
+        }
+    }
+
+    // Short achievement moment after each completed mission, then return to the
+    // already-persisted verification deadline. The countdown is not reset by this UI.
+    LaunchedEffect(stage) {
+        if (stage == RingingStage.VICTORY_MOMENT) {
+            delay(2600L)
+            stage = victoryReturnStage
+            if (victoryReturnStage == RingingStage.FINISHED) onAlarmDismissed()
         }
     }
 
@@ -279,6 +309,68 @@ fun RingingScreen(
                 delay(250L)
             }
         }
+    }
+
+    // Animated, non-blocking reinforcement after a mission is completed.
+    if (stage == RingingStage.VICTORY_MOMENT) {
+        val celebration = rememberInfiniteTransition(label = "mission-victory")
+        val glow by celebration.animateFloat(
+            initialValue = 0.78f,
+            targetValue = 1.08f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(650, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "victory-glow"
+        )
+        Column(
+            modifier = Modifier.fillMaxSize().background(OledBlack).padding(28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Box(
+                modifier = Modifier.size((104 * glow).dp).clip(RoundedCornerShape(32.dp))
+                    .background(MintSuccess.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.CheckCircle,
+                    contentDescription = "Mission completed",
+                    tint = MintSuccess,
+                    modifier = Modifier.size(68.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(28.dp))
+            Text(
+                text = if (victoryReturnStage == RingingStage.WAITING_BACKUP_DELAY && isBackupMission) "ROUND COMPLETE" else "MISSION COMPLETE",
+                color = WarmAmber,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "YOU SHOWED UP.",
+                color = TextPrimary,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "You kept a promise to yourself. Keep moving — your morning is only getting started.",
+                color = TextSecondary,
+                fontSize = 16.sp,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+            Text(
+                text = "NEXT CHECK IS STILL SCHEDULED",
+                color = MintSuccess,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        return
     }
 
     // Waiting for Post-Wake-Up Check screen
@@ -591,4 +683,8 @@ fun RingingScreen(
 
 private fun formatCurrentTime(): String {
     return SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())
+}
+
+private fun formatTimeAt(timestampMillis: Long): String {
+    return SimpleDateFormat("hh:mm:ss a", Locale.getDefault()).format(Date(timestampMillis))
 }

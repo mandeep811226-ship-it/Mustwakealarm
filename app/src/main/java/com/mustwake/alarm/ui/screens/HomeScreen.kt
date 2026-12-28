@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import com.mustwake.alarm.data.AlarmEntity
 import com.mustwake.alarm.data.MissionType
 import com.mustwake.alarm.service.AlarmScheduler
+import com.mustwake.alarm.service.WakeVerificationStore
 import com.mustwake.alarm.ui.theme.*
 import kotlinx.coroutines.delay
 import java.util.Calendar
@@ -55,6 +56,15 @@ fun HomeScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     var showThemePicker by remember { mutableStateOf(false) }
+    var showProtectionSettings by remember { mutableStateOf(false) }
+    var alarmProtection by remember {
+        mutableStateOf(context.getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
+            .getBoolean("alarm_protection_enabled", true))
+    }
+    var uninstallReminders by remember {
+        mutableStateOf(context.getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
+            .getBoolean("uninstall_reminders", true))
+    }
     val hasEnabledAlarm = alarms.any { it.isEnabled }
     val enabledAlarmCount = alarms.count { it.isEnabled }
     val upcomingStatus = when {
@@ -102,6 +112,9 @@ fun HomeScreen(
                 actions = {
                     IconButton(onClick = onOpenDiagnosticsClick) {
                         Icon(Icons.Default.BugReport, contentDescription = "Diagnostic log", tint = MaterialTheme.colorScheme.onSurface)
+                    }
+                    IconButton(onClick = { showProtectionSettings = true }) {
+                        Icon(Icons.Default.Settings, contentDescription = "Protection settings", tint = MaterialTheme.colorScheme.onSurface)
                     }
                     IconButton(onClick = { showThemePicker = true }) {
                         Icon(
@@ -295,6 +308,70 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    if (showProtectionSettings) {
+        AlertDialog(
+            onDismissRequest = { showProtectionSettings = false },
+            title = { Text("Wake Protection") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Keep a visible reminder while a post-wake verification session is active.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Active alarm protection", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Prevent disabling or deleting an alarm while its wake verification is active.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = alarmProtection,
+                            onCheckedChange = { enabled ->
+                                alarmProtection = enabled
+                                context.getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
+                                    .edit().putBoolean("alarm_protection_enabled", enabled).apply()
+                            }
+                        )
+                    }
+                    HorizontalDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Uninstall reminders", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Adds a reminder to the active verification notification. Android still controls app uninstall.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = uninstallReminders,
+                            onCheckedChange = { enabled ->
+                                uninstallReminders = enabled
+                                context.getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
+                                    .edit().putBoolean("uninstall_reminders", enabled).apply()
+                                WakeVerificationStore.refreshNotifications(context)
+                            }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showProtectionSettings = false }) { Text("Done") }
+            }
+        )
     }
 
     if (showThemePicker) {

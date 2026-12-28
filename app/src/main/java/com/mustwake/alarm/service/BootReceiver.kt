@@ -33,7 +33,16 @@ class BootReceiver : BroadcastReceiver() {
                 }
                 try {
                     WakeVerificationStore.reschedule(context)
-                    MustWakeDiagnostics.record(context, category = "RECOVERY", event = "wake_verification_rescheduled", details = "Persisted verification deadlines restored")
+                    // A reboot can occur while a backup mission is already due.
+                    // Restore that persisted stage instead of waiting for a manual app launch.
+                    WakeVerificationStore.pendingBackupAlarmId(context)?.let { alarmId ->
+                        val backupIntent = Intent(context, AlarmRingingService::class.java).apply {
+                            action = AlarmRingingService.ACTION_START_BACKUP_ALARM
+                            putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+                        }
+                        context.startForegroundService(backupIntent)
+                    }
+                    MustWakeDiagnostics.record(context, category = "RECOVERY", event = "wake_verification_rescheduled", details = "Persisted verification deadlines and due backup stage restored")
                 } catch (error: RuntimeException) {
                     Log.e(TAG, "Failed to restore wake-verification deadline", error)
                     MustWakeDiagnostics.record(context, level = "ERROR", category = "RECOVERY", event = "wake_verification_restore_failed", details = error.toString())

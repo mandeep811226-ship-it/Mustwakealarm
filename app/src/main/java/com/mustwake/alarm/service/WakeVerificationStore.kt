@@ -31,8 +31,14 @@ object WakeVerificationStore {
     private const val KEY_INTERVAL_SUFFIX = "_interval"
     private const val KEY_CONFIRM_SUFFIX = "_confirm"
     private const val KEY_COMPLETED_SUFFIX = "_completed"
+    private const val KEY_MISSION_COMPLETED_AT_SUFFIX = "_mission_completed_at"
 
-    data class Session(val alarmId: Int, val stage: String, val deadlineAtMillis: Long)
+    data class Session(
+        val alarmId: Int,
+        val stage: String,
+        val deadlineAtMillis: Long,
+        val missionCompletedAtMillis: Long = 0L
+    )
 
     @Synchronized
     fun save(
@@ -43,7 +49,8 @@ object WakeVerificationStore {
         mode: String = "PERSISTENT",
         maxRounds: Int = 4,
         intervalMinutes: Int = 5,
-        confirmationWindowSeconds: Int = 45
+        confirmationWindowSeconds: Int = 45,
+        missionCompletedAtMillis: Long = System.currentTimeMillis()
     ) {
         if (alarmId < 0 || stage !in VALID_STAGES) return
         migrateLegacySession(context)
@@ -55,6 +62,7 @@ object WakeVerificationStore {
             .putInt(intervalKey(alarmId), intervalMinutes.coerceIn(1, 60))
             .putInt(confirmKey(alarmId), confirmationWindowSeconds.coerceIn(15, 120))
             .putInt(completedKey(alarmId), 0)
+            .putLong(missionCompletedAtKey(alarmId), missionCompletedAtMillis)
             .commit()
         if (saved) MustWakeDiagnostics.record(context, category = "WAKE_CHECK", event = "session_saved", details = "stage=$stage mode=$mode maxRounds=$maxRounds intervalMinutes=$intervalMinutes confirmWindowSeconds=$confirmationWindowSeconds", alarmId = alarmId)
         if (saved && stage != STAGE_BACKUP) {
@@ -74,7 +82,12 @@ object WakeVerificationStore {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val stage = prefs.getString(stageKey(alarmId), null) ?: return null
         if (stage !in VALID_STAGES) return null
-        return Session(alarmId, stage, prefs.getLong(deadlineKey(alarmId), 0L))
+        return Session(
+            alarmId = alarmId,
+            stage = stage,
+            deadlineAtMillis = prefs.getLong(deadlineKey(alarmId), 0L),
+            missionCompletedAtMillis = prefs.getLong(missionCompletedAtKey(alarmId), 0L)
+        )
     }
 
     /** Claims one due transition for this alarm only. */
@@ -134,6 +147,7 @@ object WakeVerificationStore {
             .putInt(completedKey(alarmId), completed)
             .putString(stageKey(alarmId), STAGE_WAITING)
             .putLong(deadlineKey(alarmId), deadline)
+            .putLong(missionCompletedAtKey(alarmId), nowMillis)
             .commit()
         if (!saved) return false
         schedule(context, alarmId, deadline, STAGE_WAITING)
@@ -153,10 +167,33 @@ object WakeVerificationStore {
             .remove(intervalKey(alarmId))
             .remove(confirmKey(alarmId))
             .remove(completedKey(alarmId))
+            .remove(missionCompletedAtKey(alarmId))
             .commit()
         cancel(context, alarmId)
         cancelOngoingNotification(context, alarmId)
         MustWakeDiagnostics.record(context, category = "WAKE_CHECK", event = "session_cleared", details = "Verification session cleared", alarmId = alarmId)
+    }
+
+    /** True while any post-wake stage is active for this alarm. */
+    @Synchronized
+    fun hasActiveSession(context: Context, alarmId: Int): Boolean = load(context, alarmId) != null
+
+    /** Refreshes active notifications after the user's reminder preference changes. */
+    @Synchronized
+    fun refreshNotifications(context: Context) {
+        migrateLegacySession(context)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs.all.keys
+            .asSequence()
+            .filter { it.startsWith(KEY_PREFIX) && it.endsWith(KEY_STAGE_SUFFIX) }
+            .forEach { key ->
+                val alarmId = key.removePrefix(KEY_PREFIX).removeSuffix(KEY_STAGE_SUFFIX).toIntOrNull()
+                    ?: return@forEach
+                val stage = prefs.getString(key, null)
+                if (stage == STAGE_WAITING || stage == STAGE_CONFIRM) {
+                    showOngoingNotification(context, alarmId, stage)
+                }
+            }
     }
 
     /** Returns one pending backup alarm; callers can drain again if several exist. */
@@ -230,17 +267,18 @@ object WakeVerificationStore {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val deadline = prefs.getLong(deadlineKey(alarmId), 0L)
+        val remindersEnabled = context.getSharedPreferences("mustwake_preferences", Context.MODE_PRIVATE)
+            .getBoolean("uninstall_reminders", true)
+        val reminderSuffix = if (remindersEnabled) " Keep MustWake installed until verification is complete." else ""
         val message = if (stage == STAGE_CONFIRM) {
-            val seconds = prefs.getInt(confirmKey(alarmId), 45).coerceIn(15, 120)
-            "Confirm you're awake within $seconds seconds. Backup alarm follows if missed."
+            "Confirm you're awake before the response window ends. Backup mission follows if missed.$reminderSuffix"
         } else {
-            val deadline = prefs.getLong(deadlineKey(alarmId), 0L)
-            val remainingMinutes = (((deadline - System.currentTimeMillis()).coerceAtLeast(0L) + 59_999L) / 60_000L).toInt()
-            "Next wake check in about $remainingMinutes minute(s). Tap to view status."
+            "Next wake verification is scheduled. Tap to open your session.$reminderSuffix"
         }
-        val notification = NotificationCompat.Builder(context, AlarmRingingService.CHANNEL_ID)
+        val notificationBuilder = NotificationCompat.Builder(context, AlarmRingingService.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("MustWake • Wake-up check active")
+            .setContentTitle(if (stage == STAGE_CONFIRM) "MustWake • Confirm you're awake" else "MustWake • Wake-up check active")
             .setContentText(message)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -248,7 +286,16 @@ object WakeVerificationStore {
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)
-            .build()
+        if ((stage == STAGE_WAITING || stage == STAGE_CONFIRM) && deadline > 0L) {
+            // Android renders this as a live countdown in the notification shade for both waiting and confirmation deadlines.
+            notificationBuilder
+                .setWhen(deadline)
+                .setUsesChronometer(true)
+                .setChronometerCountDown(true)
+        } else {
+            notificationBuilder.setUsesChronometer(false)
+        }
+        val notification = notificationBuilder.build()
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_REQUEST_BASE + alarmId, notification)
         }
@@ -265,6 +312,7 @@ object WakeVerificationStore {
     private fun intervalKey(alarmId: Int) = "$KEY_PREFIX${alarmId}$KEY_INTERVAL_SUFFIX"
     private fun confirmKey(alarmId: Int) = "$KEY_PREFIX${alarmId}$KEY_CONFIRM_SUFFIX"
     private fun completedKey(alarmId: Int) = "$KEY_PREFIX${alarmId}$KEY_COMPLETED_SUFFIX"
+    private fun missionCompletedAtKey(alarmId: Int) = "$KEY_PREFIX${alarmId}$KEY_MISSION_COMPLETED_AT_SUFFIX"
 
     private fun schedule(context: Context, alarmId: Int, deadlineAtMillis: Long, stage: String) {
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager

@@ -22,6 +22,7 @@ import com.mustwake.alarm.service.AlarmRingingService
 import com.mustwake.alarm.service.AlarmPreviewStore
 import com.mustwake.alarm.service.AlarmScheduler
 import com.mustwake.alarm.service.WakeVerificationStore
+import com.mustwake.alarm.service.WakeProtectionPolicy
 import com.mustwake.alarm.ui.screens.DiagnosticsScreen
 import com.mustwake.alarm.ui.screens.EditAlarmScreen
 import com.mustwake.alarm.ui.screens.HomeScreen
@@ -36,7 +37,7 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val preferences = getSharedPreferences("mustwake_preferences", MODE_PRIVATE)
+        val preferences = getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
         setContent {
             var themeMode by remember {
                 mutableStateOf(
@@ -186,13 +187,21 @@ fun MustWakeAppContent(
                     triggerRingingService(AlarmPreviewStore.PREVIEW_ALARM_ID)
                 },
                 onDelete = { alarmToDelete ->
-                    scope.launch {
-                        // Removing an alarm must also cancel any active post-wake loop.
-                        WakeVerificationStore.clear(context, alarmToDelete.id)
-                        AlarmScheduler.cancelAlarm(context, alarmToDelete.id)
-                        withContext(Dispatchers.IO) { dao.deleteAlarm(alarmToDelete) }
-                        isCreatingNew = false
-                        editingAlarm = null
+                    val protectionEnabled = context.getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
+                        .getBoolean("alarm_protection_enabled", true)
+                    if (WakeProtectionPolicy.shouldBlockAlarmMutation(protectionEnabled, WakeVerificationStore.hasActiveSession(context, alarmToDelete.id))) {
+                        Toast.makeText(
+                            context,
+                            "This alarm is protected until post-wake verification is complete.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else {
+                        scope.launch {
+                            AlarmScheduler.cancelAlarm(context, alarmToDelete.id)
+                            withContext(Dispatchers.IO) { dao.deleteAlarm(alarmToDelete) }
+                            isCreatingNew = false
+                            editingAlarm = null
+                        }
                     }
                 }
             )
@@ -210,7 +219,15 @@ fun MustWakeAppContent(
                 onAddAlarmClick = { isCreatingNew = true },
                 onEditAlarmClick = { alarm -> editingAlarm = alarm },
                 onToggleAlarm = { alarm, enabled ->
-                    scope.launch {
+                    val protectionEnabled = context.getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
+                        .getBoolean("alarm_protection_enabled", true)
+                    if (!enabled && WakeProtectionPolicy.shouldBlockAlarmMutation(protectionEnabled, WakeVerificationStore.hasActiveSession(context, alarm.id))) {
+                        Toast.makeText(
+                            context,
+                            "It will only disable after all post-wake verification processes are completed.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else scope.launch {
                         val updated = alarm.copy(isEnabled = enabled)
                         withContext(Dispatchers.IO) { dao.updateAlarm(updated) }
                         if (enabled) {
@@ -222,9 +239,6 @@ fun MustWakeAppContent(
                                 ).show()
                             }
                         } else {
-                            // Disabling an alarm is an explicit cancellation of its
-                            // scheduled wake-verification session as well.
-                            WakeVerificationStore.clear(context, updated.id)
                             AlarmScheduler.cancelAlarm(context, updated.id)
                         }
                     }
