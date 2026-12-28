@@ -110,6 +110,9 @@ fun RingingScreen(
     var phaseDeadlineAt by remember(alarmId, isBackupMission) {
         mutableLongStateOf(restoredSession?.deadlineAtMillis ?: 0L)
     }
+    var missionCompletedAtMillis by remember(alarmId, isBackupMission) {
+        mutableLongStateOf(restoredSession?.missionCompletedAtMillis ?: 0L)
+    }
     var delaySecondsRemaining by remember {
         mutableIntStateOf(
             if (stage == RingingStage.WAITING_BACKUP_DELAY) {
@@ -171,6 +174,7 @@ fun RingingScreen(
             delaySecondsRemaining = configuredBackupMinutes * 60
             phaseDeadlineAt = System.currentTimeMillis() + configuredBackupMinutes * 60_000L
             val missionCompletedAt = System.currentTimeMillis()
+            missionCompletedAtMillis = missionCompletedAt
             WakeVerificationStore.save(
                 context, alarmId, WakeVerificationStore.STAGE_WAITING, phaseDeadlineAt,
                 mode = alarm?.verificationMode ?: "PERSISTENT",
@@ -192,6 +196,7 @@ fun RingingScreen(
             if (continues) {
                 val session = WakeVerificationStore.load(context, alarmId)
                 phaseDeadlineAt = session?.deadlineAtMillis ?: 0L
+                missionCompletedAtMillis = session?.missionCompletedAtMillis ?: System.currentTimeMillis()
                 delaySecondsRemaining = (((phaseDeadlineAt - System.currentTimeMillis()).coerceAtLeast(0L) + 999L) / 1000L).toInt()
                 victoryReturnStage = RingingStage.WAITING_BACKUP_DELAY
                 stage = RingingStage.VICTORY_MOMENT
@@ -668,4 +673,8 @@ fun RingingScreen(
 
 private fun formatCurrentTime(): String {
     return SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())
+}
+
+private fun formatTimeAt(timestampMillis: Long): String {
+    return SimpleDateFormat("hh:mm:ss a", Locale.getDefault()).format(Date(timestampMillis))
 }
