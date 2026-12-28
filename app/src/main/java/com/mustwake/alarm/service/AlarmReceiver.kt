@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.PowerManager
 import android.util.Log
 import com.mustwake.alarm.data.AlarmDatabase
+import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import com.mustwake.alarm.data.AlarmOccurrenceEntity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +19,7 @@ class AlarmReceiver : BroadcastReceiver() {
         if (alarmId < 0) return
 
         val now = System.currentTimeMillis()
+        MustWakeDiagnostics.record(context, category = "ALARM", event = "delivery_received", details = "Alarm broadcast received", alarmId = alarmId)
         // Legacy PendingIntents created before EXTRA_SCHEDULED_AT existed are grouped
         // by minute, which still makes duplicate deliveries in that firing window stable.
         val scheduledAt = intent.getLongExtra(AlarmScheduler.EXTRA_SCHEDULED_AT, 0L)
@@ -70,6 +72,7 @@ class AlarmReceiver : BroadcastReceiver() {
                         System.currentTimeMillis()
                     )
                     Log.e(TAG, "Unable to start ringing service for alarm $alarmId", error)
+                    MustWakeDiagnostics.record(context, level = "ERROR", category = "ALARM", event = "ringing_service_start_failed", details = error.toString(), alarmId = alarmId, occurrenceId = occurrenceId)
                     return@launch
                 }
 
@@ -89,6 +92,7 @@ class AlarmReceiver : BroadcastReceiver() {
                     }
                 }
 
+                MustWakeDiagnostics.record(context, category = "ALARM", event = "ringing_service_started", details = "Occurrence claimed and service dispatched", alarmId = alarmId, occurrenceId = occurrenceId)
                 // Keep occurrence history bounded; mission state remains available for recent sessions.
                 occurrenceDao.deleteOlderThan(System.currentTimeMillis() - RETENTION_MS)
             } catch (error: Exception) {
