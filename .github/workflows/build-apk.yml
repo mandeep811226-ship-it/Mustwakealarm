@@ -120,12 +120,15 @@ jobs:
 
       - name: Run migration and UI instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # Newer Android Emulator builds reject TCG unless this explicit opt-in is set.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 900
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics -camera-back none
           disable-animations: true
           script: |
             mkdir -p build-diagnostics
