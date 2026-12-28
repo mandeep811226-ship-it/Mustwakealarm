@@ -42,7 +42,12 @@ data class AlarmEntity(
     // Post-wake-up backup check: 0 = Off, or 3, 5, 10 minutes after main mission
     val backupCheckMinutes: Int = 5,
     // Minimum 10 questions for the one-time backup mission if check is missed
-    val backupMissionCount: Int = 10
+    val backupMissionCount: Int = 10,
+    // Persistent repeats until explicit I'M AWAKE; Limited stops after max rounds.
+    val verificationMode: String = "PERSISTENT",
+    val verificationMaxRounds: Int = 4,
+    val verificationIntervalMinutes: Int = 5,
+    val confirmationWindowSeconds: Int = 45
 ) {
     fun getFormattedTime(): String {
         val amPm = if (hour < 12) "AM" else "PM"
