@@ -280,7 +280,7 @@ Workstreams may proceed concurrently where files and dependencies are independen
 
 - [ ] Define free/Plus entitlement matrix and feature flags.
 - [ ] Integrate Google Play Billing; verify purchase, restore, cancellation, grace period and expiry.
-- [ ] Test ₹49/month and annual pricing; decide whether any one-time purchase is viable.
+- [ ] Validate the agreed ₹50/month Basic and ₹100/month Advanced subscriptions with users; no lifetime or one-time purchase is planned.
 - [ ] Add paid advanced missions in a staged order: mission combinations, QR/barcode, NFC, advanced photo/movement challenges, advanced wake verification.
 - [ ] Add basic free stats and Plus analytics.
 - [ ] Run internal and closed beta across Pixel, Samsung, Xiaomi/HyperOS, OnePlus, Motorola, Vivo, OPPO and Realme.
@@ -364,6 +364,7 @@ Append a dated entry for every meaningful implementation, research update, test 
 - Next: establish the pinned wrapper and compatible build toolchain, then move `compileSdk`/`targetSdk` to 36 with a reproducible build. Do not claim MW-01 fully closed until the baseline build is run.
 
 ### 2026-12-28 — implementation continuation
+- Wake-verification isolation: changed persisted post-wake sessions from a single global slot to per-alarm keys, so a second alarm cannot overwrite the first alarm's waiting/confirmation/backup state. Added one-time migration of the previous preference layout and retained alarm-specific PendingIntent identities. This prevents state collisions but does not yet replace SharedPreferences with Room or persist mission question progress.
 - Boot reconciliation failure-path hardening: each enabled alarm restoration now checks the scheduler result and logs per-alarm failures; wake-verification rescheduling and database reconciliation are guarded so one failure does not abort the remaining alarms, and the asynchronous broadcast result is always finished. Permission denial remains a logged condition rather than a guaranteed-delivery fallback; user-visible recovery and device testing are still open.
 - AlarmReceiver failure-path hardening: moved `goAsync()` setup ahead of foreground-service dispatch, wrapped service startup and Room/rescheduling work in guarded error handling, and guaranteed WakeLock/pending-result cleanup. A failed service start no longer marks a one-time alarm as consumed; repeating-alarm reschedule failures are logged rather than ignored. This is defensive handling, not a user-visible fallback: if Android refuses the foreground-service start, the alarm may still fail to sound and needs device-level validation.
 - Fixed the API 27 lock-screen theme attribute lint issue by moving ringing theme attributes into `values-v27`; preserved the remaining ringing window attributes in the qualified resource.
