@@ -487,8 +487,11 @@ fun RingingScreen(
                         "VOLUME LOCKED • SPEAKER ACTIVE"
                     },
                     color = statusColor,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Icon(
