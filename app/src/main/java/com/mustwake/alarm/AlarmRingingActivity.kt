@@ -91,7 +91,7 @@ class AlarmRingingActivity : ComponentActivity() {
                                 AlarmDatabase.getDatabase(applicationContext).occurrenceDao().getActiveOccurrence(alarmId)
                             }
                             occurrenceId = occurrence?.occurrenceId
-                            missionProgress = MissionProgress.decode(occurrence?.missionProgress)
+                            missionProgress = MissionProgress.decode(if (isBackupMission) occurrence?.backupMissionProgress else occurrence?.missionProgress)
                         }
                         isLoaded = true
                     }
