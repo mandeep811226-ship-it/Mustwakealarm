@@ -103,6 +103,18 @@ class AlarmRingingService : Service() {
             }
             ACTION_START_ALARM, ACTION_START_BACKUP_ALARM, ACTION_TRIGGER_BACKUP_IF_DUE -> {
                 val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
+                if (intent.action == ACTION_START_BACKUP_ALARM &&
+                    currentRingingAlarmId == alarmId && isBackupMissionActive
+                ) {
+                    MustWakeDiagnostics.record(
+                        this,
+                        category = "WAKE_CHECK",
+                        event = "duplicate_backup_service_start_ignored",
+                        details = "Backup ringing already active",
+                        alarmId = alarmId
+                    )
+                    return START_NOT_STICKY
+                }
                 val isDeadlineTrigger = intent.action == ACTION_TRIGGER_BACKUP_IF_DUE
                 if (isDeadlineTrigger) {
                     // The exact AlarmManager PendingIntent starts this service directly,
