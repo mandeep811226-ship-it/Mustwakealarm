@@ -84,13 +84,14 @@ fun MathMissionView(
                 Text(
                     text = "MATH MISSION (${difficulty.name})",
                     color = WarmAmber,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
                 )
                 Text(
                     text = "QUESTION $currentIndex OF $totalProblems",
                     color = MintSuccess,
-                    fontSize = 14.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -116,7 +117,7 @@ fun MathMissionView(
             // Equation Display
             Text(
                 text = "${problem.expression} = ?",
-                fontSize = 32.sp,
+                fontSize = 30.sp,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary,
                 textAlign = TextAlign.Center
