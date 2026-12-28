@@ -489,7 +489,7 @@ fun RingingScreen(
                     MissionType.QUIZ -> {
                         QuizMissionView(
                             totalQuestions = activeMissionCount,
-                            initialProgress = if (stage == RingingStage.MAIN_MISSION) restoredMissionProgress else null,
+                            initialProgress = if (isBackupMission || stage == RingingStage.MAIN_MISSION) restoredMissionProgress else null,
                             onProgressChanged = persistMissionProgress,
                             onAllSolved = { onMissionCleared() }
                         )
