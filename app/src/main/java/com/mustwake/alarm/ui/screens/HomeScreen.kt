@@ -11,6 +11,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,7 +43,15 @@ fun HomeScreen(
     onThemeModeChange: (MustWakeThemeMode) -> Unit
 ) {
     val context = LocalContext.current
-    val permStatus = remember { checkAllAlarmPermissions(context) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var permStatus by remember { mutableStateOf(checkAllAlarmPermissions(context)) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) permStatus = checkAllAlarmPermissions(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var showThemePicker by remember { mutableStateOf(false) }
 
     var countdownText by remember(alarms) {
@@ -146,6 +157,28 @@ fun HomeScreen(
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("READY", color = ElectricCoral, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
+                    }
+                }
+            }
+
+            if (!permStatus.allCriticalGranted) {
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                        .clickable(onClick = onOpenPermissionsClick),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = WarmAmber.copy(alpha = 0.12f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Shield, contentDescription = null, tint = WarmAmber)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Complete alarm permissions", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                            Text("Notifications or exact-alarm access need attention.", color = TextSecondary, fontSize = 12.sp)
+                        }
+                        Icon(Icons.Default.ChevronRight, contentDescription = "Open permission setup", tint = WarmAmber)
                     }
                 }
             }
