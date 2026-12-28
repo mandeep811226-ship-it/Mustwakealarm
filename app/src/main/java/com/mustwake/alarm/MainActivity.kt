@@ -186,13 +186,19 @@ fun MustWakeAppContent(
                     triggerRingingService(AlarmPreviewStore.PREVIEW_ALARM_ID)
                 },
                 onDelete = { alarmToDelete ->
-                    scope.launch {
-                        // Removing an alarm must also cancel any active post-wake loop.
-                        WakeVerificationStore.clear(context, alarmToDelete.id)
-                        AlarmScheduler.cancelAlarm(context, alarmToDelete.id)
-                        withContext(Dispatchers.IO) { dao.deleteAlarm(alarmToDelete) }
-                        isCreatingNew = false
-                        editingAlarm = null
+                    if (WakeVerificationStore.hasActiveSession(context, alarmToDelete.id)) {
+                        Toast.makeText(
+                            context,
+                            "This alarm is protected until post-wake verification is complete.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else {
+                        scope.launch {
+                            AlarmScheduler.cancelAlarm(context, alarmToDelete.id)
+                            withContext(Dispatchers.IO) { dao.deleteAlarm(alarmToDelete) }
+                            isCreatingNew = false
+                            editingAlarm = null
+                        }
                     }
                 }
             )
@@ -210,7 +216,13 @@ fun MustWakeAppContent(
                 onAddAlarmClick = { isCreatingNew = true },
                 onEditAlarmClick = { alarm -> editingAlarm = alarm },
                 onToggleAlarm = { alarm, enabled ->
-                    scope.launch {
+                    if (!enabled && WakeVerificationStore.hasActiveSession(context, alarm.id)) {
+                        Toast.makeText(
+                            context,
+                            "It will only disable after all post-wake verification processes are completed.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else scope.launch {
                         val updated = alarm.copy(isEnabled = enabled)
                         withContext(Dispatchers.IO) { dao.updateAlarm(updated) }
                         if (enabled) {
@@ -222,9 +234,6 @@ fun MustWakeAppContent(
                                 ).show()
                             }
                         } else {
-                            // Disabling an alarm is an explicit cancellation of its
-                            // scheduled wake-verification session as well.
-                            WakeVerificationStore.clear(context, updated.id)
                             AlarmScheduler.cancelAlarm(context, updated.id)
                         }
                     }
