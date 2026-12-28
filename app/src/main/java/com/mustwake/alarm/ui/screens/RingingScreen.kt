@@ -503,16 +503,18 @@ fun RingingScreen(
 
             Text(
                 text = currentTime,
-                fontSize = 54.sp,
+                fontSize = 48.sp,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary
             )
 
             Text(
                 text = if (stage == RingingStage.BACKUP_MISSION) "$label (Backup)" else label,
-                fontSize = 18.sp,
+                fontSize = 17.sp,
                 color = WarmAmber,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                textAlign = TextAlign.Center
             )
         }
 
