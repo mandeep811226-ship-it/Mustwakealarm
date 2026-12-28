@@ -123,7 +123,7 @@ object WakeVerificationStore {
             .remove(LEGACY_KEY_ALARM_ID)
             .remove(LEGACY_KEY_STAGE)
             .remove(LEGACY_KEY_DEADLINE)
-        if (legacyStage in VALID_STAGES) {
+        if (legacyStage != null && legacyStage in VALID_STAGES) {
             editor.putString(stageKey(legacyAlarmId), legacyStage)
                 .putLong(deadlineKey(legacyAlarmId), legacyDeadline)
         }
