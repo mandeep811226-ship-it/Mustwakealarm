@@ -162,7 +162,7 @@ fun RingingScreen(
         isAudioPausedForSolving = false
         idleSecondsLeft = 0
         if (stage == RingingStage.MAIN_MISSION && configuredBackupMinutes > 0 && missionType != MissionType.NONE) {
-            // Stop main ringing sound and enter the one-time Post-Wake-Up Check countdown
+            // Stop main ringing and begin the configured post-wake verification loop.
             val stopIntent = Intent(context, AlarmRingingService::class.java).apply {
                 action = AlarmRingingService.ACTION_STOP_ALARM
             }
@@ -170,14 +170,27 @@ fun RingingScreen(
             delaySecondsRemaining = configuredBackupMinutes * 60
             phaseDeadlineAt = System.currentTimeMillis() + configuredBackupMinutes * 60_000L
             WakeVerificationStore.save(
-                context,
-                alarmId,
-                WakeVerificationStore.STAGE_WAITING,
-                phaseDeadlineAt
+                context, alarmId, WakeVerificationStore.STAGE_WAITING, phaseDeadlineAt,
+                mode = alarm?.verificationMode ?: "PERSISTENT",
+                maxRounds = alarm?.verificationMaxRounds ?: 4,
+                intervalMinutes = alarm?.verificationIntervalMinutes ?: 5,
+                confirmationWindowSeconds = alarm?.confirmationWindowSeconds ?: 45
             )
             stage = RingingStage.WAITING_BACKUP_DELAY
+        } else if (stage == RingingStage.BACKUP_MISSION) {
+            // Solving a backup mission is not proof of being awake. Only the explicit
+            // I'M AWAKE button may terminate a Persistent verification session.
+            val continues = WakeVerificationStore.completeBackupRound(context, alarmId)
+            if (continues) {
+                val session = WakeVerificationStore.load(context, alarmId)
+                phaseDeadlineAt = session?.deadlineAtMillis ?: 0L
+                delaySecondsRemaining = (((phaseDeadlineAt - System.currentTimeMillis()).coerceAtLeast(0L) + 999L) / 1000L).toInt()
+                stage = RingingStage.WAITING_BACKUP_DELAY
+            } else {
+                stage = RingingStage.FINISHED
+                onAlarmDismissed()
+            }
         } else {
-            // Either backup mission finished (one-time per alarm) or backup check is Off
             WakeVerificationStore.clear(context, alarmId)
             stage = RingingStage.FINISHED
             onAlarmDismissed()
@@ -317,14 +330,14 @@ fun RingingScreen(
             }
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "Stay out of bed and keep moving. If you miss the check-in, a backup mission with $configuredBackupCount questions will start once.",
+                text = "Stay out of bed and keep moving. If you miss the check-in, a backup mission with $configuredBackupCount questions will start.",
                 color = TextSecondary,
                 fontSize = 14.sp,
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(28.dp))
             Text(
-                text = "At zero, MustWake asks you to confirm that you are awake. You have 45 seconds to respond. Otherwise, the backup mission starts automatically.",
+                text = "At zero, MustWake asks you to confirm that you are awake. You have ${alarm?.confirmationWindowSeconds ?: 45} seconds to respond. Otherwise, the backup mission starts automatically.",
                 color = TextSecondary,
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center
