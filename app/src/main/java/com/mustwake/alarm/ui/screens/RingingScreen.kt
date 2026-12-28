@@ -292,22 +292,45 @@ fun RingingScreen(
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Post-Wake-Up Check in ${String.format(Locale.ROOT, "%02d:%02d", mins, secs)}",
-                color = WarmAmber,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold
-            )
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceCard)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "NEXT CHECK IN",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = String.format(Locale.ROOT, "%02d:%02d", mins, secs),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Post-wake confirmation",
+                        color = WarmAmber,
+                        fontSize = 13.sp
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "Stay up and moving. If you miss the check-in, a $configuredBackupCount-question backup alarm will ring once.",
+                text = "Stay out of bed and keep moving. If you miss the check-in, a backup mission with $configuredBackupCount questions will start once.",
                 color = TextSecondary,
                 fontSize = 14.sp,
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(28.dp))
             Text(
-                text = "When the timer ends, MustWake will ask you to confirm that you are awake. If you do not respond within 45 seconds, the backup alarm starts automatically.",
+                text = "At zero, MustWake asks you to confirm that you are awake. You have 45 seconds to respond. Otherwise, the backup mission starts automatically.",
                 color = TextSecondary,
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center
@@ -321,13 +344,13 @@ fun RingingScreen(
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Text(
-                    text = "LEAVE CHECK RUNNING",
+                    text = "RETURN TO ALARMS",
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold
                 )
             }
             Text(
-                text = "You can leave this screen. The scheduled check continues in the background.",
+                text = "Your scheduled check stays active when you leave this screen. You can return from the notification.",
                 color = TextSecondary,
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center
