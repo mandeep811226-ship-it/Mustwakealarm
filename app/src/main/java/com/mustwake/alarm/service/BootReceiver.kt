@@ -28,6 +28,7 @@ class BootReceiver : BroadcastReceiver() {
                 dao.getEnabledAlarms().forEach { alarm ->
                     AlarmScheduler.scheduleAlarm(context, alarm)
                 }
+                WakeVerificationStore.reschedule(context)
             } finally {
                 pendingResult.finish()
             }
