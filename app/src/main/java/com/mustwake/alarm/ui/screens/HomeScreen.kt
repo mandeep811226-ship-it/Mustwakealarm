@@ -55,6 +55,7 @@ fun HomeScreen(
     }
     var showThemePicker by remember { mutableStateOf(false) }
     val hasEnabledAlarm = alarms.any { it.isEnabled }
+    val enabledAlarmCount = alarms.count { it.isEnabled }
     val upcomingStatus = when {
         !permStatus.allCriticalGranted -> "CHECK ACCESS"
         !hasEnabledAlarm -> "NO ACTIVE ALARM"
@@ -155,9 +156,15 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column {
-                        Text("UPCOMING", style = MaterialTheme.typography.labelMedium, color = WarmAmber)
+                        Text("NEXT ALARM", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text(countdownText, style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+                        Text(countdownText, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = "$enabledAlarmCount enabled • ${alarms.size} total",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     Box(
                         modifier = Modifier.clip(RoundedCornerShape(12.dp))
@@ -195,7 +202,25 @@ fun HomeScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(18.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "YOUR ALARMS",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = if (alarms.size == 1) "1 alarm" else "${alarms.size} alarms",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             if (alarms.isEmpty()) {
                 Box(
