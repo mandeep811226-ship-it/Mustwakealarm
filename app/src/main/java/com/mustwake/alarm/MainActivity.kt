@@ -155,6 +155,8 @@ fun MustWakeAppContent(
                 },
                 onDelete = { alarmToDelete ->
                     scope.launch {
+                        // Removing an alarm must also cancel any active post-wake loop.
+                        WakeVerificationStore.clear(context, alarmToDelete.id)
                         AlarmScheduler.cancelAlarm(context, alarmToDelete.id)
                         withContext(Dispatchers.IO) { dao.deleteAlarm(alarmToDelete) }
                         isCreatingNew = false
@@ -187,6 +189,9 @@ fun MustWakeAppContent(
                                 ).show()
                             }
                         } else {
+                            // Disabling an alarm is an explicit cancellation of its
+                            // scheduled wake-verification session as well.
+                            WakeVerificationStore.clear(context, updated.id)
                             AlarmScheduler.cancelAlarm(context, updated.id)
                         }
                     }
