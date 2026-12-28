@@ -94,7 +94,7 @@ interface AlarmOccurrenceDao {
 
 @Database(
     entities = [AlarmEntity::class, AlarmOccurrenceEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -138,6 +138,17 @@ abstract class AlarmDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE alarm_occurrences ADD COLUMN backupMissionProgress TEXT")
             }
         }
+        internal val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Existing alarms retain their previous one-backup-check behaviour.
+                // New alarms default to Persistent in AlarmEntity.
+                db.execSQL("ALTER TABLE alarms ADD COLUMN verificationMode TEXT NOT NULL DEFAULT 'LIMITED'")
+                db.execSQL("ALTER TABLE alarms ADD COLUMN verificationMaxRounds INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE alarms ADD COLUMN verificationIntervalMinutes INTEGER NOT NULL DEFAULT 5")
+                db.execSQL("ALTER TABLE alarms ADD COLUMN confirmationWindowSeconds INTEGER NOT NULL DEFAULT 45")
+            }
+        }
+
         fun getDatabase(context: Context): AlarmDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -145,7 +156,7 @@ abstract class AlarmDatabase : RoomDatabase() {
                     AlarmDatabase::class.java,
                     "alarms.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                 INSTANCE = instance
                 instance
