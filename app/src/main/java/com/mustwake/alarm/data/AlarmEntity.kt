@@ -2,6 +2,7 @@ package com.mustwake.alarm.data
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import java.util.Locale
 
 enum class MissionType {
     NONE,
@@ -50,7 +51,7 @@ data class AlarmEntity(
             hour > 12 -> hour - 12
             else -> hour
         }
-        return String.format("%02d:%02d %s", displayHour, minute, amPm)
+        return String.format(Locale.ROOT, "%02d:%02d %s", displayHour, minute, amPm)
     }
 
     fun getRepeatDaysList(): List<Int> {
