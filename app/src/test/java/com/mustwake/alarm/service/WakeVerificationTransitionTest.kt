@@ -32,6 +32,18 @@ class WakeVerificationTransitionTest {
     }
 
     @Test
+    fun userSelectedConfirmationWindowControlsNextDeadline() {
+        val next = WakeVerificationTransition.next(
+            WakeVerificationStore.STAGE_WAITING,
+            deadlineAtMillis = 5_000L,
+            nowMillis = 5_000L,
+            confirmWindowMillis = 90_000L
+        )
+        assertEquals(WakeVerificationStore.STAGE_CONFIRM, next?.stage)
+        assertEquals(95_000L, next?.deadlineAtMillis)
+    }
+
+    @Test
     fun futureDeadlineDoesNotAdvance() {
         assertNull(
             WakeVerificationTransition.next(
