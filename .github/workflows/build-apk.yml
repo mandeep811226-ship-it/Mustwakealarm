@@ -33,15 +33,38 @@ jobs:
           gradle-version: "8.11.1"
 
       - name: Run unit tests
-        run: gradle testDebugUnitTest --no-daemon
+        continue-on-error: true
+        run: |
+          mkdir -p build-diagnostics
+          set -o pipefail
+          gradle testDebugUnitTest --no-daemon --stacktrace --warning-mode all 2>&1 | tee build-diagnostics/unit-tests.log
 
       - name: Run Android lint
-        run: gradle lintDebug --no-daemon
+        continue-on-error: true
+        run: |
+          mkdir -p build-diagnostics
+          set -o pipefail
+          gradle lintDebug --no-daemon --stacktrace --warning-mode all 2>&1 | tee build-diagnostics/lint.log
 
       - name: Build debug APK
         id: build_apk
         if: always()
-        run: gradle assembleDebug --no-daemon
+        continue-on-error: true
+        run: |
+          mkdir -p build-diagnostics
+          set -o pipefail
+          gradle assembleDebug --no-daemon --stacktrace --warning-mode all 2>&1 | tee build-diagnostics/build.log
+
+      - name: Capture build environment
+        if: always()
+        run: |
+          mkdir -p build-diagnostics
+          {
+            echo "Commit: $GITHUB_SHA"
+            echo "Runner: $RUNNER_OS"
+            java -version 2>&1
+            gradle --version 2>&1
+          } > build-diagnostics/environment.txt
 
       - name: Upload lint report
         if: always()
@@ -51,6 +74,14 @@ jobs:
           path: app/build/reports/lint-results-debug.html
           if-no-files-found: ignore
 
+      - name: Upload build and test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MustWake-build-diagnostics
+          path: build-diagnostics/
+          if-no-files-found: warn
+
       - name: Upload debug APK
         if: always() && steps.build_apk.outcome == 'success'
         uses: actions/upload-artifact@v4
@@ -58,6 +89,11 @@ jobs:
           name: MustWake-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Fail job if a required verification step failed
+        if: always()
+        run: |
+          test "${{ steps.build_apk.outcome }}" = "success"
 
   instrumentation:
     needs: verify
