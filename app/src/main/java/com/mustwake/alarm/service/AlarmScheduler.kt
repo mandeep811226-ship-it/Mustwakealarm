@@ -13,6 +13,7 @@ import java.util.TimeZone
 object AlarmScheduler {
 
     const val EXTRA_ALARM_ID = "EXTRA_ALARM_ID"
+    const val EXTRA_SCHEDULED_AT = "EXTRA_SCHEDULED_AT"
 
     fun scheduleAlarm(context: Context, alarm: AlarmEntity): Boolean {
         if (!alarm.isEnabled) {
@@ -29,6 +30,7 @@ object AlarmScheduler {
         val triggerTimeMillis = calculateNextTriggerTime(alarm)
         val alarmIntent = Intent(context, AlarmReceiver::class.java).apply {
             putExtra(EXTRA_ALARM_ID, alarm.id)
+            putExtra(EXTRA_SCHEDULED_AT, triggerTimeMillis)
         }
         val pendingIntent = PendingIntent.getBroadcast(
             context,
