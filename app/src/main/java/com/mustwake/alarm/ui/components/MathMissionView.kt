@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +39,12 @@ fun MathMissionView(
     }
     var userInput by remember { mutableStateOf(initialProgress?.input.orEmpty()) }
     var isWrong by remember { mutableStateOf(false) }
+
+    LaunchedEffect(initialProgress, problem, currentIndex) {
+        if (initialProgress == null) {
+            onProgressChanged(MissionProgress("math", currentIndex, totalProblems, userInput, problem.expression, problem.answer))
+        }
+    }
 
     fun submitAnswer() {
         val parsed = userInput.toIntOrNull()
