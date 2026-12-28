@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -265,7 +266,8 @@ fun EditAlarmScreen(
                     )
 
                     Spacer(modifier = Modifier.height(16.dp))
-                    Text("Repeat Days", color = TextSecondary, fontSize = 13.sp)
+                    Text("Repeat days", color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(if (selectedDays.isEmpty()) "One-time alarm" else if (selectedDays.size == 7) "Every day" else "Choose the days this alarm should repeat", color = TextSecondary, fontSize = 12.sp)
                     Spacer(modifier = Modifier.height(8.dp))
 
                     val dayButtons = listOf(
@@ -286,7 +288,7 @@ fun EditAlarmScreen(
                             val isSelected = selectedDays.contains(dayInt)
                             Box(
                                 modifier = Modifier
-                                    .size(42.dp)
+                                    .size(36.dp)
                                     .clip(CircleShape)
                                     .background(if (isSelected) ElectricCoral else SurfaceDark)
                                     .toggleable(value = isSelected, role = Role.Checkbox) {
@@ -471,7 +473,7 @@ fun EditAlarmScreen(
 
                         // Post-Wake-Up Backup Check (Once per alarm)
                         Text(
-                            text = "Post-Wake-Up Backup Check (Once)",
+                            text = "Post-Wake-Up Backup Check",
                             color = TextPrimary,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 15.sp
@@ -507,7 +509,7 @@ fun EditAlarmScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "Backup questions (min 10): $backupMissionCount",
+                                    text = "Backup mission questions: $backupMissionCount",
                                     color = TextPrimary,
                                     fontSize = 13.sp
                                 )
