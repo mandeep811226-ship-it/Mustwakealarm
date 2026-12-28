@@ -27,6 +27,7 @@ class AlarmRingingService : Service() {
     companion object {
         const val ACTION_START_ALARM = "com.mustwake.alarm.ACTION_START_ALARM"
         const val ACTION_START_BACKUP_ALARM = "com.mustwake.alarm.ACTION_START_BACKUP_ALARM"
+        const val ACTION_TRIGGER_BACKUP_IF_DUE = "com.mustwake.alarm.ACTION_TRIGGER_BACKUP_IF_DUE"
         const val ACTION_STOP_ALARM = "com.mustwake.alarm.ACTION_STOP_ALARM"
         const val ACTION_PAUSE_FOR_SOLVING = "com.mustwake.alarm.ACTION_PAUSE_FOR_SOLVING"
         const val ACTION_RESUME_RINGING = "com.mustwake.alarm.ACTION_RESUME_RINGING"
@@ -87,9 +88,19 @@ class AlarmRingingService : Service() {
                     if (shouldVibrate) startVibration()
                 }
             }
-            ACTION_START_ALARM, ACTION_START_BACKUP_ALARM -> {
+            ACTION_START_ALARM, ACTION_START_BACKUP_ALARM, ACTION_TRIGGER_BACKUP_IF_DUE -> {
                 val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
-                val asBackup = intent.action == ACTION_START_BACKUP_ALARM
+                val isDeadlineTrigger = intent.action == ACTION_TRIGGER_BACKUP_IF_DUE
+                if (isDeadlineTrigger) {
+                    // The exact AlarmManager PendingIntent starts this service directly,
+                    // preserving Android's exact-alarm foreground-service exemption.
+                    WakeVerificationStore.advanceIfDue(this, alarmId)
+                    if (WakeVerificationStore.load(this, alarmId)?.stage != WakeVerificationStore.STAGE_BACKUP) {
+                        stopSelf(startId)
+                        return START_NOT_STICKY
+                    }
+                }
+                val asBackup = intent.action == ACTION_START_BACKUP_ALARM || isDeadlineTrigger
                 if (alarmId != -1) {
                     currentRingingAlarmId = alarmId
                     isBackupMissionActive = asBackup
