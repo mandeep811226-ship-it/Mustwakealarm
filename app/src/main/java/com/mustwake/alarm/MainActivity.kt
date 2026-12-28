@@ -186,7 +186,9 @@ fun MustWakeAppContent(
                     triggerRingingService(AlarmPreviewStore.PREVIEW_ALARM_ID)
                 },
                 onDelete = { alarmToDelete ->
-                    if (WakeVerificationStore.hasActiveSession(context, alarmToDelete.id)) {
+                    val protectionEnabled = context.getSharedPreferences("mustwake_preferences", MODE_PRIVATE)
+                        .getBoolean("alarm_protection_enabled", true)
+                    if (protectionEnabled && WakeVerificationStore.hasActiveSession(context, alarmToDelete.id)) {
                         Toast.makeText(
                             context,
                             "This alarm is protected until post-wake verification is complete.",
@@ -216,7 +218,9 @@ fun MustWakeAppContent(
                 onAddAlarmClick = { isCreatingNew = true },
                 onEditAlarmClick = { alarm -> editingAlarm = alarm },
                 onToggleAlarm = { alarm, enabled ->
-                    if (!enabled && WakeVerificationStore.hasActiveSession(context, alarm.id)) {
+                    val protectionEnabled = context.getSharedPreferences("mustwake_preferences", MODE_PRIVATE)
+                        .getBoolean("alarm_protection_enabled", true)
+                    if (!enabled && protectionEnabled && WakeVerificationStore.hasActiveSession(context, alarm.id)) {
                         Toast.makeText(
                             context,
                             "It will only disable after all post-wake verification processes are completed.",
