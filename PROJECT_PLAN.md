@@ -163,16 +163,15 @@ The two modes must be designed as one design system, not two unrelated screens. 
 The existing application is native Android Kotlin with Jetpack Compose/Material 3, Room, AlarmManager, foreground service/receivers, and Media3 audio.
 
 Current inspected configuration (main branch snapshot inspected 2026-12-28):
-- `compileSdk = 34`, `targetSdk = 34`, `minSdk = 26`.
-- Root Android Gradle Plugin is 8.3.1; Kotlin plugin is 1.9.23; KSP is 1.9.23-1.0.19; workflow pins Gradle 8.7.
-- Room 2.6.1; Compose BOM 2024.02.00; AndroidX Core 1.12.0; Media3 1.2.1.
-- Manifest currently declares both `SCHEDULE_EXACT_ALARM` and `USE_EXACT_ALARM`, plus overlay and battery-optimization-exemption permissions.
-- Existing alarm, ringing, boot receiver, mission, and Compose UI paths exist.
-- Project currently has a minimal README and needs a formal testing/release process.
-- The repository tree contains no committed `gradlew`, `gradlew.bat`, or `gradle/wrapper/gradle-wrapper.properties`; CI currently generates a wrapper at run time with Gradle 8.7.
-- Only `.github/workflows/build-apk.yml` exists. It builds a debug APK and uploads it; it does not run unit tests, lint, release assembly, or instrumentation tests.
-- No `app/src/test` or `app/src/androidTest` source trees were present in the inspected recursive tree.
-- The current main branch has one app module with activity, data, service, UI screens/components, theme, and resources; no clean baseline build was run during this static repository inspection.
+- `compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`.
+- Android Gradle Plugin 8.9.1; Kotlin 2.0.21; KSP 2.0.21-1.0.28; CI uses Gradle 8.11.1 through `gradle/actions/setup-gradle@v4`.
+- Room 2.6.1; Compose BOM 2024.12.01; AndroidX Core 1.15.0; Media3 1.5.1.
+- Manifest uses `SCHEDULE_EXACT_ALARM`; `USE_EXACT_ALARM`, overlay, and battery-optimization-exemption permissions have been removed.
+- Unit tests now exist for deterministic alarm scheduling. CI runs unit tests, Android lint, and a debug APK build, and uploads lint/APK artifacts.
+- A committed Gradle Wrapper is still absent; CI currently invokes the pinned Gradle runtime directly.
+- No instrumentation test source tree is currently present.
+- Room remains version 1 with `exportSchema = false`; no occurrence/session migration has been added.
+- The current main branch has one app module with activity, data, service, UI screens/components, theme, and resources.
 
 ### Production blockers / risks to resolve
 
@@ -378,3 +377,4 @@ Append a dated entry for every meaningful implementation, research update, test 
 
 - Follow-up UX audit: removed the "Hide Waiting Screen" action from the post-wake delay screen. It previously called the normal alarm-dismiss path and allowed users to bypass the backup check entirely. The waiting stage now remains active until the confirmation prompt; durable recovery across process death is still outstanding and is not claimed complete.
 - Follow-up code hygiene: removed API-26 version guards that were redundant because minSdk is 26, and made clock/countdown formatting use Locale.ROOT to avoid device-locale surprises. These edits are committed on main; their CI runs are queued/pending, so no verification claim is made yet.
+- Durable wake-check continuation: added `WakeVerificationStore` using app-private SharedPreferences to persist the post-wake waiting/confirmation/backup phase and an absolute wall-clock deadline. RingingScreen now restores that phase for the same alarm ID and drives countdowns from the stored deadline, so Activity recreation does not restart the delay. This is a limited recovery improvement only: it does not independently deliver the follow-up if the app process is killed while the ringing Activity is gone, and it does not yet persist individual mission question progress. Room-backed AlarmOccurrence plus an independent follow-up AlarmManager receiver remain required before claiming full process-death/reboot recovery.
