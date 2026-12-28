@@ -62,7 +62,8 @@ fun RingingScreen(
     isBackupMission: Boolean = false,
     occurrenceId: String? = null,
     initialMissionProgress: MissionProgress? = null,
-    onAlarmDismissed: () -> Unit
+    onAlarmDismissed: () -> Unit,
+    onLeaveVerification: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -306,9 +307,29 @@ fun RingingScreen(
             )
             Spacer(modifier = Modifier.height(28.dp))
             Text(
-                text = "Keep this check active. You can confirm that you are awake when the timer ends.",
+                text = "When the timer ends, MustWake will ask you to confirm that you are awake. If you do not respond within 45 seconds, the backup alarm starts automatically.",
                 color = TextSecondary,
                 fontSize = 13.sp,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+            OutlinedButton(
+                onClick = onLeaveVerification,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Text(
+                    text = "LEAVE CHECK RUNNING",
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Text(
+                text = "You can leave this screen. The scheduled check continues in the background.",
+                color = TextSecondary,
+                fontSize = 12.sp,
                 textAlign = TextAlign.Center
             )
         }
