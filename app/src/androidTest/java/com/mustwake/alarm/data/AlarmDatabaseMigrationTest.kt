@@ -1,0 +1,69 @@
+package com.mustwake.alarm.data
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@Dao
+interface LegacyAlarmDao {
+    @Insert
+    suspend fun insert(alarm: AlarmEntity): Long
+
+    @Query("SELECT * FROM alarms WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Int): AlarmEntity?
+}
+
+@Database(entities = [AlarmEntity::class], version = 1, exportSchema = false)
+abstract class LegacyAlarmDatabase : RoomDatabase() {
+    abstract fun alarms(): LegacyAlarmDao
+}
+
+@RunWith(AndroidJUnit4::class)
+class AlarmDatabaseMigrationTest {
+    @Test
+    fun versionOneAlarmsSurviveMigrationAndOccurrenceTableWorks() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "mustwake-migration-test-${System.nanoTime()}.db"
+        val legacy = Room.databaseBuilder(context, LegacyAlarmDatabase::class.java, name)
+            .allowMainThreadQueries().build()
+        val alarmId = legacy.alarms().insert(
+            AlarmEntity(hour = 6, minute = 45, label = "Existing alarm", repeatDays = "2,3,4")
+        ).toInt()
+        legacy.close()
+
+        val migrated = Room.databaseBuilder(context, AlarmDatabase::class.java, name)
+            .addMigrations(AlarmDatabase.MIGRATION_1_2)
+            .allowMainThreadQueries().build()
+        try {
+            val preserved = migrated.alarmDao().getAlarmById(alarmId)
+            assertNotNull(preserved)
+            assertEquals("Existing alarm", preserved?.label)
+            assertEquals("2,3,4", preserved?.repeatDays)
+
+            val occurrence = AlarmOccurrenceEntity(
+                occurrenceId = AlarmOccurrenceEntity.stableId(alarmId, 1_798_452_000_000L),
+                alarmId = alarmId,
+                scheduledAtMillis = 1_798_452_000_000L,
+                state = AlarmOccurrenceEntity.STATE_RINGING,
+                createdAtMillis = 1_798_452_000_000L,
+                updatedAtMillis = 1_798_452_000_000L
+            )
+            migrated.occurrenceDao().insertOccurrence(occurrence)
+            assertEquals(occurrence, migrated.occurrenceDao().getOccurrence(occurrence.occurrenceId))
+        } finally {
+            migrated.close()
+            context.deleteDatabase(name)
+        }
+    }
+}
