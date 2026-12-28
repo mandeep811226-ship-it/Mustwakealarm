@@ -29,15 +29,6 @@ class BootReceiver : BroadcastReceiver() {
                     AlarmScheduler.scheduleAlarm(context, alarm)
                 }
                 WakeVerificationStore.reschedule(context)
-                // Recover the narrow crash window where BACKUP was persisted but the
-                // receiver process died before it could start the ringing service.
-                WakeVerificationStore.pendingBackupAlarmId(context)?.let { alarmId ->
-                    val backupIntent = Intent(context, AlarmRingingService::class.java).apply {
-                        action = AlarmRingingService.ACTION_START_BACKUP_ALARM
-                        putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
-                    }
-                    context.startForegroundService(backupIntent)
-                }
             } finally {
                 pendingResult.finish()
             }
