@@ -132,7 +132,7 @@ abstract class AlarmDatabase : RoomDatabase() {
             }
         }
 
-        private val MIGRATION_2_3 = object : Migration(2, 3) {
+        internal val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE alarm_occurrences ADD COLUMN backupMissionProgress TEXT")
             }
