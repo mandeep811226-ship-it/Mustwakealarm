@@ -88,7 +88,7 @@ class AlarmDatabaseMigrationTest {
                     occurrenceId = occurrence.occurrenceId
                 )
             )
-            val exportedEvents = migrated.diagnosticEventDao().getSince(1_798_451_999_999L)
+            val exportedEvents = migrated.diagnosticEventDao().getSince(1_798_451_999_999L, 25_000)
             assertEquals(1, exportedEvents.size)
             assertEquals(eventId, exportedEvents.single().id)
             assertEquals("migration_verified", exportedEvents.single().event)
