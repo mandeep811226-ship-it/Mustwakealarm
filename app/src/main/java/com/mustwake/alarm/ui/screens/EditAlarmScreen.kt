@@ -268,13 +268,13 @@ fun EditAlarmScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     val dayButtons = listOf(
-                        Calendar.SUNDAY to "S",
-                        Calendar.MONDAY to "M",
-                        Calendar.TUESDAY to "T",
-                        Calendar.WEDNESDAY to "W",
-                        Calendar.THURSDAY to "T",
-                        Calendar.FRIDAY to "F",
-                        Calendar.SATURDAY to "S"
+                        Calendar.SUNDAY to "Su",
+                        Calendar.MONDAY to "Mo",
+                        Calendar.TUESDAY to "Tu",
+                        Calendar.WEDNESDAY to "We",
+                        Calendar.THURSDAY to "Th",
+                        Calendar.FRIDAY to "Fr",
+                        Calendar.SATURDAY to "Sa"
                     )
 
                     Row(
@@ -285,7 +285,7 @@ fun EditAlarmScreen(
                             val isSelected = selectedDays.contains(dayInt)
                             Box(
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(42.dp)
                                     .clip(CircleShape)
                                     .background(if (isSelected) ElectricCoral else SurfaceDark)
                                     .toggleable(value = isSelected, role = Role.Checkbox) {
