@@ -59,4 +59,35 @@ class AlarmSchedulerTest {
             AlarmScheduler.calculateNextTriggerTime(alarm, instant(12, 8, 0), utc)
         )
     }
+    @Test
+    fun oneTimeAlarmAtExactTargetMinuteMovesToTomorrow() {
+        val alarm = AlarmEntity(hour = 7, minute = 30, repeatDays = "")
+        assertEquals(
+            instant(13, 7, 30),
+            AlarmScheduler.calculateNextTriggerTime(alarm, instant(12, 7, 30), utc)
+        )
+    }
+
+    @Test
+    fun invalidRepeatDaysFallBackToNextOneTimeOccurrence() {
+        val alarm = AlarmEntity(hour = 7, minute = 30, repeatDays = "0,8,99")
+        assertEquals(
+            instant(13, 7, 30),
+            AlarmScheduler.calculateNextTriggerTime(alarm, instant(12, 8, 0), utc)
+        )
+    }
+
+    @Test
+    fun repeatingAlarmAtExactTargetMinuteMovesToNextMatchingWeek() {
+        val alarm = AlarmEntity(
+            hour = 7,
+            minute = 30,
+            repeatDays = Calendar.MONDAY.toString()
+        )
+        assertEquals(
+            instant(19, 7, 30),
+            AlarmScheduler.calculateNextTriggerTime(alarm, instant(12, 7, 30), utc)
+        )
+    }
+
 }
