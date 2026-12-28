@@ -43,7 +43,7 @@ class AlarmDatabaseMigrationTest {
         legacy.close()
 
         val migrated = Room.databaseBuilder(context, AlarmDatabase::class.java, name)
-            .addMigrations(AlarmDatabase.MIGRATION_1_2)
+            .addMigrations(AlarmDatabase.MIGRATION_1_2, AlarmDatabase.MIGRATION_2_3)
             .allowMainThreadQueries().build()
         try {
             val preserved = migrated.alarmDao().getAlarmById(alarmId)
@@ -61,6 +61,8 @@ class AlarmDatabaseMigrationTest {
             )
             migrated.occurrenceDao().insertOccurrence(occurrence)
             assertEquals(occurrence, migrated.occurrenceDao().getOccurrence(occurrence.occurrenceId))
+            migrated.occurrenceDao().saveBackupMissionProgress(occurrence.occurrenceId, "backup-snapshot", occurrence.updatedAtMillis + 1L)
+            assertEquals("backup-snapshot", migrated.occurrenceDao().getOccurrence(occurrence.occurrenceId)?.backupMissionProgress)
         } finally {
             migrated.close()
             context.deleteDatabase(name)
