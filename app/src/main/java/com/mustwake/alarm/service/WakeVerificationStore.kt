@@ -1,11 +1,14 @@
 package com.mustwake.alarm.service
 
 import android.app.AlarmManager
+import android.Manifest
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.mustwake.alarm.AlarmRingingActivity
 
 /**
@@ -178,7 +181,7 @@ object WakeVerificationStore {
             .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)
             .build()
-        runCatching {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_REQUEST_BASE + alarmId, notification)
         }
     }
