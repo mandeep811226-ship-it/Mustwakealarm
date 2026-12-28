@@ -64,17 +64,19 @@ fun QuizMissionView(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "QUESTION ${currentIndex + 1}",
+                    text = "QUIZ MISSION",
                     color = WarmAmber,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f)
                 )
                 Text(
-                    text = "${currentIndex + 1} / ${questions.size}",
+                    text = "QUESTION ${currentIndex + 1} / ${questions.size}",
                     color = MintSuccess,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
                 )
             }
 
