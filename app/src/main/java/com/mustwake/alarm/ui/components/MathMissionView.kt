@@ -88,6 +88,13 @@ fun MathMissionView(
                 )
             }
 
+            Spacer(modifier = Modifier.height(10.dp))
+            LinearProgressIndicator(
+                progress = (currentIndex.toFloat() / totalProblems.coerceAtLeast(1)).coerceIn(0f, 1f),
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
+                color = MintSuccess,
+                trackColor = SurfaceDark
+            )
             Spacer(modifier = Modifier.height(14.dp))
 
             // Equation Display
