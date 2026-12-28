@@ -91,6 +91,10 @@ fun EditAlarmScreen(
     var backupMissionCount by remember {
         mutableIntStateOf((existingAlarm?.backupMissionCount ?: 10).coerceAtLeast(10))
     }
+    var verificationMode by remember { mutableStateOf(existingAlarm?.verificationMode ?: "PERSISTENT") }
+    var verificationMaxRounds by remember { mutableIntStateOf((existingAlarm?.verificationMaxRounds ?: 4).coerceIn(1, 10)) }
+    var verificationIntervalMinutes by remember { mutableIntStateOf((existingAlarm?.verificationIntervalMinutes ?: 5).coerceIn(1, 60)) }
+    var confirmationWindowSeconds by remember { mutableIntStateOf((existingAlarm?.confirmationWindowSeconds ?: 45).coerceIn(15, 120)) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
 
     var sampleRefreshKey by remember { mutableIntStateOf(0) }
@@ -119,7 +123,11 @@ fun EditAlarmScreen(
             difficulty = difficulty,
             missionCount = missionCount.coerceIn(1, 100),
             backupCheckMinutes = backupCheckMinutes,
-            backupMissionCount = backupMissionCount.coerceAtLeast(10)
+            backupMissionCount = backupMissionCount.coerceAtLeast(10),
+            verificationMode = verificationMode,
+            verificationMaxRounds = verificationMaxRounds,
+            verificationIntervalMinutes = verificationIntervalMinutes,
+            confirmationWindowSeconds = confirmationWindowSeconds
         )
     }
 
@@ -516,6 +524,72 @@ fun EditAlarmScreen(
                         }
 
                         if (backupCheckMinutes > 0) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Text("Verification mode", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (verificationMode == "PERSISTENT") "Repeat checks until you explicitly tap I'M AWAKE."
+                                else "Stop automatically after the selected number of missed checks.",
+                                color = TextSecondary, fontSize = 12.sp, lineHeight = 17.sp
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf("PERSISTENT" to "Persistent", "LIMITED" to "Limited").forEach { (mode, title) ->
+                                    FilterChip(
+                                        selected = verificationMode == mode,
+                                        onClick = { verificationMode = mode },
+                                        label = { Text(title, fontSize = 12.sp) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MintSuccess,
+                                            selectedLabelColor = OledBlack
+                                        )
+                                    )
+                                }
+                            }
+                            if (verificationMode == "LIMITED") {
+                                Text("Maximum rounds: $verificationMaxRounds", color = TextPrimary, fontSize = 13.sp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    (1..10).forEach { rounds ->
+                                        FilterChip(
+                                            selected = verificationMaxRounds == rounds,
+                                            onClick = { verificationMaxRounds = rounds },
+                                            label = { Text("$rounds", fontSize = 12.sp) }
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text("Interval between checks", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(1, 3, 5, 10, 15, 20).forEach { minutes ->
+                                    FilterChip(
+                                        selected = verificationIntervalMinutes == minutes,
+                                        onClick = { verificationIntervalMinutes = minutes },
+                                        label = { Text("$minutes min", fontSize = 12.sp) }
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text("Confirmation window: $confirmationWindowSeconds seconds", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(15, 30, 45, 60, 90).forEach { seconds ->
+                                    FilterChip(
+                                        selected = confirmationWindowSeconds == seconds,
+                                        onClick = { confirmationWindowSeconds = seconds },
+                                        label = { Text("$seconds sec", fontSize = 12.sp) }
+                                    )
+                                }
+                            }
                             Spacer(modifier = Modifier.height(10.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
