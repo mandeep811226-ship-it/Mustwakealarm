@@ -66,13 +66,13 @@ fun RingingScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val restoredMissionProgress = remember(occurrenceId, isBackupMission) {
-        if (isBackupMission) null else initialMissionProgress
+        initialMissionProgress
     }
     val persistMissionProgress: (MissionProgress) -> Unit = { progress ->
         if (occurrenceId != null && !isBackupMission) {
             scope.launch {
                 val occurrenceDao = AlarmDatabase.getDatabase(context).occurrenceDao()
-                if (isBackupMission) {
+                if (isBackupMission || stage == RingingStage.BACKUP_MISSION) {
                     occurrenceDao.saveBackupMissionProgress(occurrenceId, progress.encode(), System.currentTimeMillis())
                 } else {
                     occurrenceDao.saveMissionProgress(occurrenceId, progress.encode(), System.currentTimeMillis())
@@ -481,7 +481,7 @@ fun RingingScreen(
                         MathMissionView(
                             difficulty = difficulty,
                             totalProblems = activeMissionCount,
-                            initialProgress = if (stage == RingingStage.MAIN_MISSION) restoredMissionProgress else null,
+                            initialProgress = if (isBackupMission || stage == RingingStage.MAIN_MISSION) restoredMissionProgress else null,
                             onProgressChanged = persistMissionProgress,
                             onAllSolved = { onMissionCleared() }
                         )
