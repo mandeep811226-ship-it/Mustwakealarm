@@ -35,10 +35,13 @@ fun HomeScreen(
     onAddAlarmClick: () -> Unit,
     onEditAlarmClick: (AlarmEntity) -> Unit,
     onToggleAlarm: (AlarmEntity, Boolean) -> Unit,
-    onTestAlarmClick: (AlarmEntity) -> Unit
+    onTestAlarmClick: (AlarmEntity) -> Unit,
+    themeMode: MustWakeThemeMode,
+    onThemeModeChange: (MustWakeThemeMode) -> Unit
 ) {
     val context = LocalContext.current
     val permStatus = remember { checkAllAlarmPermissions(context) }
+    var showThemePicker by remember { mutableStateOf(false) }
 
     var countdownText by remember(alarms) {
         mutableStateOf(AlarmScheduler.getTimeUntilNextAlarmText(alarms))
@@ -52,7 +55,7 @@ fun HomeScreen(
     }
 
     Scaffold(
-        containerColor = OledBlack,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
@@ -72,6 +75,17 @@ fun HomeScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showThemePicker = true }) {
+                        Icon(
+                            imageVector = when (themeMode) {
+                                MustWakeThemeMode.LIGHT -> Icons.Default.LightMode
+                                MustWakeThemeMode.DARK -> Icons.Default.DarkMode
+                                MustWakeThemeMode.SYSTEM -> Icons.Default.Contrast
+                            },
+                            contentDescription = "Choose appearance",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                     IconButton(onClick = onOpenPermissionsClick) {
                         Icon(
                             imageVector = if (permStatus.allCriticalGranted) Icons.Default.VerifiedUser else Icons.Default.Shield,
@@ -80,7 +94,9 @@ fun HomeScreen(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = OledBlack)
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
             )
         },
         floatingActionButton = {
@@ -105,54 +121,30 @@ fun HomeScreen(
                 .padding(paddingValues)
                 .padding(horizontal = 16.dp)
         ) {
-            // Next Alarm Countdown Banner
             Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = SurfaceDark)
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
+                    modifier = Modifier.fillMaxWidth().padding(18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column {
-                        Text(
-                            text = "UPCOMING",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = WarmAmber
-                        )
+                        Text("UPCOMING", style = MaterialTheme.typography.labelMedium, color = WarmAmber)
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = countdownText,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = TextPrimary
-                        )
+                        Text(countdownText, style = MaterialTheme.typography.titleLarge, color = TextPrimary)
                     }
                     Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                        modifier = Modifier.clip(RoundedCornerShape(12.dp))
                             .background(ElectricCoral.copy(alpha = 0.15f))
                             .padding(horizontal = 10.dp, vertical = 6.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.Lock,
-                                contentDescription = null,
-                                tint = ElectricCoral,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Icon(Icons.Default.Alarm, contentDescription = null, tint = ElectricCoral, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Vol Lock",
-                                color = ElectricCoral,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            Text("READY", color = ElectricCoral, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -162,29 +154,15 @@ fun HomeScreen(
 
             if (alarms.isEmpty()) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(bottom = 64.dp),
+                    modifier = Modifier.fillMaxSize().padding(bottom = 64.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Default.NotificationsActive,
-                            contentDescription = null,
-                            tint = TextSecondary.copy(alpha = 0.4f),
-                            modifier = Modifier.size(64.dp)
-                        )
+                        Icon(Icons.Default.NotificationsActive, contentDescription = null,
+                            tint = TextSecondary.copy(alpha = 0.4f), modifier = Modifier.size(64.dp))
                         Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "No alarms set yet",
-                            color = TextSecondary,
-                            fontSize = 18.sp
-                        )
-                        Text(
-                            text = "Tap + to create a volume-locked mission alarm",
-                            color = TextSecondary.copy(alpha = 0.7f),
-                            fontSize = 14.sp
-                        )
+                        Text("No alarms set yet", color = TextSecondary, fontSize = 18.sp)
+                        Text("Tap + to create your first alarm", color = TextSecondary.copy(alpha = 0.7f), fontSize = 14.sp)
                     }
                 }
             } else {
@@ -204,6 +182,41 @@ fun HomeScreen(
             }
         }
     }
+
+    if (showThemePicker) {
+        AlertDialog(
+            onDismissRequest = { showThemePicker = false },
+            title = { Text("Appearance") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MustWakeThemeMode.entries.forEach { option ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .clickable { onThemeModeChange(option); showThemePicker = false }
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = themeMode == option,
+                                onClick = { onThemeModeChange(option); showThemePicker = false }
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                when (option) {
+                                    MustWakeThemeMode.SYSTEM -> "System default"
+                                    MustWakeThemeMode.LIGHT -> "Light mode"
+                                    MustWakeThemeMode.DARK -> "Dark mode"
+                                }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showThemePicker = false }) { Text("Done") }
+            }
+        )
+    }
 }
 
 @Composable
@@ -214,41 +227,23 @@ private fun AlarmCard(
     onTestClick: () -> Unit
 ) {
     val contentAlpha = if (alarm.isEnabled) 1f else 0.5f
-
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).clickable(onClick = onClick),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = SurfaceCard)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp)
-        ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = alarm.label.ifBlank { "Alarm" },
-                        color = TextSecondary.copy(alpha = contentAlpha),
-                        fontSize = 14.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = alarm.getFormattedTime(),
-                        fontSize = 36.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextPrimary.copy(alpha = contentAlpha)
-                    )
+                    Text(alarm.label.ifBlank { "Alarm" }, color = TextSecondary.copy(alpha = contentAlpha),
+                        fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(alarm.getFormattedTime(), fontSize = 36.sp, fontWeight = FontWeight.Bold,
+                        color = TextPrimary.copy(alpha = contentAlpha))
                 }
-
                 Switch(
                     checked = alarm.isEnabled,
                     onCheckedChange = onToggle,
@@ -260,47 +255,22 @@ private fun AlarmCard(
                     )
                 )
             }
-
             Spacer(modifier = Modifier.height(10.dp))
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = formatRepeatDays(alarm.getRepeatDaysList()),
-                    color = WarmAmber.copy(alpha = contentAlpha),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                )
-
-                TextButton(
-                    onClick = onTestClick,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                    modifier = Modifier.height(28.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = null,
-                        tint = MintSuccess,
-                        modifier = Modifier.size(16.dp)
-                    )
+                Text(formatRepeatDays(alarm.getRepeatDaysList()), color = WarmAmber.copy(alpha = contentAlpha),
+                    fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                TextButton(onClick = onTestClick, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    modifier = Modifier.height(28.dp)) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = MintSuccess, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "Preview",
-                        color = MintSuccess,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Text("Preview", color = MintSuccess, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 10.dp),
-                color = Color.White.copy(alpha = 0.08f)
-            )
-
+            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -311,19 +281,8 @@ private fun AlarmCard(
                     MissionType.MATH -> "Math (${alarm.difficulty.name}) ×${alarm.missionCount}"
                     MissionType.QUIZ -> "Quiz ×${alarm.missionCount}"
                 }
-
-                BadgeChip(
-                    icon = Icons.Default.Calculate,
-                    text = missionLabel,
-                    tint = ElectricCoral
-                )
-
-                BadgeChip(
-                    icon = Icons.Default.MusicNote,
-                    text = alarm.customAudioName,
-                    tint = WarmAmber,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
+                BadgeChip(Icons.Default.Calculate, missionLabel, ElectricCoral)
+                BadgeChip(Icons.Default.MusicNote, alarm.customAudioName, WarmAmber, Modifier.weight(1f, fill = false))
             }
         }
     }
@@ -337,46 +296,25 @@ private fun BadgeChip(
     modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(tint.copy(alpha = 0.14f))
+        modifier = modifier.clip(RoundedCornerShape(10.dp)).background(tint.copy(alpha = 0.14f))
             .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(14.dp)
-        )
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
         Spacer(modifier = Modifier.width(5.dp))
-        Text(
-            text = text,
-            color = tint,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Text(text, color = tint, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 private fun formatRepeatDays(days: List<Int>): String {
     if (days.isEmpty()) return "One-time alarm"
     if (days.size == 7) return "Every day"
-    val weekdays = listOf(
-        Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY,
-        Calendar.THURSDAY, Calendar.FRIDAY
-    )
+    val weekdays = listOf(Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY, Calendar.THURSDAY, Calendar.FRIDAY)
     if (days.containsAll(weekdays) && days.size == 5) return "Mon – Fri"
-
     val map = mapOf(
-        Calendar.SUNDAY to "Sun",
-        Calendar.MONDAY to "Mon",
-        Calendar.TUESDAY to "Tue",
-        Calendar.WEDNESDAY to "Wed",
-        Calendar.THURSDAY to "Thu",
-        Calendar.FRIDAY to "Fri",
+        Calendar.SUNDAY to "Sun", Calendar.MONDAY to "Mon", Calendar.TUESDAY to "Tue",
+        Calendar.WEDNESDAY to "Wed", Calendar.THURSDAY to "Thu", Calendar.FRIDAY to "Fri",
         Calendar.SATURDAY to "Sat"
     )
     return days.sorted().mapNotNull { map[it] }.joinToString(", ")
