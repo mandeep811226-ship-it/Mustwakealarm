@@ -8,6 +8,9 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
 import android.widget.TextView
+import android.content.Intent
+import android.widget.Button
+import com.mustwake.alarm.AlarmRingingActivity
 import android.os.Handler
 import android.os.Looper
 
@@ -76,15 +79,40 @@ class ActiveSessionProtectionService : AccessibilityService() {
             setBackgroundColor(Color.rgb(12, 14, 18))
             isClickable = true
             isFocusable = true
-            val message = TextView(this@ActiveSessionProtectionService).apply {
-                text = "MUSTWAKE SESSION ACTIVE\n\nComplete your wake verification and press I'M AWAKE to release protection.\n\nThis screen will close when the session ends."
-                setTextColor(Color.WHITE)
-                textSize = 20f
+            val content = android.widget.LinearLayout(this@ActiveSessionProtectionService).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 setPadding(40, 48, 40, 48)
+                val message = TextView(this@ActiveSessionProtectionService).apply {
+                    text = "MUSTWAKE SESSION ACTIVE\\n\\nComplete your wake verification and press I'M AWAKE to release protection.\\n\\nUninstall is blocked while this session remains active."
+                    setTextColor(Color.WHITE)
+                    textSize = 20f
+                    gravity = Gravity.CENTER
+                }
+                addView(message, android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                ))
+                val returnButton = Button(this@ActiveSessionProtectionService).apply {
+                    text = "RETURN TO WAKE VERIFICATION"
+                    setOnClickListener {
+                        val alarmId = WakeVerificationStore.firstActiveSessionAlarmId(this@ActiveSessionProtectionService)
+                        if (alarmId != null) {
+                            startActivity(Intent(this@ActiveSessionProtectionService, AlarmRingingActivity::class.java).apply {
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+                            })
+                        }
+                        removeProtectionView()
+                    }
+                }
+                addView(returnButton, android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = 32 })
             }
             addView(
-                message,
+                content,
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT
