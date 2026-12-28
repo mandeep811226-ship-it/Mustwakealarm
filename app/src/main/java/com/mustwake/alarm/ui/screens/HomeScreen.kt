@@ -341,18 +341,14 @@ private fun AlarmCard(
                 }
             }
             HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val missionLabel = when (alarm.missionType) {
                     MissionType.NONE -> "No Mission"
                     MissionType.MATH -> "Math (${alarm.difficulty.name}) ×${alarm.missionCount}"
                     MissionType.QUIZ -> "Quiz ×${alarm.missionCount}"
                 }
                 BadgeChip(Icons.Default.Calculate, missionLabel, ElectricCoral)
-                BadgeChip(Icons.Default.MusicNote, alarm.customAudioName, WarmAmber, Modifier.weight(1f, fill = false))
+                BadgeChip(Icons.Default.MusicNote, alarm.customAudioName, WarmAmber, Modifier.fillMaxWidth())
             }
         }
     }
