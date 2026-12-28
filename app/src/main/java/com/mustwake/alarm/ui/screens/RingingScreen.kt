@@ -95,6 +95,16 @@ fun RingingScreen(
             }
         )
     }
+    var victoryReturnStage by remember(alarmId, isBackupMission) {
+        mutableStateOf(
+            when {
+                isBackupMission -> RingingStage.WAITING_BACKUP_DELAY
+                restoredSession?.stage == WakeVerificationStore.STAGE_WAITING -> RingingStage.WAITING_BACKUP_DELAY
+                restoredSession?.stage == WakeVerificationStore.STAGE_CONFIRM -> RingingStage.CONFIRM_AWAKE_PROMPT
+                else -> RingingStage.WAITING_BACKUP_DELAY
+            }
+        )
+    }
     val persistMissionProgress: (MissionProgress) -> Unit = { progress ->
         if (occurrenceId != null) {
             scope.launch {
