@@ -228,11 +228,42 @@ fun HomeScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.NotificationsActive, contentDescription = null,
-                            tint = TextSecondary.copy(alpha = 0.4f), modifier = Modifier.size(64.dp))
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text("No alarms set yet", color = TextSecondary, fontSize = 18.sp)
-                        Text("Tap + to create your first alarm", color = TextSecondary.copy(alpha = 0.7f), fontSize = 14.sp)
+                        Box(
+                            modifier = Modifier.size(88.dp).clip(CircleShape)
+                                .background(ElectricCoral.copy(alpha = 0.10f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.AlarmAdd,
+                                contentDescription = null,
+                                tint = ElectricCoral,
+                                modifier = Modifier.size(42.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(18.dp))
+                        Text(
+                            "Build your first wake-up",
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            "Choose a time, sound and mission. MustWake will handle the rest.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 14.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(18.dp))
+                        Button(
+                            onClick = onAddAlarmClick,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = ElectricCoral)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Create first alarm", fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             } else {
