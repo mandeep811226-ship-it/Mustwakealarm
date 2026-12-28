@@ -56,7 +56,18 @@ class AlarmRingingService : Service() {
     private var exoPlayer: ExoPlayer? = null
     private var vibrator: Vibrator? = null
     private var wakeLock: PowerManager.WakeLock? = null
-    private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private val serviceScope = CoroutineScope(
+        Dispatchers.Main + SupervisorJob() + CoroutineExceptionHandler { _, error ->
+            MustWakeDiagnostics.record(
+                this,
+                level = "ERROR",
+                category = "SERVICE",
+                event = "uncaught_service_coroutine_failure",
+                details = error.toString(),
+                alarmId = currentRingingAlarmId.takeIf { it >= 0 }
+            )
+        }
+    )
     private var volumeGuardJob: Job? = null
     private var targetStreamVolume: Int = 7
     private var shouldVibrate: Boolean = true
