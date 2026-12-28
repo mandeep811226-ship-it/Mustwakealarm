@@ -452,7 +452,7 @@ fun EditAlarmScreen(
 
                         HorizontalDivider(
                             modifier = Modifier.padding(vertical = 14.dp),
-                            color = Color.White.copy(alpha = 0.08f)
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
                         )
 
                         // Post-Wake-Up Backup Check (Once per alarm)
