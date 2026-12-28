@@ -249,10 +249,13 @@ object WakeVerificationStore {
         )
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val deadline = prefs.getLong(deadlineKey(alarmId), 0L)
+        val remindersEnabled = context.getSharedPreferences("mustwake_preferences", Context.MODE_PRIVATE)
+            .getBoolean("uninstall_reminders", true)
+        val reminderSuffix = if (remindersEnabled) " Keep MustWake installed until verification is complete." else ""
         val message = if (stage == STAGE_CONFIRM) {
-            "Confirm you're awake before the response window ends. Backup mission follows if missed."
+            "Confirm you're awake before the response window ends. Backup mission follows if missed.$reminderSuffix"
         } else {
-            "Next wake verification is scheduled. Tap to open your session."
+            "Next wake verification is scheduled. Tap to open your session.$reminderSuffix"
         }
         val notificationBuilder = NotificationCompat.Builder(context, AlarmRingingService.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
