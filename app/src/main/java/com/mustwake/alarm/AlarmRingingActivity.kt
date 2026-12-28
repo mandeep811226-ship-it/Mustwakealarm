@@ -114,7 +114,7 @@ class AlarmRingingActivity : ComponentActivity() {
                             isBackupMission = isBackupMission,
                             occurrenceId = occurrenceId,
                             initialMissionProgress = missionProgress,
-                            onLeaveVerification = { finishAndRemoveTask() },
+                            onLeaveVerification = { finish() },
                             onAlarmDismissed = {
                                 lifecycleScope.launch {
                                     val completedOccurrenceId = occurrenceId
