@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.mustwake.alarm.data.AlarmDatabase
@@ -73,20 +76,41 @@ fun MustWakeAppContent(
     val dao = remember { AlarmDatabase.getDatabase(context).alarmDao() }
     val alarms by dao.getAllAlarmsFlow().collectAsState(initial = emptyList())
 
-    val initialPerms = remember { checkAllAlarmPermissions(context) }
-    var showPermissionScreen by remember { mutableStateOf(!initialPerms.allCriticalGranted) }
-    var isFirstLaunchOnboarding by remember { mutableStateOf(!initialPerms.allCriticalGranted) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var permissionSnapshot by remember { mutableStateOf(checkAllAlarmPermissions(context)) }
+    var showPermissionScreen by remember { mutableStateOf(!permissionSnapshot.allCriticalGranted) }
+    var isFirstLaunchOnboarding by remember { mutableStateOf(!permissionSnapshot.allCriticalGranted) }
 
-    // A backup stage can survive a process crash/reboot even if its receiver could
-    // not start the foreground service. Recover it only after a user-visible app launch.
-    LaunchedEffect(initialPerms.allCriticalGranted) {
-        if (initialPerms.allCriticalGranted) {
+    // Re-check permission state when returning from Android Settings. A pending
+    // backup session must not remain stranded behind a stale first-launch snapshot.
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                permissionSnapshot = checkAllAlarmPermissions(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(permissionSnapshot.allCriticalGranted) {
+        if (permissionSnapshot.allCriticalGranted) {
             WakeVerificationStore.pendingBackupAlarmId(context)?.let { alarmId ->
                 val backupIntent = Intent(context, AlarmRingingService::class.java).apply {
                     action = AlarmRingingService.ACTION_START_BACKUP_ALARM
                     putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
                 }
-                context.startForegroundService(backupIntent)
+                runCatching { context.startForegroundService(backupIntent) }
+                    .onFailure { error ->
+                        com.mustwake.alarm.diagnostics.MustWakeDiagnostics.record(
+                            context,
+                            level = "ERROR",
+                            category = "WAKE_CHECK",
+                            event = "backup_recovery_service_start_failed",
+                            details = error.toString(),
+                            alarmId = alarmId
+                        )
+                    }
             }
         }
     }
