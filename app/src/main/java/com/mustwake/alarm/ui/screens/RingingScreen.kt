@@ -189,11 +189,7 @@ fun RingingScreen(
                         action = AlarmRingingService.ACTION_START_BACKUP_ALARM
                         putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
                     }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        context.startForegroundService(backupIntent)
-                    } else {
-                        context.startService(backupIntent)
-                    }
+                    context.startForegroundService(backupIntent)
                 }
             }
         }
@@ -226,7 +222,7 @@ fun RingingScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Post-Wake-Up Check in ${String.format("%02d:%02d", mins, secs)}",
+                text = "Post-Wake-Up Check in ${String.format(Locale.ROOT, "%02d:%02d", mins, secs)}",
                 color = WarmAmber,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold
