@@ -14,16 +14,16 @@ object AlarmScheduler {
 
     const val EXTRA_ALARM_ID = "EXTRA_ALARM_ID"
 
-    fun scheduleAlarm(context: Context, alarm: AlarmEntity) {
+    fun scheduleAlarm(context: Context, alarm: AlarmEntity): Boolean {
         if (!alarm.isEnabled) {
             cancelAlarm(context, alarm.id)
-            return
+            return true
         }
 
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-            return
+            return false
         }
 
         val triggerTimeMillis = calculateNextTriggerTime(alarm)
@@ -44,6 +44,7 @@ object AlarmScheduler {
         )
         val alarmClockInfo = AlarmManager.AlarmClockInfo(triggerTimeMillis, showIntent)
         alarmManager.setAlarmClock(alarmClockInfo, pendingIntent)
+        return true
     }
 
     fun cancelAlarm(context: Context, alarmId: Int) {
