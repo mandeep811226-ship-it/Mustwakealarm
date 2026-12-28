@@ -257,7 +257,7 @@ Workstreams may proceed concurrently where files and dependencies are independen
 
 - [ ] Add persistent AlarmOccurrence state and execution IDs.
 - [ ] Persist mission progress and follow-up verification state.
-- [ ] Schedule follow-up checks independently of the current Activity lifecycle.
+- [x] Schedule follow-up checks independently of the current Activity lifecycle.
 - [ ] Recover safely after process death, Activity recreation, and reboot.
 - [x] Move alarm preview to transient storage with a reserved negative ID; it no longer writes to Room or schedules an AlarmManager alarm. Runtime verification remains open.
 - [ ] Add accessibility alternatives and safe dismissal paths.
@@ -364,6 +364,7 @@ Append a dated entry for every meaningful implementation, research update, test 
 - Next: establish the pinned wrapper and compatible build toolchain, then move `compileSdk`/`targetSdk` to 36 with a reproducible build. Do not claim MW-01 fully closed until the baseline build is run.
 
 ### 2026-12-28 — implementation continuation
+- Permission onboarding polish: removed an inaccurate “100% reliability” claim, fixed the notification-permission action so Android 13+ opens the runtime prompt without also launching Settings, and corrected the permission-card numbering. These are UX corrections; they do not remove Android/OEM delivery limitations.
 - Wake-verification isolation: changed persisted post-wake sessions from a single global slot to per-alarm keys, so a second alarm cannot overwrite the first alarm's waiting/confirmation/backup state. Added one-time migration of the previous preference layout and retained alarm-specific PendingIntent identities. This prevents state collisions but does not yet replace SharedPreferences with Room or persist mission question progress.
 - Boot reconciliation failure-path hardening: each enabled alarm restoration now checks the scheduler result and logs per-alarm failures; wake-verification rescheduling and database reconciliation are guarded so one failure does not abort the remaining alarms, and the asynchronous broadcast result is always finished. Permission denial remains a logged condition rather than a guaranteed-delivery fallback; user-visible recovery and device testing are still open.
 - AlarmReceiver failure-path hardening: moved `goAsync()` setup ahead of foreground-service dispatch, wrapped service startup and Room/rescheduling work in guarded error handling, and guaranteed WakeLock/pending-result cleanup. A failed service start no longer marks a one-time alarm as consumed; repeating-alarm reschedule failures are logged rather than ignored. This is defensive handling, not a user-visible fallback: if Android refuses the foreground-service start, the alarm may still fail to sound and needs device-level validation.
