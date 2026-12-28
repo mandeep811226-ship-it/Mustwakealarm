@@ -26,6 +26,9 @@ data class AlarmOccurrenceEntity(
     val wakeStage: String? = null
 ) {
     companion object {
+        fun stableId(alarmId: Int, scheduledAtMillis: Long): String =
+            alarmId.toString() + ":" + scheduledAtMillis.toString()
+
         const val STATE_STARTING = "starting"
         const val STATE_RINGING = "ringing"
         const val STATE_FAILED = "failed"
