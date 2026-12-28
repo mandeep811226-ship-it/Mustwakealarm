@@ -23,7 +23,7 @@ class AlarmReceiver : BroadcastReceiver() {
         val scheduledAt = intent.getLongExtra(AlarmScheduler.EXTRA_SCHEDULED_AT, 0L)
             .takeIf { it > 0L }
             ?: (now / 60_000L) * 60_000L
-        val occurrenceId = "$alarmId:$scheduledAt"
+        val occurrenceId = AlarmOccurrenceEntity.stableId(alarmId, scheduledAt)
         val pendingResult = goAsync()
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         val wakeLock = powerManager.newWakeLock(
