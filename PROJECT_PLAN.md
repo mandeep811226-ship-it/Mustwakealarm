@@ -1,0 +1,354 @@
+# MustWake — Product, Market & Engineering Plan
+
+**Status:** Active planning baseline  
+**Last updated:** 2026-12-28  
+**Repository:** https://github.com/mandeep811226-ship-it/Mustwakealarm  
+**Working branch:** `main`
+
+> This is the single source of truth for product decisions, market evidence, implementation order, release gates, and the running work log. Update it as decisions change; do not silently skip steps.
+
+---
+
+## 1. Product direction
+
+**MustWake** is an Android alarm clock for people who struggle to wake up, built around reliable alarms, wake-up missions, and a persistent confirmation that the user stayed awake.
+
+**Positioning:** *A mission-based alarm clock that helps heavy sleepers get out of bed and stay awake.*
+
+### Product principles
+
+1. Reliability before feature count. A missed alarm destroys trust.
+2. Keep the essential alarm experience free and useful.
+3. Charge for advanced capability, customization, and deeper routines—not for basic reliability or safety.
+4. Offline-first and privacy-first. No account or cloud dependency for the core alarm.
+5. Be honest about Android limits. Never promise alarms survive force-stop, device power-off, or every OEM restriction.
+6. Build in a linear, testable sequence. Each phase must meet its exit criteria before the next phase expands scope.
+
+## 2. Monetization decision
+
+### Free tier — permanent
+
+The free tier must be genuinely usable, not a crippled trial:
+
+- Create and manage ordinary alarms.
+- Repeat schedules, labels, standard alarm sounds and vibration.
+- Reliable scheduling, ringing, reboot/time-change recovery, and permission status.
+- Basic math/quiz mission options with sensible limits.
+- Both **Light Mode and Dark Mode**, including System Default.
+- Basic wake-up history and essential accessibility options.
+
+**Non-negotiable:** alarm scheduling, alarm delivery, basic dismissal, critical reliability fixes, and emergency/accessibility paths are never paywalled. Do not put ads on the ringing screen.
+
+### MustWake Plus — paid advanced tier
+
+Candidate paid benefits:
+
+- Advanced mission library and mission combinations/sequences.
+- QR/barcode and NFC wake-up missions, advanced photo missions, and advanced movement challenges.
+- Persistent wake-up verification / configurable follow-up checks.
+- Advanced anti-snooze controls and configurable challenge difficulty.
+- Multiple wake-up profiles, advanced routines, and bedtime routines.
+- Detailed analytics, trends, and advanced personalization.
+- Premium sound/theme packs (while retaining usable free sounds and both free themes).
+
+Final feature allocation is subject to implementation cost, Play policy, user testing, and conversion data. Never promise a premium capability until it works reliably across supported devices.
+
+### Initial India price hypotheses — validate, do not hard-code yet
+
+- **Two monthly subscription levels** are the current pricing hypothesis:
+- **MustWake Basic: ₹50/month** — expanded everyday alarm and basic mission experience.
+- **MustWake Advanced: ₹100/month** — all Basic benefits plus advanced mission types, mission combinations, wake verification, advanced controls and analytics.
+- Keep a limited but genuinely useful Free core for ordinary alarms, reliability, essential dismissal and both themes. Do not confuse Free with the paid Basic tier.
+- Annual billing may be tested later, but no one-time/lifetime purchase is currently planned.
+- Use Google Play Billing; entitlement checks must be secure and restore purchases correctly. Do not implement a home-grown payment flow.
+
+**Pricing rule:** test willingness to pay with a small beta cohort. Track trial-to-paid conversion, refunds, churn, and support cost. Do not infer demand merely because a competitor charges.
+
+## 3. Market research and competitive position
+
+### Target segments
+
+1. Students preparing for competitive exams and early classes.
+2. Working professionals and people with fixed morning commitments.
+3. Heavy sleepers and habitual snoozers.
+4. People who want a structured morning routine without a complex sleep-tracking product.
+
+### Competitor snapshot (research checked 2026-12-28)
+
+| Competitor | Observed market signal | Product lessons |
+|---|---|---|
+| Alarmy | Google Play India listing shows 5Cr+ downloads, 4.7 rating and 22.3L reviews in the current listing snapshot. It advertises math, photo/barcode, shake/squat and powerful alarm missions. | Strong demand validation; do not copy its entire feature set. Differentiate on reliability, simple free basics, persistent wake verification and transparent pricing. |
+| Alarmy Pro | Official help pages describe paid premium missions, multiple missions, walking/squat missions, wake-up checks, and other power-up features. | Advanced mission chains and follow-up checks are reasonable paid candidates. |
+| Sleep as Android | Established sleep tracking, smart wake, wearable and sleep-analysis positioning (previous market audit). | Avoid competing on sleep-stage accuracy until we have validated sensor data and a real reason to collect it. |
+| I Can't Wake Up! | Established task-based alarm competitor with multiple cognitive and physical challenge types (previous market audit). | Mission variety is not enough on its own; execution reliability and UX matter. |
+
+### Market evidence and sources
+
+- Alarmy India Google Play listing: https://play.google.com/store/apps/details?id=droom.sleepIfUCan&hl=en-IN
+- Alarmy Pro subscription explanation: https://alarmy-android.zendesk.com/hc/en-us/articles/900000291503--Management-What-is-Alarmy-Pro-or-subscription
+- Alarmy Premium feature explanation: https://alarmy-android.zendesk.com/hc/en-us/articles/900001614846-Let-me-introduce-to-you-Alarmy-Premium-features
+- Sleep as Android Google Play listing: https://play.google.com/store/apps/details?id=com.urbandroid.sleep
+- I Can't Wake Up! Google Play listing: https://play.google.com/store/apps/details?id=com.kog.alarmclock
+
+### Positioning opportunity
+
+Do not position MustWake as “Alarmy but cheaper.” Position it around **Proof of Wakefulness**:
+
+1. Alarm rings reliably.
+2. User completes a mission.
+3. User optionally moves away from bed using a registered QR/NFC target.
+4. MustWake checks again after a configured interval.
+5. The user can review wake-up consistency and mission completion.
+
+The follow-up verification is the product's strongest candidate differentiator, provided it is persisted and recoverable after process death.
+
+### Go-to-market
+
+- Initial market: India; English and Hindi support should be planned from the start.
+- ASO hypothesis: **MustWake: Alarm for Heavy Sleepers**.
+- Search themes: heavy sleeper alarm, mission alarm, math alarm, QR alarm, anti-snooze alarm, wake-up routine.
+- Short-form creative: QR mission away from bed, quick math challenge, follow-up wake check, and a seven-day consistency challenge.
+- Channels: YouTube Shorts, Instagram Reels, student/productivity communities, Android communities, and small creator reviews.
+- Do not buy fake reviews or make unverified “never miss an alarm” claims.
+
+### Market validation checklist
+
+- [ ] Interview at least 15 target users across students, workers, and heavy sleepers.
+- [ ] Review at least 100 recent competitor reviews and categorize complaints.
+- [ ] Test willingness to pay at ₹49/month and compare annual/lifetime alternatives.
+- [ ] Test free-tier usefulness with users who never subscribe.
+- [ ] Measure onboarding completion, alarm creation, successful ring, mission completion, wake-check completion, D1/D7 retention, paid conversion, refunds and churn.
+- [ ] Revisit positioning after closed beta; do not assume the first hypothesis is correct.
+
+## 4. Product experience and design system
+
+### Two complete visual themes
+
+MustWake will ship both themes:
+
+- **Dark Mode:** OLED-friendly near-black background, charcoal surfaces, warm coral/amber primary accents, mint success states, high-contrast text.
+- **Light Mode:** warm off-white background, white surfaces, dark charcoal text, restrained coral/amber accents, accessible contrast.
+- **System Default:** follows Android's system theme.
+- Theme selection is free. Do not put Light Mode or Dark Mode behind Plus.
+
+The two modes must be designed as one design system, not two unrelated screens. Use semantic color tokens (background, surface, text, accent, warning, success, divider) so every screen adapts consistently.
+
+### Main screens
+
+1. Home: current time, next alarm, countdown, reliability/permission status, upcoming alarms, quick create.
+2. Alarm editor: progressive sections for time, repeat, mission, sound, and advanced settings.
+3. Mission library: task description, difficulty, expected duration, preview, and accessibility alternative.
+4. Ringing: large readable clock, label, mission progress, clear instructions, no ads.
+5. Statistics: successful wake-ups, missed alarms, mission time, snooze frequency, weekly consistency.
+6. Settings: theme, permissions, sound, accessibility, backup/export, privacy, and Plus management.
+
+### UX/accessibility requirements
+
+- Large text and touch targets; screen-reader labels; reduced motion.
+- Mobility-friendly alternatives to movement challenges.
+- Never make camera, motion sensor, NFC or QR permissions mandatory for ordinary alarms.
+- Avoid dark patterns and confusing paywalls. Clearly mark paid features before users configure them.
+
+## 5. Current repository baseline
+
+The existing application is native Android Kotlin with Jetpack Compose/Material 3, Room, AlarmManager, foreground service/receivers, and Media3 audio.
+
+Current inspected configuration (main branch snapshot inspected 2026-12-28):
+- `compileSdk = 34`, `targetSdk = 34`, `minSdk = 26`.
+- Root Android Gradle Plugin is 8.3.1; Kotlin plugin is 1.9.23; KSP is 1.9.23-1.0.19; workflow pins Gradle 8.7.
+- Room 2.6.1; Compose BOM 2024.02.00; AndroidX Core 1.12.0; Media3 1.2.1.
+- Manifest currently declares both `SCHEDULE_EXACT_ALARM` and `USE_EXACT_ALARM`, plus overlay and battery-optimization-exemption permissions.
+- Existing alarm, ringing, boot receiver, mission, and Compose UI paths exist.
+- Project currently has a minimal README and needs a formal testing/release process.
+- The repository tree contains no committed `gradlew`, `gradlew.bat`, or `gradle/wrapper/gradle-wrapper.properties`; CI currently generates a wrapper at run time with Gradle 8.7.
+- Only `.github/workflows/build-apk.yml` exists. It builds a debug APK and uploads it; it does not run unit tests, lint, release assembly, or instrumentation tests.
+- No `app/src/test` or `app/src/androidTest` source trees were present in the inspected recursive tree.
+- The current main branch has one app module with activity, data, service, UI screens/components, theme, and resources; no clean baseline build was run during this static repository inspection.
+
+### Production blockers / risks to resolve
+
+1. Migrate to Android 16 API 36 and validate behaviour changes. Google Play's stated deadline for new apps and updates is 31 August 2026.
+2. Choose the correct exact-alarm permission for the app's Play eligibility. Do not declare both exact-alarm permissions. Handle revoked/unavailable access visibly and recover when access is granted.
+3. Check full-screen-intent eligibility on Android 14+ and provide a strong notification fallback. Overlay permission is not a substitute for full-screen intent access.
+4. Avoid relying on direct background Activity launches from alarm receivers/services.
+5. Persist each alarm occurrence and follow-up verification state in Room; an Activity/Compose countdown is not durable enough.
+6. Separate preview execution from real alarm scheduling; preview must never create a real future alarm.
+7. Remove unnecessary broad media permissions if the Storage Access Framework picker is sufficient. Do not require overlay or battery exemption for basic use.
+8. Reconcile alarms on reboot, app update, time change, timezone change, and exact-alarm permission change. Make reconciliation idempotent.
+9. Handle missing/revoked custom audio URI access with a safe default sound.
+10. Remove aggressive system-volume polling; do not claim a true volume lock or leave user volume altered.
+11. Export Room schemas and write migration tests.
+12. Add automated tests, lint, CI release validation, and real-device testing.
+
+### Architecture direction
+
+Move toward clear layers without a risky all-at-once rewrite:
+
+- `data/database`: Room entities, DAOs, migrations.
+- `data/repository`: persistence implementations.
+- `domain/model` and `domain/usecase`: alarm and occurrence rules.
+- `platform/alarm`: AlarmManager scheduling, receivers, reconciliation.
+- `platform/audio`: audio playback and audio focus.
+- `platform/notification`: alarm notification and full-screen-intent handling.
+- `feature/home`, `alarm-editor`, `ringing`, `missions`, `analytics`, `settings`.
+- `core/design-system`: semantic theme tokens and reusable Compose components.
+
+Core services/components: AlarmRepository, AlarmScheduler, ScheduleReconciler, AlarmExecutionCoordinator, AlarmReceiver, AlarmRingingService, AudioController, MissionEngine, WakeVerificationManager, PermissionManager, AlarmEventLogger.
+
+Persist an individual **AlarmOccurrence** with a stable execution ID and state transitions. Prevent duplicate rings and make recovery idempotent.
+
+## 6. Linear implementation roadmap
+
+Workstreams may proceed concurrently where files and dependencies are independent. Keep the roadmap ordered for dependencies, but do not idle one workstream while another waits for a build; integrate and validate continuously.
+
+### MW-01 — Project plan and baseline / branch discipline
+
+**Goal:** establish the single source of truth and a safe implementation branch.
+
+- [x] Create `PROJECT_PLAN.md` with product, market, pricing, design, architecture, roadmap and work log.
+- [x] Begin implementation directly on `main` (no PR gate for this work).
+- [x] Capture complete current source tree and static build configuration.
+- [ ] Run and record a clean build/test baseline (not executable through the connected GitHub file interface; must be verified in Actions or a local Android build environment).
+- [x] Confirm the plan against repository reality before implementation.
+
+**Exit:** plan committed; current baseline reproducible; no unverified claims about build status.
+
+### MW-02 — Android 16 and build foundation
+
+- [ ] Set `compileSdk = 36` and `targetSdk = 36`.
+- [ ] Verify Android Gradle Plugin, Kotlin, Compose compiler, Gradle and JDK compatibility before changing versions.
+- [ ] Pin/commit Gradle Wrapper; avoid generating an unpinned wrapper during CI.
+- [ ] Resolve dependency updates in small, build-verified increments.
+- [ ] Add unit-test, lint and release-build CI jobs.
+
+**Exit:** debug and release variants compile; CI is reproducible; Android 16 compatibility issues are documented.
+
+### MW-03 — Alarm permission and delivery reliability
+
+- [ ] Select one compliant exact-alarm permission strategy based on Play policy eligibility.
+- [ ] Add exact-alarm access checks, user education, denied/revoked handling and recovery.
+- [ ] Check full-screen-intent availability on Android 14+.
+- [ ] Build notification fallback with actionable controls.
+- [ ] Remove unnecessary overlay/battery-exemption requirements.
+- [ ] Validate PendingIntent identity, immutability, explicit intents and receiver export state.
+
+**Exit:** alarm delivery and permission state are visible, testable, and fail safely.
+
+### MW-04 — Scheduling recovery and event logging
+
+- [ ] Add idempotent schedule reconciliation.
+- [ ] Handle reboot, app replacement, manual time changes, timezone changes and exact-alarm permission changes.
+- [ ] Add durable alarm event records: scheduled, fired, dismissed, missed, follow-up triggered, permission failure.
+- [ ] Use elapsed realtime for relative snooze timers where appropriate.
+- [ ] Test DST, timezone changes, clock edits, duplicates and reboot recovery.
+
+**Exit:** scheduled alarms recover deterministically without duplicate occurrences.
+
+### MW-05 — Durable ringing and wake verification
+
+- [ ] Add persistent AlarmOccurrence state and execution IDs.
+- [ ] Persist mission progress and follow-up verification state.
+- [ ] Schedule follow-up checks independently of the current Activity lifecycle.
+- [ ] Recover safely after process death, Activity recreation, and reboot.
+- [ ] Keep preview mode isolated from real alarm records and schedules.
+- [ ] Add accessibility alternatives and safe dismissal paths.
+
+**Exit:** no mission or follow-up state depends solely on Compose memory; preview cannot create a real alarm.
+
+### MW-06 — Product UI, themes and architecture
+
+- [ ] Add semantic design tokens for Dark, Light and System Default.
+- [ ] Implement both complete themes across Home, Editor, Ringing, Mission and Settings screens.
+- [ ] Add ViewModels/repositories incrementally; keep scheduling logic out of composables.
+- [ ] Improve onboarding and permission explanations.
+- [ ] Add accessibility, localization foundations and responsive layouts.
+- [ ] Make free vs Plus feature labels clear without blocking essential alarm use.
+
+**Exit:** both themes are complete and consistent; core screens pass Compose UI and accessibility checks.
+
+### MW-07 — Monetization, advanced missions and beta readiness
+
+- [ ] Define free/Plus entitlement matrix and feature flags.
+- [ ] Integrate Google Play Billing; verify purchase, restore, cancellation, grace period and expiry.
+- [ ] Test ₹49/month and annual pricing; decide whether any one-time purchase is viable.
+- [ ] Add paid advanced missions in a staged order: mission combinations, QR/barcode, NFC, advanced photo/movement challenges, advanced wake verification.
+- [ ] Add basic free stats and Plus analytics.
+- [ ] Run internal and closed beta across Pixel, Samsung, Xiaomi/HyperOS, OnePlus, Motorola, Vivo, OPPO and Realme.
+- [ ] Prepare privacy policy, Play Data Safety disclosures, store listing, support and staged rollout.
+
+**Exit:** billing entitlements are correct; no core reliability feature is paywalled; critical device matrix passes; beta feedback is reviewed.
+
+## 7. Test strategy and release gates
+
+### Automated
+
+- Alarm time calculation and repeat-day logic.
+- Exact-alarm permission state and scheduling decisions.
+- Duplicate broadcast/idempotency tests.
+- Room migration and occurrence state tests.
+- Recovery after process death and reboot.
+- Preview isolation tests.
+- Mission correctness, invalid inputs and question uniqueness.
+- Billing entitlement and restore tests.
+- Compose UI tests for Light/Dark/System themes.
+- Lint, dependency checks and release build.
+
+### Real-device matrix
+
+Test Android 10–16 and representative Pixel, Samsung, Xiaomi/HyperOS, OnePlus/OxygenOS, Motorola, Vivo, OPPO and Realme devices.
+
+Scenarios: screen off/locked, app backgrounded, process killed, reboot, battery saver, notification denied, full-screen intent denied, exact-alarm access denied/revoked, missing custom audio, timezone/DST/manual clock change, mission interrupted, duplicate broadcasts and follow-up recovery.
+
+### Release gates
+
+- No known critical alarm delivery bug.
+- No duplicate rings in automated recovery tests.
+- No preview-generated production alarm.
+- No lost follow-up state after process death.
+- No broken basic alarm path when premium entitlement is absent.
+- Both themes pass contrast and UI checks.
+- Billing restore/cancel/expiry tested.
+- Privacy and Play declarations reviewed.
+
+Targets such as 99.9% crash-free sessions are goals to measure, not claims to advertise before evidence exists.
+
+## 8. Security, privacy and policy
+
+- Offline-first; no account required for basic alarms.
+- Least-privilege permissions and clear explanations.
+- Explicit immutable PendingIntents; non-exported internal receivers.
+- SAF for user-selected audio where possible; handle URI revocation.
+- No sensitive alarm labels or user content in logs.
+- Protected signing keys and CI secrets; never commit credentials.
+- User-controlled backup/export and deletion.
+- Publish accurate privacy policy and complete Play Data Safety declarations.
+- Do not add analytics or cloud sync until their value and privacy cost are justified.
+
+## 9. Risks and decisions log
+
+| ID | Risk / decision | Response |
+|---|---|---|
+| R-01 | Exact alarm access may be denied or revoked | Select one permission strategy, explain status, recover and provide fallback. |
+| R-02 | OEM background restrictions vary | Test real devices; avoid “guaranteed” claims. |
+| R-03 | Lifetime ₹99 pricing may underfund support | Treat as hypothesis; model costs and test recurring/annual alternatives first. |
+| R-04 | Paywall can damage trust | Keep basic alarm, delivery, safety, and both themes free. |
+| R-05 | Too many missions increase complexity | Ship advanced missions in measured stages after reliability. |
+| R-06 | Sleep tracking distracts from core value | Defer until validated and justified by user demand. |
+
+## 10. Running work log
+
+Append a dated entry for every meaningful implementation, research update, test result, and decision. Record the exact files changed, commit/PR, test command and outcome. Never mark work complete without evidence.
+
+### 2026-12-28
+- Inspected the complete recursive main-branch tree and key Gradle, manifest, and CI files.
+- Baseline findings: API 34; AGP 8.3.1; Kotlin 1.9.23; CI-generated Gradle 8.7 wrapper; no committed wrapper files; debug-only workflow; no unit/instrumentation test source trees.
+- Build execution remains unverified: the connected GitHub interface allowed source inspection and commits but did not provide a repository runner or local Android SDK. Do not mark the build green until GitHub Actions or a local Android environment confirms it.
+- Confirmed product direction: free basic alarm experience; advanced mission and routine capabilities are candidates for MustWake Plus.
+- Confirmed Light Mode and Dark Mode are both included in the free product; System Default is also planned.
+- Recorded ₹50/month Basic and ₹100/month Advanced as the two recurring subscription hypotheses; no lifetime purchase.
+- Work is being committed directly to `main`, as requested; no PR workflow is being used.
+- Added this plan as the linear delivery baseline.
+- Market check: current Alarmy India listing shows large scale and advertises mission-based wake-up features; official Alarmy help documents a Pro subscription and premium mission set.
+- MW-01 static repository baseline is captured; its build-verification gate remains open.
+- MW-02 compatibility research: Android Developers lists AGP 8.9.1 as the minimum for API 36; the existing AGP 8.3.1 is too old. Upgrade AGP/Gradle/Kotlin/KSP/Compose as a tested compatibility set, not by changing only `compileSdk`.
+- Next: establish the pinned wrapper and compatible build toolchain, then move `compileSdk`/`targetSdk` to 36 with a reproducible build. Do not claim MW-01 fully closed until the baseline build is run.
