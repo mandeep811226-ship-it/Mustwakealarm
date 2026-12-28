@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +36,12 @@ fun QuizMissionView(
     val scope = rememberCoroutineScope()
 
     val currentQuestion = questions.getOrNull(currentIndex)
+
+    LaunchedEffect(initialProgress, questions) {
+        if (initialProgress == null) {
+            onProgressChanged(MissionProgress("quiz", currentIndex, questions.size, questions = questions))
+        }
+    }
 
     if (currentQuestion == null) {
         LaunchedEffect(Unit) { onAllSolved() }
