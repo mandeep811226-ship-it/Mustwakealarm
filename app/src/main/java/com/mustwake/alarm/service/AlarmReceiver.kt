@@ -104,10 +104,12 @@ class AlarmReceiver : BroadcastReceiver() {
                         val scheduled = AlarmScheduler.scheduleAlarm(context, alarm)
                         if (!scheduled) {
                             Log.w(TAG, "Could not schedule next occurrence for repeating alarm $alarmId")
+                            MustWakeDiagnostics.record(context, level = "ERROR", category = "SCHEDULING", event = "next_repeat_occurrence_schedule_failed", details = "Current occurrence fired but next repeat could not be scheduled", alarmId = alarmId, occurrenceId = occurrenceId)
                         }
                     }
                 }
 
+                MustWakeDiagnostics.record(context, category = "ALARM", event = "alarm_fired", details = "Occurrence claimed; foreground ringing service dispatched", alarmId = alarmId, occurrenceId = occurrenceId)
                 MustWakeDiagnostics.record(context, category = "ALARM", event = "ringing_service_started", details = "Occurrence claimed and service dispatched", alarmId = alarmId, occurrenceId = occurrenceId)
                 // Keep occurrence history bounded; mission state remains available for recent sessions.
                 occurrenceDao.deleteOlderThan(System.currentTimeMillis() - RETENTION_MS)
