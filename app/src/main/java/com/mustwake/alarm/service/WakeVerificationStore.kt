@@ -7,25 +7,27 @@ import android.content.Intent
 
 /**
  * Persists and schedules post-wake verification independently of the ringing Activity.
- * The receiver and UI use the same synchronized transition so a deadline can only
- * advance once within the app process.
+ * State is stored per alarm ID so overlapping alarms cannot overwrite one another.
  */
 object WakeVerificationStore {
     private const val PREFS = "mustwake_wake_verification"
-    private const val KEY_ALARM_ID = "alarm_id"
-    private const val KEY_STAGE = "stage"
-    private const val KEY_DEADLINE = "deadline_at"
+    private const val LEGACY_KEY_ALARM_ID = "alarm_id"
+    private const val LEGACY_KEY_STAGE = "stage"
+    private const val LEGACY_KEY_DEADLINE = "deadline_at"
     private const val CONFIRM_WINDOW_MS = 45_000L
+    private const val KEY_PREFIX = "alarm_"
+    private const val KEY_STAGE_SUFFIX = "_stage"
+    private const val KEY_DEADLINE_SUFFIX = "_deadline"
 
     data class Session(val alarmId: Int, val stage: String, val deadlineAtMillis: Long)
 
     @Synchronized
     fun save(context: Context, alarmId: Int, stage: String, deadlineAtMillis: Long) {
         if (alarmId < 0 || stage !in VALID_STAGES) return
+        migrateLegacySession(context)
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putInt(KEY_ALARM_ID, alarmId)
-            .putString(KEY_STAGE, stage)
-            .putLong(KEY_DEADLINE, deadlineAtMillis)
+            .putString(stageKey(alarmId), stage)
+            .putLong(deadlineKey(alarmId), deadlineAtMillis)
             .commit()
         if (saved && stage != STAGE_BACKUP) schedule(context, alarmId, deadlineAtMillis)
         if (stage == STAGE_BACKUP) cancel(context, alarmId)
@@ -34,17 +36,14 @@ object WakeVerificationStore {
     @Synchronized
     fun load(context: Context, alarmId: Int): Session? {
         if (alarmId < 0) return null
+        migrateLegacySession(context)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getInt(KEY_ALARM_ID, -1) != alarmId) return null
-        val stage = prefs.getString(KEY_STAGE, null) ?: return null
+        val stage = prefs.getString(stageKey(alarmId), null) ?: return null
         if (stage !in VALID_STAGES) return null
-        return Session(alarmId, stage, prefs.getLong(KEY_DEADLINE, 0L))
+        return Session(alarmId, stage, prefs.getLong(deadlineKey(alarmId), 0L))
     }
 
-    /**
-     * Claims one due transition. A null result means there was no matching due
-     * session (already handled, cleared, or deadline not reached).
-     */
+    /** Claims one due transition for this alarm only. */
     @Synchronized
     fun advanceIfDue(context: Context, alarmId: Int, nowMillis: Long = System.currentTimeMillis()): Session? {
         val current = load(context, alarmId) ?: return null
@@ -58,9 +57,8 @@ object WakeVerificationStore {
         ) ?: return null
         val next = Session(alarmId, transition.stage, transition.deadlineAtMillis)
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putInt(KEY_ALARM_ID, next.alarmId)
-            .putString(KEY_STAGE, next.stage)
-            .putLong(KEY_DEADLINE, next.deadlineAtMillis)
+            .putString(stageKey(alarmId), next.stage)
+            .putLong(deadlineKey(alarmId), next.deadlineAtMillis)
             .commit()
         if (!saved) return null
 
@@ -71,33 +69,74 @@ object WakeVerificationStore {
 
     @Synchronized
     fun clear(context: Context, alarmId: Int) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getInt(KEY_ALARM_ID, -1) == alarmId) {
-            prefs.edit().clear().commit()
-            cancel(context, alarmId)
-        }
+        if (alarmId < 0) return
+        migrateLegacySession(context)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(stageKey(alarmId))
+            .remove(deadlineKey(alarmId))
+            .commit()
+        cancel(context, alarmId)
     }
 
-    /** Returns a persisted backup stage that still needs its foreground service started. */
+    /** Returns one pending backup alarm; callers can drain again if several exist. */
     @Synchronized
     fun pendingBackupAlarmId(context: Context): Int? {
+        migrateLegacySession(context)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val alarmId = prefs.getInt(KEY_ALARM_ID, -1)
-        return alarmId.takeIf {
-            it >= 0 && prefs.getString(KEY_STAGE, null) == STAGE_BACKUP
-        }
+        return prefs.all.keys
+            .asSequence()
+            .filter { it.startsWith(KEY_PREFIX) && it.endsWith(KEY_STAGE_SUFFIX) }
+            .mapNotNull { key ->
+                val id = key.removePrefix(KEY_PREFIX).removeSuffix(KEY_STAGE_SUFFIX).toIntOrNull()
+                    ?: return@mapNotNull null
+                id.takeIf { prefs.getString(key, null) == STAGE_BACKUP }
+            }
+            .minOrNull()
     }
 
     @Synchronized
     fun reschedule(context: Context) {
+        migrateLegacySession(context)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val alarmId = prefs.getInt(KEY_ALARM_ID, -1)
-        val stage = prefs.getString(KEY_STAGE, null)
-        val deadline = prefs.getLong(KEY_DEADLINE, 0L)
-        if (alarmId >= 0 && (stage == STAGE_WAITING || stage == STAGE_CONFIRM)) {
-            schedule(context, alarmId, deadline)
+        prefs.all.keys
+            .asSequence()
+            .filter { it.startsWith(KEY_PREFIX) && it.endsWith(KEY_STAGE_SUFFIX) }
+            .forEach { key ->
+                val alarmId = key.removePrefix(KEY_PREFIX).removeSuffix(KEY_STAGE_SUFFIX).toIntOrNull()
+                    ?: return@forEach
+                val stage = prefs.getString(key, null)
+                val deadline = prefs.getLong(deadlineKey(alarmId), 0L)
+                if (stage == STAGE_WAITING || stage == STAGE_CONFIRM) {
+                    schedule(context, alarmId, deadline)
+                }
+            }
+    }
+
+    /** One-time migration from the previous single-session preference layout. */
+    private fun migrateLegacySession(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val legacyAlarmId = prefs.getInt(LEGACY_KEY_ALARM_ID, -1)
+        if (legacyAlarmId < 0) return
+        val legacyStage = prefs.getString(LEGACY_KEY_STAGE, null)
+        val legacyDeadline = prefs.getLong(LEGACY_KEY_DEADLINE, 0L)
+        val editor = prefs.edit()
+            .remove(LEGACY_KEY_ALARM_ID)
+            .remove(LEGACY_KEY_STAGE)
+            .remove(LEGACY_KEY_DEADLINE)
+        if (legacyStage in VALID_STAGES) {
+            editor.putString(stageKey(legacyAlarmId), legacyStage)
+                .putLong(deadlineKey(legacyAlarmId), legacyDeadline)
+        }
+        editor.commit()
+        if (legacyStage == STAGE_WAITING || legacyStage == STAGE_CONFIRM) {
+            schedule(context, legacyAlarmId, legacyDeadline)
+        } else if (legacyStage == STAGE_BACKUP) {
+            cancel(context, legacyAlarmId)
         }
     }
+
+    private fun stageKey(alarmId: Int) = "$KEY_PREFIX${alarmId}$KEY_STAGE_SUFFIX"
+    private fun deadlineKey(alarmId: Int) = "$KEY_PREFIX${alarmId}$KEY_DEADLINE_SUFFIX"
 
     private fun schedule(context: Context, alarmId: Int, deadlineAtMillis: Long) {
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -106,7 +145,6 @@ object WakeVerificationStore {
         try {
             manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
         } catch (_: SecurityException) {
-            // Keep a best-effort inexact fallback if exact-alarm access was revoked.
             manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
         }
     }
