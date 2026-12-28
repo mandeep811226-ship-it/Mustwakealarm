@@ -1,11 +1,16 @@
 package com.mustwake.alarm.service
 
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.mustwake.alarm.AlarmRingingActivity
 
 /**
  * Delivers post-wake verification deadlines even when the ringing Activity is gone.
+ * The persisted session is the source of truth; the Activity is only a presentation.
  */
 class WakeVerificationReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -14,12 +19,61 @@ class WakeVerificationReceiver : BroadcastReceiver() {
         if (alarmId < 0) return
 
         val next = WakeVerificationStore.advanceIfDue(context, alarmId) ?: return
-        if (next.stage == WakeVerificationStore.STAGE_BACKUP) {
-            val serviceIntent = Intent(context, AlarmRingingService::class.java).apply {
-                action = AlarmRingingService.ACTION_START_BACKUP_ALARM
-                putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+        when (next.stage) {
+            WakeVerificationStore.STAGE_CONFIRM -> {
+                // The Activity may have been left or destroyed. Notify the user at the
+                // confirmation deadline; the second exact alarm remains scheduled.
+                showVerificationNotification(context, alarmId, isBackup = false)
             }
-            context.startForegroundService(serviceIntent)
+            WakeVerificationStore.STAGE_BACKUP -> {
+                val serviceIntent = Intent(context, AlarmRingingService::class.java).apply {
+                    action = AlarmRingingService.ACTION_START_BACKUP_ALARM
+                    putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+                }
+                try {
+                    context.startForegroundService(serviceIntent)
+                } catch (_: RuntimeException) {
+                    // Keep a visible recovery path if Android/OEM policy blocks the FGS start.
+                    showVerificationNotification(context, alarmId, isBackup = true)
+                }
+            }
         }
+    }
+
+    private fun showVerificationNotification(context: Context, alarmId: Int, isBackup: Boolean) {
+        val activityIntent = Intent(context, AlarmRingingActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+            putExtra(AlarmRingingService.EXTRA_IS_BACKUP_MISSION, isBackup)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            NOTIFICATION_REQUEST_BASE + alarmId,
+            activityIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val title = if (isBackup) "Backup alarm needs attention" else "Post-wake-up check"
+        val message = if (isBackup) {
+            "Your backup wake-up mission is ready. Tap to open MustWake."
+        } else {
+            "Are you still awake? Confirm within 45 seconds or the backup alarm will ring."
+        }
+        val notification = NotificationCompat.Builder(context, AlarmRingingService.CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle(title)
+            .setContentText(message)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setOngoing(isBackup)
+            .setAutoCancel(!isBackup)
+            .setContentIntent(pendingIntent)
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_REQUEST_BASE + alarmId, notification)
+        }
+    }
+
+    private companion object {
+        const val NOTIFICATION_REQUEST_BASE = 12000
     }
 }
