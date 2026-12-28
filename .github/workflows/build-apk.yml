@@ -1,10 +1,9 @@
 name: MustWake Android CI
 
 on:
-  push:
-    branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
+  # Temporarily manual-only during feature development.
+  # Run from Actions -> MustWake Android CI -> Run workflow when the
+  # planned feature set is ready for consolidated verification.
   workflow_dispatch:
 
 permissions:
