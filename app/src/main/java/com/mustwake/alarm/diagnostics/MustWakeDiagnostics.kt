@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Local, privacy-conscious diagnostic history.
@@ -23,7 +24,7 @@ object MustWakeDiagnostics {
     const val EXPORT_DAYS = 4L
     private const val TAG = "MustWakeDiagnostics"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    @Volatile private var writesSinceTrim = 0
+    private val writesSinceTrim = AtomicInteger(0)
 
     fun record(
         context: Context,
@@ -57,9 +58,8 @@ object MustWakeDiagnostics {
                         occurrenceId = occurrenceId
                     )
                 )
-                writesSinceTrim++
-                if (writesSinceTrim >= 20) {
-                    writesSinceTrim = 0
+                if (writesSinceTrim.incrementAndGet() >= 20) {
+                    writesSinceTrim.set(0)
                     val cutoff = System.currentTimeMillis() - RETENTION_DAYS * 24L * 60L * 60L * 1000L
                     dao.deleteOlderThan(cutoff)
                     dao.keepNewest(MAX_EVENTS)
