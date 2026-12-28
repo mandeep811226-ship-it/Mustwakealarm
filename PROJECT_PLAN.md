@@ -373,3 +373,5 @@ Append a dated entry for every meaningful implementation, research update, test 
 - Applied the saved Light/Dark/System theme selection to the ringing Activity.
 - Isolated alarm preview using transient preferences and a reserved negative ID. Preview no longer inserts or updates a Room alarm and no longer schedules a future AlarmManager trigger.
 - Latest verification run at this entry: pending; no build result claimed. The previous completed run passed unit tests but failed lint (5 errors, 31 warnings); debug APK build was skipped in that run.
+
+- Follow-up from run `52240945584`: unit tests and debug APK build both succeeded; lint failed with 3 instances of the same `RestrictedApi` issue around `ComponentActivity.dispatchKeyEvent` (not an Android SDK download/link failure). Replaced that override with paired `onKeyDown`/`onKeyUp` volume-key handling in commit `8d9c8cc`. The lint rerun is pending; the prior run reported 34 warnings which still need review after errors are cleared.
