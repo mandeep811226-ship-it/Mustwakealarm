@@ -528,7 +528,7 @@ fun EditAlarmScreen(
                             Text("Verification mode", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             Text(
                                 if (verificationMode == "PERSISTENT") "Repeat checks until you explicitly tap I'M AWAKE."
-                                else "Stop automatically after the selected number of missed checks.",
+                                else "Stop after the selected number of backup missions.",
                                 color = TextSecondary, fontSize = 12.sp, lineHeight = 17.sp
                             )
                             Row(
@@ -548,7 +548,7 @@ fun EditAlarmScreen(
                                 }
                             }
                             if (verificationMode == "LIMITED") {
-                                Text("Maximum rounds: $verificationMaxRounds", color = TextPrimary, fontSize = 13.sp)
+                                Text("Maximum backup missions: $verificationMaxRounds", color = TextPrimary, fontSize = 13.sp)
                                 Row(
                                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
