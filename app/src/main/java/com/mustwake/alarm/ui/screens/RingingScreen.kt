@@ -5,6 +5,8 @@ import android.os.Build
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -400,9 +402,10 @@ fun RingingScreen(
                     }
                 }
             }
-            .padding(horizontal = 20.dp, vertical = 28.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             val statusBg = if (isAudioPausedForSolving) {
@@ -471,8 +474,7 @@ fun RingingScreen(
 
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
+                .fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
             key(stage) {
