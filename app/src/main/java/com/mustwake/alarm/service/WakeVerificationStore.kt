@@ -18,6 +18,7 @@ import com.mustwake.alarm.AlarmRingingActivity
  */
 object WakeVerificationStore {
     private const val PREFS = "mustwake_wake_verification"
+    private const val TAG = "MustWakeVerification"
     private const val LEGACY_KEY_ALARM_ID = "alarm_id"
     private const val LEGACY_KEY_STAGE = "stage"
     private const val LEGACY_KEY_DEADLINE = "deadline_at"
@@ -37,7 +38,7 @@ object WakeVerificationStore {
             .putLong(deadlineKey(alarmId), deadlineAtMillis)
             .commit()
         if (saved && stage != STAGE_BACKUP) {
-            schedule(context, alarmId, deadlineAtMillis)
+            schedule(context, alarmId, deadlineAtMillis, stage)
             showOngoingNotification(context, alarmId, stage)
         }
         if (stage == STAGE_BACKUP) {
@@ -79,7 +80,7 @@ object WakeVerificationStore {
             cancel(context, alarmId)
             cancelOngoingNotification(context, alarmId)
         } else {
-            schedule(context, alarmId, next.deadlineAtMillis)
+            schedule(context, alarmId, next.deadlineAtMillis, next.stage)
             showOngoingNotification(context, alarmId, next.stage)
         }
         return next
@@ -126,7 +127,7 @@ object WakeVerificationStore {
                 val stage = prefs.getString(key, null)
                 val deadline = prefs.getLong(deadlineKey(alarmId), 0L)
                 if (stage == STAGE_WAITING || stage == STAGE_CONFIRM) {
-                    schedule(context, alarmId, deadline)
+                    schedule(context, alarmId, deadline, stage!!)
                     showOngoingNotification(context, alarmId, stage!!)
                 }
             }
@@ -149,7 +150,7 @@ object WakeVerificationStore {
         }
         editor.commit()
         if (legacyStage == STAGE_WAITING || legacyStage == STAGE_CONFIRM) {
-            schedule(context, legacyAlarmId, legacyDeadline)
+            schedule(context, legacyAlarmId, legacyDeadline, legacyStage!!)
         } else if (legacyStage == STAGE_BACKUP) {
             cancel(context, legacyAlarmId)
         }
@@ -195,35 +196,48 @@ object WakeVerificationStore {
     private fun stageKey(alarmId: Int) = "$KEY_PREFIX${alarmId}$KEY_STAGE_SUFFIX"
     private fun deadlineKey(alarmId: Int) = "$KEY_PREFIX${alarmId}$KEY_DEADLINE_SUFFIX"
 
-    private fun schedule(context: Context, alarmId: Int, deadlineAtMillis: Long) {
+    private fun schedule(context: Context, alarmId: Int, deadlineAtMillis: Long, stage: String) {
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val pendingIntent = pendingIntent(context, alarmId)
+        val pendingIntent = if (stage == STAGE_CONFIRM) backupServicePendingIntent(context, alarmId)
+            else receiverPendingIntent(context, alarmId)
         val triggerAt = deadlineAtMillis.coerceAtLeast(System.currentTimeMillis())
         try {
             manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
-        } catch (_: SecurityException) {
-            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+        } catch (error: SecurityException) {
+            android.util.Log.e(TAG, "Exact wake-verification alarm denied for alarm $alarmId; backup cannot be guaranteed", error)
+            // Never silently downgrade the critical 45-second deadline to an inexact alarm.
+            if (stage == STAGE_WAITING) {
+                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+            }
         }
     }
 
     private fun cancel(context: Context, alarmId: Int) {
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val pendingIntent = pendingIntent(context, alarmId)
-        manager.cancel(pendingIntent)
-        pendingIntent.cancel()
+        val receiver = receiverPendingIntent(context, alarmId)
+        val service = backupServicePendingIntent(context, alarmId)
+        manager.cancel(receiver)
+        manager.cancel(service)
+        receiver.cancel()
+        service.cancel()
     }
 
-    private fun pendingIntent(context: Context, alarmId: Int): PendingIntent {
+    private fun receiverPendingIntent(context: Context, alarmId: Int): PendingIntent {
         val intent = Intent(context, WakeVerificationReceiver::class.java).apply {
             action = ACTION_WAKE_VERIFICATION
             putExtra(EXTRA_ALARM_ID, alarmId)
         }
-        return PendingIntent.getBroadcast(
-            context,
-            alarmId,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        return PendingIntent.getBroadcast(context, alarmId, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    private fun backupServicePendingIntent(context: Context, alarmId: Int): PendingIntent {
+        val intent = Intent(context, AlarmRingingService::class.java).apply {
+            action = AlarmRingingService.ACTION_TRIGGER_BACKUP_IF_DUE
+            putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+        }
+        return PendingIntent.getForegroundService(context, alarmId, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
     const val ACTION_WAKE_VERIFICATION = "com.mustwake.alarm.ACTION_WAKE_VERIFICATION"
