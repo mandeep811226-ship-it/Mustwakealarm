@@ -178,6 +178,24 @@ object WakeVerificationStore {
     @Synchronized
     fun hasActiveSession(context: Context, alarmId: Int): Boolean = load(context, alarmId) != null
 
+    /** Refreshes active notifications after the user's reminder preference changes. */
+    @Synchronized
+    fun refreshNotifications(context: Context) {
+        migrateLegacySession(context)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs.all.keys
+            .asSequence()
+            .filter { it.startsWith(KEY_PREFIX) && it.endsWith(KEY_STAGE_SUFFIX) }
+            .forEach { key ->
+                val alarmId = key.removePrefix(KEY_PREFIX).removeSuffix(KEY_STAGE_SUFFIX).toIntOrNull()
+                    ?: return@forEach
+                val stage = prefs.getString(key, null)
+                if (stage == STAGE_WAITING || stage == STAGE_CONFIRM) {
+                    showOngoingNotification(context, alarmId, stage)
+                }
+            }
+    }
+
     /** Returns one pending backup alarm; callers can drain again if several exist. */
     @Synchronized
     fun pendingBackupAlarmId(context: Context): Int? {
