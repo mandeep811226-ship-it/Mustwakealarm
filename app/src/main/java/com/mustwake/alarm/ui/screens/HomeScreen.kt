@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -272,7 +273,7 @@ private fun AlarmCard(
 ) {
     val contentAlpha = if (alarm.isEnabled) 1f else 0.5f
     Card(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).clickable(role = Role.Button, onClick = onClick),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = SurfaceCard)
     ) {
@@ -308,7 +309,7 @@ private fun AlarmCard(
                 Text(formatRepeatDays(alarm.getRepeatDaysList()), color = WarmAmber.copy(alpha = contentAlpha),
                     fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 TextButton(onClick = onTestClick, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                    modifier = Modifier.height(28.dp)) {
+                    modifier = Modifier.heightIn(min = 48.dp)) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null, tint = MintSuccess, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Preview", color = MintSuccess, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
