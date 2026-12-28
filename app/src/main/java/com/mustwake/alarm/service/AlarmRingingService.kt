@@ -71,6 +71,7 @@ class AlarmRingingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP_ALARM -> {
+                if (currentRingingAlarmId != -1) MustWakeDiagnostics.record(this, category = "ALARM", event = "ringing_service_stopped", details = "Stop action received; backupActive=$isBackupMissionActive", alarmId = currentRingingAlarmId)
                 stopAlarmAndShutdown()
                 return START_NOT_STICKY
             }
