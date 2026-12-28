@@ -3,7 +3,6 @@ package com.mustwake.alarm.service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.PowerManager
 import com.mustwake.alarm.data.AlarmDatabase
 import kotlinx.coroutines.CoroutineScope
@@ -30,11 +29,7 @@ class AlarmReceiver : BroadcastReceiver() {
             putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.startForegroundService(serviceIntent)
-        } else {
-            context.startService(serviceIntent)
-        }
+        context.startForegroundService(serviceIntent)
 
         // Update database state for one-time vs repeating alarms
         val pendingResult = goAsync()
