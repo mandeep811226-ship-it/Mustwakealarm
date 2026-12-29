@@ -57,10 +57,24 @@ jobs:
           set -o pipefail
           ./gradlew assembleDebug --no-daemon --stacktrace --warning-mode all 2>&1 | tee build-diagnostics/build.log
 
-      - name: Build unsigned release APK
+      - name: Prepare optional release signing keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/mustwake-release.jks"
+            chmod 600 "$RUNNER_TEMP/mustwake-release.jks"
+          fi
+
+      - name: Build release APK (signed when signing secrets are configured)
         id: build_release
         if: always()
         continue-on-error: true
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/mustwake-release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           mkdir -p build-diagnostics
           set -o pipefail
@@ -95,12 +109,12 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      - name: Upload unsigned release APK
+      - name: Upload release APK
         if: always() && steps.build_release.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: MustWake-unsigned-release-apk
-          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          name: MustWake-release-apk
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
 
