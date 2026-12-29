@@ -97,50 +97,60 @@ fun HomeScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
+            var showQuickMenu by remember { mutableStateOf(false) }
             TopAppBar(
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.AlarmOn,
-                            contentDescription = null,
-                            tint = ElectricCoral,
-                            modifier = Modifier.size(28.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = "MustWake",
-                            fontWeight = FontWeight.Bold,
-                            color = TextPrimary
-                        )
-                    }
+                    Text(
+                        text = "Alarms",
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary
+                    )
                 },
                 actions = {
-                    IconButton(onClick = onOpenSpiritualPracticesClick) {
-                        Icon(Icons.Default.Spa, contentDescription = "Spiritual practices", tint = MaterialTheme.colorScheme.onSurface)
-                    }
-                    TextButton(onClick = onOpenTestLabClick) { Text("Test Lab", color = MaterialTheme.colorScheme.primary) }
-                    IconButton(onClick = onOpenDiagnosticsClick) {
-                        Icon(Icons.Default.BugReport, contentDescription = "Diagnostic log", tint = MaterialTheme.colorScheme.onSurface)
-                    }
-                    IconButton(onClick = { showProtectionSettings = true }) {
-                        Icon(Icons.Default.Settings, contentDescription = "Protection settings", tint = MaterialTheme.colorScheme.onSurface)
-                    }
-                    IconButton(onClick = { showThemePicker = true }) {
+                    IconButton(onClick = { showQuickMenu = true }) {
                         Icon(
-                            imageVector = when (themeMode) {
-                                MustWakeThemeMode.LIGHT -> Icons.Default.LightMode
-                                MustWakeThemeMode.DARK -> Icons.Default.DarkMode
-                                MustWakeThemeMode.SYSTEM -> Icons.Default.Contrast
-                            },
-                            contentDescription = "Choose appearance",
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "More options",
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    IconButton(onClick = onOpenPermissionsClick) {
-                        Icon(
-                            imageVector = if (permStatus.allCriticalGranted) Icons.Default.VerifiedUser else Icons.Default.Shield,
-                            contentDescription = "Permissions Check",
-                            tint = if (permStatus.allCriticalGranted) MintSuccess else WarmAmber
+                    DropdownMenu(
+                        expanded = showQuickMenu,
+                        onDismissRequest = { showQuickMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Spiritual practices") },
+                            leadingIcon = { Icon(Icons.Default.Spa, contentDescription = null) },
+                            onClick = { showQuickMenu = false; onOpenSpiritualPracticesClick() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Test Lab") },
+                            leadingIcon = { Icon(Icons.Default.Science, contentDescription = null) },
+                            onClick = { showQuickMenu = false; onOpenTestLabClick() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Diagnostic log") },
+                            leadingIcon = { Icon(Icons.Default.BugReport, contentDescription = null) },
+                            onClick = { showQuickMenu = false; onOpenDiagnosticsClick() }
+                        )
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text("Wake protection") },
+                            leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                            onClick = { showQuickMenu = false; showProtectionSettings = true }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Appearance") },
+                            leadingIcon = { Icon(Icons.Default.Contrast, contentDescription = null) },
+                            onClick = { showQuickMenu = false; showThemePicker = true }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Permissions") },
+                            leadingIcon = { Icon(Icons.Default.Shield, contentDescription = null) },
+                            onClick = {
+                                showQuickMenu = false
+                                onOpenPermissionsClick()
+                            }
                         )
                     }
                 },
