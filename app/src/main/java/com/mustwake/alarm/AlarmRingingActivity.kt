@@ -21,6 +21,8 @@ import com.mustwake.alarm.service.AlarmRingingService
 import com.mustwake.alarm.service.AlarmPreviewStore
 import com.mustwake.alarm.service.AlarmScheduler
 import com.mustwake.alarm.ui.screens.RingingScreen
+import com.mustwake.alarm.ui.screens.SpiritualPracticeFocusScreen
+import com.mustwake.alarm.service.WakeVerificationStore
 import com.mustwake.alarm.ui.theme.MustWakeAlarmTheme
 import com.mustwake.alarm.ui.theme.MustWakeThemeMode
 import com.mustwake.alarm.ui.theme.OledBlack
@@ -88,6 +90,8 @@ class AlarmRingingActivity : ComponentActivity() {
                     var isLoaded by remember { mutableStateOf(false) }
                     var occurrenceId by remember { mutableStateOf<String?>(null) }
                     var missionProgress by remember { mutableStateOf<MissionProgress?>(null) }
+                    var spiritualPractice by remember { mutableStateOf<com.mustwake.alarm.spiritual.data.SpiritualPracticeEntity?>(null) }
+                    var showPostWakeVerification by remember { mutableStateOf(false) }
 
                     LaunchedEffect(alarmId) {
                         alarm = if (alarmId == AlarmPreviewStore.PREVIEW_ALARM_ID) {
@@ -97,6 +101,14 @@ class AlarmRingingActivity : ComponentActivity() {
                                 AlarmDatabase.getDatabase(applicationContext)
                                     .alarmDao()
                                     .getAlarmById(alarmId)
+                            }
+                        }
+                        if (alarm?.wakeMethod == "SPIRITUAL" && !isBackupMission) {
+                            val practiceId = alarm?.spiritualPracticeId
+                            if (!practiceId.isNullOrBlank()) {
+                                spiritualPractice = withContext(Dispatchers.IO) {
+                                    AlarmDatabase.getDatabase(applicationContext).spiritualPracticeDao().getPractice(practiceId)
+                                }
                             }
                         }
                         if (alarmId >= 0) {
@@ -109,7 +121,45 @@ class AlarmRingingActivity : ComponentActivity() {
                         isLoaded = true
                     }
 
-                    if (isLoaded) {
+                    if (isLoaded && alarm?.wakeMethod == "SPIRITUAL" && !isBackupMission && !showPostWakeVerification && spiritualPractice != null) {
+                        SpiritualPracticeFocusScreen(
+                            alarm = alarm!!,
+                            practice = spiritualPractice!!,
+                            onConfirmAwake = { sessionId ->
+                                lifecycleScope.launch {
+                                    val currentAlarm = alarm!!
+                                    val now = System.currentTimeMillis()
+                                    withContext(Dispatchers.IO) {
+                                        AlarmDatabase.getDatabase(applicationContext).spiritualPracticeDao()
+                                            .setSessionState(sessionId, "AWAITING_AWAKE_CONFIRMATION", now)
+                                    }
+                                    if (currentAlarm.backupCheckMinutes > 0) {
+                                        WakeVerificationStore.save(
+                                            applicationContext,
+                                            currentAlarm.id,
+                                            WakeVerificationStore.STAGE_WAITING,
+                                            now + currentAlarm.backupCheckMinutes * 60_000L,
+                                            mode = currentAlarm.verificationMode,
+                                            maxRounds = currentAlarm.verificationMaxRounds,
+                                            intervalMinutes = currentAlarm.verificationIntervalMinutes,
+                                            confirmationWindowSeconds = currentAlarm.confirmationWindowSeconds,
+                                            missionCompletedAtMillis = now
+                                        )
+                                        showPostWakeVerification = true
+                                    } else {
+                                        withContext(Dispatchers.IO) {
+                                            AlarmDatabase.getDatabase(applicationContext).spiritualPracticeDao()
+                                                .setSessionState(sessionId, "COMPLETED", now)
+                                        }
+                                        startService(Intent(this@AlarmRingingActivity, AlarmRingingService::class.java).apply {
+                                            action = AlarmRingingService.ACTION_STOP_ALARM
+                                        })
+                                        finishAndRemoveTask()
+                                    }
+                                }
+                            }
+                        )
+                    } else if (isLoaded) {
                         RingingScreen(
                             alarm = alarm,
                             isBackupMission = isBackupMission,
