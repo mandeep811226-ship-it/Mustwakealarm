@@ -624,3 +624,6 @@ AI direction retained from the audit: no chatbot or cloud speech in the alarm pa
 
 
 - 2026-12-29: Replaced the migration test's misleading "v1" fixture (which had used the current v7 entity shape) with a historical v1 alarm entity matching the repository's original v1 source definition. The test now genuinely exercises the v1→v7 migration chain. Separate start-version fixtures for v2→v6 are still desirable and remain open; no migration test has been run yet. Commit: `393e94b`.
+
+
+- 2026-12-29: Alarm editing now uses the same active-verification protection policy as disable/delete. While protection is enabled and a persisted verification session is active, saving edits to that alarm is blocked; this prevents changing its wake method or mission configuration mid-verification. Commits: `12cf9ff`, `6bbd3ac`.
