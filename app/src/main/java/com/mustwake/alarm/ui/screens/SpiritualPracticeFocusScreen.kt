@@ -1,5 +1,11 @@
 package com.mustwake.alarm.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +52,8 @@ import com.mustwake.alarm.data.AlarmDatabase
 import com.mustwake.alarm.spiritual.audio.SpiritualAudioPlayer
 import com.mustwake.alarm.spiritual.data.SpiritualPracticeEntity
 import com.mustwake.alarm.spiritual.data.PracticeSessionEntity
+import com.mustwake.alarm.spiritual.session.PracticeSessionManager
+import com.mustwake.alarm.spiritual.session.SpiritualVoiceActivityService
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -67,6 +75,8 @@ fun SpiritualPracticeFocusScreen(
     var segmentStartedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var accumulatedMillis by remember { mutableLongStateOf(0L) }
     var isPaused by remember { mutableStateOf(false) }
+    var voicePermissionGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
+    val microphonePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> voicePermissionGranted = granted }
     val targetCount = practice.repetitionTarget ?: 0
     val targetDuration = practice.durationMillis ?: 0L
     val complete = when (practice.targetMode) {
