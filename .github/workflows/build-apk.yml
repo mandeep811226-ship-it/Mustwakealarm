@@ -1,10 +1,6 @@
 name: MustWake Android CI
-# Temporary push trigger for one controlled validation run; remove after verification.
 
 on:
-  push:
-    branches:
-      - "fix/ci-manual-validation"
   workflow_dispatch:
 
 permissions:
