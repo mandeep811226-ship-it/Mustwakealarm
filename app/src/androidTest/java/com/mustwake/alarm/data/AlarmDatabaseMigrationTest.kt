@@ -19,16 +19,35 @@ import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
 
+@androidx.room.Entity(tableName = "alarms")
+data class HistoricalV1AlarmEntity(
+    @androidx.room.PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val hour: Int,
+    val minute: Int,
+    val label: String = "Wake Up",
+    val isEnabled: Boolean = true,
+    val repeatDays: String = "",
+    val customAudioUri: String? = null,
+    val customAudioName: String = "Default Alarm Sound",
+    val targetVolumePercent: Int = 100,
+    val gradualFadeInSeconds: Int = 15,
+    val lockVolumeButtons: Boolean = true,
+    val vibrate: Boolean = true,
+    val missionType: MissionType = MissionType.MATH,
+    val difficulty: Difficulty = Difficulty.MEDIUM,
+    val missionCount: Int = 3
+)
+
 @Dao
 interface LegacyAlarmDao {
     @Insert
-    suspend fun insert(alarm: AlarmEntity): Long
+    suspend fun insert(alarm: HistoricalV1AlarmEntity): Long
 
     @Query("SELECT * FROM alarms WHERE id = :id LIMIT 1")
-    suspend fun getById(id: Int): AlarmEntity?
+    suspend fun getById(id: Int): HistoricalV1AlarmEntity?
 }
 
-@Database(entities = [AlarmEntity::class], version = 1, exportSchema = false)
+@Database(entities = [HistoricalV1AlarmEntity::class], version = 1, exportSchema = false)
 @androidx.room.TypeConverters(Converters::class)
 abstract class LegacyAlarmDatabase : RoomDatabase() {
     abstract fun alarms(): LegacyAlarmDao
@@ -43,7 +62,7 @@ class AlarmDatabaseMigrationTest {
         val legacy = Room.databaseBuilder(context, LegacyAlarmDatabase::class.java, name)
             .allowMainThreadQueries().build()
         val alarmId = legacy.alarms().insert(
-            AlarmEntity(hour = 6, minute = 45, label = "Existing alarm", repeatDays = "2,3,4")
+            HistoricalV1AlarmEntity(hour = 6, minute = 45, label = "Existing alarm", repeatDays = "2,3,4")
         ).toInt()
         legacy.close()
 
