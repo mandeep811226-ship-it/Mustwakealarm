@@ -98,6 +98,25 @@ class AlarmRingingService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
+        val commandAlarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
+        val commandName = when (intent.action) {
+            ACTION_START_ALARM -> "start_main"
+            ACTION_START_BACKUP_ALARM -> "start_backup"
+            ACTION_TRIGGER_BACKUP_IF_DUE -> "trigger_backup_if_due"
+            ACTION_STOP_ALARM -> "stop"
+            ACTION_PAUSE_FOR_SOLVING -> "pause_for_solving"
+            ACTION_RESUME_RINGING -> "resume_ringing"
+            ACTION_SPIRITUAL_DETECTION_RESUMED -> "practice_detection_resumed"
+            ACTION_SPIRITUAL_NO_DETECTION_RERING -> "practice_no_detection_rering"
+            else -> "other"
+        }
+        MustWakeDiagnostics.record(
+            this,
+            category = "alarm",
+            event = "ringing_service_command_received",
+            details = "command=$commandName;start_id=$startId",
+            alarmId = commandAlarmId.takeIf { it >= 0 }
+        )
         when (intent.action) {
             ACTION_STOP_ALARM -> {
                 val requestedAlarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
