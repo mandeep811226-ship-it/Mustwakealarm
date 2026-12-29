@@ -110,6 +110,13 @@ class AlarmRingingActivity : ComponentActivity() {
                                 spiritualPractice = withContext(Dispatchers.IO) {
                                     AlarmDatabase.getDatabase(applicationContext).spiritualPracticeDao().getPractice(practiceId)
                                 }
+                                val awaitingSession = withContext(Dispatchers.IO) {
+                                    AlarmDatabase.getDatabase(applicationContext).spiritualPracticeDao().getAwaitingAwakeSession(alarmId)
+                                }
+                                if (awaitingSession != null && WakeVerificationStore.load(applicationContext, alarmId) != null) {
+                                    spiritualSessionId = awaitingSession.sessionId
+                                    showPostWakeVerification = true
+                                }
                             }
                         }
                         if (alarmId >= 0) {
