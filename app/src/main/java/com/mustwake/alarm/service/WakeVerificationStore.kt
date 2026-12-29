@@ -1,6 +1,11 @@
 package com.mustwake.alarm.service
 
 import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.os.Build
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.PendingIntent
@@ -20,6 +25,7 @@ import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 object WakeVerificationStore {
     private const val PREFS = "mustwake_wake_verification"
     private const val TAG = "MustWakeVerification"
+    private const val NOTIFICATION_CHANNEL_ID = "mustwake_wake_verification_audible"
     private const val LEGACY_KEY_ALARM_ID = "alarm_id"
     private const val LEGACY_KEY_STAGE = "stage"
     private const val LEGACY_KEY_DEADLINE = "deadline_at"
@@ -275,6 +281,7 @@ object WakeVerificationStore {
 
     @SuppressLint("MissingPermission")
     private fun showOngoingNotification(context: Context, alarmId: Int, stage: String) {
+        ensureNotificationChannel(context)
         val activityIntent = Intent(context, AlarmRingingActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
@@ -295,7 +302,7 @@ object WakeVerificationStore {
         } else {
             "Next wake verification is scheduled. Tap to open your session.$reminderSuffix"
         }
-        val notificationBuilder = NotificationCompat.Builder(context, AlarmRingingService.CHANNEL_ID)
+        val notificationBuilder = NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle(if (stage == STAGE_CONFIRM) "MustWake • Confirm you're awake" else "MustWake • Wake-up check active")
             .setContentText(message)
@@ -318,6 +325,34 @@ object WakeVerificationStore {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_REQUEST_BASE + alarmId, notification)
         }
+    }
+
+    /**
+     * Wake-verification reminders must not reuse the alarm playback channel, which is
+     * intentionally silent because Media3 owns alarm audio. A dedicated channel lets
+     * Android deliver an audible reminder without changing the ringing channel.
+     */
+    private fun ensureNotificationChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (manager.getNotificationChannel(NOTIFICATION_CHANNEL_ID) != null) return
+        val channel = NotificationChannel(
+            NOTIFICATION_CHANNEL_ID,
+            "Wake verification reminders",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = "Audible reminders while MustWake is verifying that you stayed awake."
+            setSound(
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
+            enableVibration(true)
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+        }
+        manager.createNotificationChannel(channel)
     }
 
     private fun cancelOngoingNotification(context: Context, alarmId: Int) {
