@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.annotation.TargetApi
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognitionListener
@@ -64,6 +65,7 @@ class OfflinePhraseRecognitionEngine(
         get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext)
 
+    @TargetApi(Build.VERSION_CODES.S)
     fun start() {
         mainHandler.post {
             if (!isAvailable || listening) return@post
