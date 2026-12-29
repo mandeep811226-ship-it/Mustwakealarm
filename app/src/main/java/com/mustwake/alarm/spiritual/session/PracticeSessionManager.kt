@@ -90,7 +90,7 @@ class PracticeSessionManager(private val context: Context) {
         require(timeoutSeconds in setOf(10, 15, 20))
         val session = dao.getSession(sessionId) ?: return
         val deadline = nowMillis + timeoutSeconds * 1_000L
-        dao.setSessionState(sessionId, "LISTENING", nowMillis)
+        dao.resumeSession(sessionId, "LISTENING", deadline, nowMillis)
         // Re-arm from resume time; no progress field is modified.
         scheduleDeadline(sessionId, session.alarmId, deadline)
     }
