@@ -144,26 +144,39 @@ class OfflinePhraseRecognitionEngine(
                                     it.equals(language, ignoreCase = true) ||
                                         it.substringBefore('-').equals(base, ignoreCase = true)
                                 }
+                                val isPending = pending.any {
+                                    it.equals(language, ignoreCase = true) ||
+                                        it.substringBefore('-').equals(base, ignoreCase = true)
+                                }
                                 if (isInstalled) {
                                     startListening(intent)
-                                } else if (canDownload && !modelDownloadRequested) {
-                                    modelDownloadRequested = true
-                                    runCatching {
-                                        recognizer?.triggerModelDownload(intent)
-                                            ?: error("Speech recognizer instance is unavailable")
+                                } else if (canDownload || isPending) {
+                                    if (canDownload && !modelDownloadRequested) {
+                                        modelDownloadRequested = true
+                                        runCatching {
+                                            recognizer?.triggerModelDownload(intent)
+                                                ?: error("Speech recognizer instance is unavailable")
+                                            MustWakeDiagnostics.record(
+                                                appContext,
+                                                category = "SPIRITUAL_RECOGNITION",
+                                                event = "language_model_download_requested",
+                                                details = "language=$activeLanguageTag; profile=${profile.id}; initialDownloadMayRequireNetwork=true"
+                                            )
+                                        }.onFailure { error ->
+                                            MustWakeDiagnostics.record(
+                                                appContext,
+                                                level = "ERROR",
+                                                category = "SPIRITUAL_RECOGNITION",
+                                                event = "language_model_download_request_failed",
+                                                details = "language=$activeLanguageTag; exception=${error.javaClass.simpleName}; message=${error.message.orEmpty()}"
+                                            )
+                                        }
+                                    } else {
                                         MustWakeDiagnostics.record(
                                             appContext,
                                             category = "SPIRITUAL_RECOGNITION",
-                                            event = "language_model_download_requested",
-                                            details = "language=$activeLanguageTag; profile=${profile.id}; userMayNeedNetworkForInitialDownload=true"
-                                        )
-                                    }.onFailure { error ->
-                                        MustWakeDiagnostics.record(
-                                            appContext,
-                                            level = "ERROR",
-                                            category = "SPIRITUAL_RECOGNITION",
-                                            event = "language_model_download_request_failed",
-                                            details = "language=$activeLanguageTag; exception=${error.javaClass.simpleName}; message=${error.message.orEmpty()}"
+                                            event = "language_model_still_pending",
+                                            details = "language=$activeLanguageTag; pending=$pending"
                                         )
                                     }
                                     onResult(PhraseRecognitionResult.Failure(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE))
