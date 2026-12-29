@@ -22,14 +22,18 @@ class WhisperModelManager(context: Context) {
     private val modelFile = File(modelDirectory, MODEL_FILE_NAME)
     private val partialFile = File(modelDirectory, "$MODEL_FILE_NAME.part")
 
-    fun isModelReady(): Boolean = modelFile.isFile && verifySha256(modelFile)
+    suspend fun isModelReady(): Boolean = withContext(Dispatchers.IO) {
+        isModelReadyBlocking()
+    }
 
-    fun modelPathOrNull(): String? = modelFile.takeIf { isModelReady() }?.absolutePath
+    suspend fun modelPathOrNull(): String? = withContext(Dispatchers.IO) {
+        modelFile.takeIf { isModelReadyBlocking() }?.absolutePath
+    }
 
     suspend fun download(
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit = { _, _ -> }
     ): File = withContext(Dispatchers.IO) {
-        if (isModelReady()) return@withContext modelFile
+        if (isModelReadyBlocking()) return@withContext modelFile
         modelDirectory.mkdirs()
         partialFile.delete()
 
@@ -83,6 +87,8 @@ class WhisperModelManager(context: Context) {
             connection?.disconnect()
         }
     }
+
+    private fun isModelReadyBlocking(): Boolean = modelFile.isFile && verifySha256(modelFile)
 
     private fun verifySha256(file: File): Boolean = runCatching {
         val digest = MessageDigest.getInstance("SHA-256")
