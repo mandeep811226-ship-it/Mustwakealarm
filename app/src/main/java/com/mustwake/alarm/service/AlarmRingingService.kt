@@ -192,9 +192,10 @@ class AlarmRingingService : Service() {
                         MustWakeDiagnostics.record(this, level = "WARN", category = "WAKE_CHECK", event = "duplicate_or_not_due_deadline_ignored", details = "No new CONFIRM -> BACKUP transition was claimed", alarmId = alarmId)
                         // Do not stop an already-running service for this alarm:
                         // it may be playing either the main alarm or backup audio.
-                        if (currentRingingAlarmId != alarmId) {
-                            stopSelf(startId)
-                        }
+                        // Keep the service alive when another alarm currently owns it.
+                        // stopSelf(startId) here can terminate the active alarm because
+                        // this ignored delivery has the newest startId.
+                        if (currentRingingAlarmId == -1) stopSelf(startId)
                         return START_NOT_STICKY
                     }
                 }
@@ -212,7 +213,9 @@ class AlarmRingingService : Service() {
                         // Never replace an active alarm's audio, wake lock, notification,
                         // or volume ownership with a second alarm in this single-player
                         // service. The missed overlap is explicit in diagnostics.
-                        stopSelf(startId)
+                        // Do not stop the service: this startId belongs to the
+                        // rejected delivery, but the service is still responsible for
+                        // the already-ringing alarm.
                         return START_NOT_STICKY
                     }
                     currentRingingAlarmId = alarmId
