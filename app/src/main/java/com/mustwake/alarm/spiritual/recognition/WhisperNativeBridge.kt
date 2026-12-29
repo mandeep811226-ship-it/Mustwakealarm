@@ -1,6 +1,22 @@
 package com.mustwake.alarm.spiritual.recognition
 
 /**
+ * Converts app locale tags to the language code expected by whisper.cpp.
+ * BCP-47 region/script suffixes are intentionally removed (pa-IN -> pa).
+ */
+internal object WhisperLanguageTag {
+    private val codePattern = Regex("^[a-z]{2,3}$")
+
+    fun toWhisperCode(tag: String): String {
+        val normalized = tag.trim().replace('_', '-').lowercase(java.util.Locale.ROOT)
+        if (normalized.isBlank() || normalized == "auto") return "auto"
+        val language = normalized.substringBefore('-')
+        require(codePattern.matches(language)) { "Unsupported Whisper language tag: $tag" }
+        return language
+    }
+}
+
+/**
  * Serializes every JNI operation that touches a Whisper context.
  *
  * whisper.cpp contexts are not safe to free while whisper_full() is using them.
