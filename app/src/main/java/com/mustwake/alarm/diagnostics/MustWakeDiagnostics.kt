@@ -39,7 +39,7 @@ object MustWakeDiagnostics {
         val safeLevel = level.uppercase(Locale.ROOT).take(10)
         val safeCategory = category.take(48)
         val safeEvent = event.take(120)
-        val safeDetails = details.replace(Regex("[\\r\\n\\t]+"), " ").take(1200)
+        val safeDetails = sanitizeDetails(details)
         when (safeLevel) {
             "ERROR" -> Log.e(TAG, "$safeCategory/$safeEvent: $safeDetails")
             "WARN" -> Log.w(TAG, "$safeCategory/$safeEvent: $safeDetails")
@@ -69,6 +69,28 @@ object MustWakeDiagnostics {
         }
     }
 
+
+    /**
+     * Keep diagnostic exports useful without leaking common credential or
+     * content-URI patterns accidentally included in exception messages.
+     */
+    internal fun sanitizeDetails(value: String): String {
+        var safe = value.replace(Regex("[\\r\\n\\t]+"), " ")
+        safe = safe.replace(
+            Regex("(?i)(bearer\\s+)[A-Za-z0-9._~+/-]+=*"),
+            "$1[REDACTED]"
+        )
+        safe = safe.replace(
+            Regex("(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|password)(\\s*[:=]\\s*)[^\\s,;]+"),
+            "$1$2[REDACTED]"
+        )
+        safe = safe.replace(
+            Regex("content://[^\\s,;]+"),
+            "[CONTENT_URI_REDACTED]"
+        )
+        return safe.take(1200)
+    }
+
     suspend fun exportText(context: Context, days: Long = EXPORT_DAYS): String {
         val dao = AlarmDatabase.getDatabase(context.applicationContext).diagnosticEventDao()
         val since = System.currentTimeMillis() - days.coerceIn(1L, RETENTION_DAYS) * 24L * 60L * 60L * 1000L
@@ -96,7 +118,7 @@ object MustWakeDiagnostics {
                 append(" | ").append(row.event.replace("|", "\\|"))
                 row.alarmId?.let { append(" | alarmId=").append(it) }
                 row.occurrenceId?.let { append(" | occurrence=").append(it.replace("|", "\\|")) }
-                if (row.details.isNotBlank()) append(" | ").append(row.details.replace("|", "\\|"))
+                if (row.details.isNotBlank()) append(" | ").append(sanitizeDetails(row.details).replace("|", "\\|"))
                 appendLine()
             }
             if (rows.isEmpty()) appendLine("No diagnostic events recorded in this period.")
