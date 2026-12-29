@@ -92,6 +92,9 @@ interface AlarmOccurrenceDao {
 
     @Query("UPDATE alarm_occurrences SET backupMissionProgress = :progress, updatedAtMillis = :updatedAtMillis WHERE occurrenceId = :occurrenceId AND state IN ('starting', 'ringing')")
     suspend fun saveBackupMissionProgress(occurrenceId: String, progress: String, updatedAtMillis: Long): Int
+    @Query("UPDATE alarm_occurrences SET backupMissionProgress = NULL, updatedAtMillis = :updatedAtMillis WHERE occurrenceId = :occurrenceId AND state IN ('starting', 'ringing')")
+    suspend fun clearBackupMissionProgress(occurrenceId: String, updatedAtMillis: Long): Int
+
     @Query("DELETE FROM alarm_occurrences WHERE updatedAtMillis < :cutoffMillis")
     suspend fun deleteOlderThan(cutoffMillis: Long): Int
 }
