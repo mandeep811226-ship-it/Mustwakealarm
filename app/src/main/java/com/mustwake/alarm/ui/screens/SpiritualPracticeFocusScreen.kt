@@ -63,6 +63,7 @@ import kotlinx.coroutines.launch
 fun SpiritualPracticeFocusScreen(
     alarm: AlarmEntity,
     practice: SpiritualPracticeEntity,
+    occurrenceId: String?,
     onConfirmAwake: (String) -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -88,14 +89,14 @@ fun SpiritualPracticeFocusScreen(
         else -> false
     }
 
-    LaunchedEffect(practice.id, alarm.id, voicePermissionGranted) {
+    LaunchedEffect(practice.id, alarm.id, occurrenceId, voicePermissionGranted) {
         val manager = PracticeSessionManager(context)
-        val existing = dao.getActiveSession(alarm.id)?.takeIf { it.practiceId == practice.id }
+        val existing = dao.getActiveSession(alarm.id, occurrenceId)?.takeIf { it.practiceId == practice.id && (occurrenceId == null || it.occurrenceId == null || it.occurrenceId == occurrenceId) }
         val active = if (existing == null) {
             // Always persist and schedule the no-detection deadline, even when
             // microphone permission is denied. Manual counting must not strand
             // the alarm in a permanently silent state.
-            manager.startSession(alarm.id, practice.id, null, alarm.spiritualNoDetectionTimeoutSeconds)
+            manager.startSession(alarm.id, practice.id, occurrenceId, alarm.spiritualNoDetectionTimeoutSeconds)
         } else {
             if (existing.state != "LISTENING" && voicePermissionGranted) {
                 manager.resume(existing.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
