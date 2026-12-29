@@ -115,13 +115,10 @@ fun SpiritualPracticeFocusScreen(
 
     LaunchedEffect(session?.sessionId, practice.id, voicePermissionGranted, complete, isPaused) {
         val active = session ?: return@LaunchedEffect
-        if (!voicePermissionGranted || complete || isPaused ||
-            !practice.voiceRecognitionValidated || practice.countingMode != "VOICE"
-        ) {
+        if (!voicePermissionGranted || complete || isPaused) {
             recognitionStatus = when {
                 !voicePermissionGranted -> "Microphone permission is required. Enable it to start voice recognition."
-                complete || isPaused -> "Voice recognition paused."
-                else -> "Voice recognition is not configured for this practice."
+                else -> "Voice recognition paused."
             }
             return@LaunchedEffect
         }
