@@ -100,12 +100,13 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
     }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { Text("Built-in practices", style = MaterialTheme.typography.titleMedium) }
-            items(BuiltInPracticeCatalog.practices, key = { it.id.value }) { practice ->
+            items(savedPractices.filter { it.origin == "BUILT_IN" }, key = { it.id }) { practice ->
                 Card(shape = RoundedCornerShape(18.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(practice.name, style = MaterialTheme.typography.titleMedium)
                         Text(practice.displayText, style = MaterialTheme.typography.headlineSmall)
-                        Text("Voice recognition only • No manual counting", style = MaterialTheme.typography.bodySmall)
+                        Text("Built-in practice • Voice recognition only", style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { openEditor(practice) }) { Text("Edit") }
                     }
                 }
             }
@@ -199,7 +200,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                     val entity = SpiritualPracticeEntity(
                         id = previous?.id ?: ("custom." + UUID.randomUUID().toString()),
                         name = name.trim(), displayText = mantra.trim(), languageTag = language.trim(),
-                        origin = "USER_CREATED", countingMode = "VOICE",
+                        origin = previous?.origin ?: "USER_CREATED", countingMode = "VOICE",
                         targetMode = targetMode, repetitionTarget = if (targetMode == "DURATION") null else repetitionTarget.toIntOrNull(),
                         durationMillis = if (targetMode == "COUNT") null else (durationMinutes.toLongOrNull() ?: 10L) * 60_000L,
                         recognitionProfileId = "custom-phrase",
