@@ -188,7 +188,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                             matchResult = when (validation) {
                                 is PhraseRecognitionResult.Accepted -> "PASS · Exact phrase recognized"
                                 PhraseRecognitionResult.NoMatch -> "NO MATCH · No usable speech detected"
-                                PhraseRecognitionResult.Uncertain -> "FAIL · Transcript did not match the expected phrase"
+                                PhraseRecognitionResult.Uncertain -> "UNCERTAIN · Transcript differs from the expected phrase"
                             }
                             log(
                                 "phrase_validation_result",
