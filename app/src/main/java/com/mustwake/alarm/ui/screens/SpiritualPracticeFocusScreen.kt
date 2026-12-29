@@ -123,11 +123,15 @@ fun SpiritualPracticeFocusScreen(
         if (practice.audioMode == "LOCAL_FILE" && !practice.audioUri.isNullOrBlank()) {
             runCatching { audioPlayer.play(Uri.parse(practice.audioUri)) }
         }
-        val silenceAlarm = android.content.Intent(context, com.mustwake.alarm.service.AlarmRingingService::class.java).apply {
-            action = com.mustwake.alarm.service.AlarmRingingService.ACTION_SPIRITUAL_DETECTION_RESUMED
-            putExtra(com.mustwake.alarm.service.AlarmScheduler.EXTRA_ALARM_ID, alarm.id)
+        if (existing == null) {
+            // Silence only the initial alarm when the user first enters this practice.
+            // Re-opening the focus screen after a timeout must not silence a re-ring.
+            val silenceAlarm = android.content.Intent(context, com.mustwake.alarm.service.AlarmRingingService::class.java).apply {
+                action = com.mustwake.alarm.service.AlarmRingingService.ACTION_SPIRITUAL_DETECTION_RESUMED
+                putExtra(com.mustwake.alarm.service.AlarmScheduler.EXTRA_ALARM_ID, alarm.id)
+            }
+            runCatching { context.startForegroundService(silenceAlarm) }
         }
-        runCatching { context.startForegroundService(silenceAlarm) }
         if (voicePermissionGranted) {
             val monitor = android.content.Intent(context, SpiritualVoiceActivityService::class.java).apply {
                 action = SpiritualVoiceActivityService.ACTION_START_MONITOR
