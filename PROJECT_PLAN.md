@@ -669,3 +669,29 @@ AI direction retained from the audit: no chatbot or cloud speech in the alarm pa
 - 2026-12-29 repetition safety: database acceptance now rejects duplicate valid-phrase callbacks inside a 250 ms guard window while preserving normal subsequent repetitions; custom practices without an explicitly validated profile are not allowed into voice recognition. Commit: 9d397bf5985a68b6e31ed3c3f4863fce3fa6428f.
 - 2026-12-29 CI checkpoint: run #427 for commit 7a0956f completed unit tests, Android lint and debug APK build successfully. This predates persistent-context and duplicate-guard changes; run #430 for fde3bcda is pending. No physical microphone, Punjabi recognition accuracy, echo rejection, or Vivo OEM lifecycle result is claimed.
 - Roadmap clarification: the approved Spiritual Practice Engine roadmap defines stages 0–10. There is no separately specified Stage 11 in that canonical section; do not invent a new stage or silently expand scope. Stage 10 remains the consolidated final verification gate.
+
+
+---
+
+## 2026-12-29 — Updated reduced execution plan (supersedes older open-task snapshots)
+
+This is the current implementation order. Older roadmap entries above are retained as historical decision and work-log context; when they conflict with this section, this section is authoritative.
+
+### Completed foundations already present on main
+- Alarm scheduling/recovery, occurrence persistence, mission progress, durable backup queue, constrained Direct Boot generic-alarm path, and volume restoration safeguards.
+- Persistent/Limited post-wake verification state and explicit awake-confirmation hand-off.
+- Spiritual practice catalog/editor, durable session progress, configurable no-detection deadline, alarm re-ring/silence actions, native offline Whisper/JNI pipeline, strict phrase validation, and audio diagnostics.
+- Gradle Wrapper, debug and unsigned release CI build paths, optional secret-backed release signing, and instrumentation coverage for selected recovery components.
+
+### Remaining work — five gates
+1. **CI stabilization:** fix the stale 12-second segmenter test so it asserts the configured 30-second boundary; run unit tests, lint, debug/release builds, and instrumentation. A passing compile alone is not completion.
+2. **Offline voice validation:** verify Punjabi/Hindi/English language mapping, quiet/long speech, false positives, repeated callbacks, model download/checksum failures, microphone permission/lifecycle, and native resource cleanup on physical devices. Keep native Whisper as the single production recognition path; do not reintroduce the obsolete Android SpeechRecognizer adapter from PR #9.
+3. **Spiritual-session reliability:** verify the configured 10/15/20-second no-detection timeout is measured from the last accepted phrase; timeout re-rings without losing accepted repetitions; a valid phrase silences the alarm; pause/resume, target completion, process recreation, and explicit “I’m Awake” hand-off remain correct.
+4. **Alarm and wake-verification recovery:** verify reboot/locked boot/exact-alarm permission recovery, FIFO queued alarms, cancellation and stale commands, Persistent/Limited rounds, backup-round reset, and process-death recovery across supported Android versions and OEM behavior.
+5. **Release readiness:** accessibility and device-size QA, diagnostics privacy/retention review, signed artifact verification when owner-provided secrets exist, and final device regression. Do not claim Play-ready status before these checks.
+
+### PR #9 resolution policy
+PR #9's built-in practice editing is already present on main. Its Android SpeechRecognizer implementation is obsolete and conflicts with the current native Whisper pipeline, so it must not replace or run alongside Whisper. Preserve the useful diagnostics intent by adding equivalent model-download/checksum diagnostics to WhisperModelManager. Keep the PR history reconciled with main, but resolve the obsolete adapter in favor of the current architecture.
+
+### Current validation rule
+A feature is complete only after its relevant automated tests pass and the required physical-device checks are recorded. CI success does not prove microphone accuracy, alarm delivery under OEM battery restrictions, or locked-boot playback.
