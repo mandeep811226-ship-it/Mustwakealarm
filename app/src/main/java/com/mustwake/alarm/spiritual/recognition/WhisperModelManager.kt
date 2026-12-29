@@ -20,7 +20,18 @@ import java.security.MessageDigest
  * failure/cancellation, so inference can never open a truncated model.
  */
 class WhisperModelManager(context: Context) {
-    private val modelDirectory = File(context.applicationContext.filesDir, "whisper")
+    private val appContext = context.applicationContext
+    private val modelDirectory = File(appContext.filesDir, "whisper")
+
+    private fun diagnostic(level: String = "INFO", event: String, details: String = "") {
+        com.mustwake.alarm.diagnostics.MustWakeDiagnostics.record(
+            context = appContext,
+            level = level,
+            category = "SPIRITUAL_RECOGNITION",
+            event = event,
+            details = details
+        )
+    }
     private val modelFile = File(modelDirectory, MODEL_FILE_NAME)
     private val partialFile = File(modelDirectory, "$MODEL_FILE_NAME.part")
 
@@ -36,7 +47,11 @@ class WhisperModelManager(context: Context) {
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit = { _, _ -> }
     ): File = withContext(Dispatchers.IO) {
         downloadMutex.withLock {
-        if (isModelReadyBlocking()) return@withLock modelFile
+        if (isModelReadyBlocking()) {
+            diagnostic("INFO", "whisper_model_download_skipped", "reason=verified_model_already_present;size_bytes=${modelFile.length()}")
+            return@withLock modelFile
+        }
+        diagnostic("INFO", "whisper_model_download_started", "model=$MODEL_FILE_NAME;expected_sha256=$MODEL_SHA256")
         modelDirectory.mkdirs()
         partialFile.delete()
 
@@ -51,6 +66,7 @@ class WhisperModelManager(context: Context) {
             }
             connection.connect()
             check(connection.responseCode in 200..299) {
+                diagnostic("ERROR", "whisper_model_download_http_error", "status_code=${connection.responseCode}")
                 "Whisper model download failed: HTTP ${connection.responseCode}"
             }
             val expectedLength = connection.contentLengthLong.takeIf { it > 0L }
@@ -77,14 +93,18 @@ class WhisperModelManager(context: Context) {
                 "Whisper model download was incomplete."
             }
             val actualSha = digest.digest().toHex()
-            check(actualSha.equals(MODEL_SHA256, ignoreCase = true)) {
-                "Whisper model checksum verification failed."
+            if (!actualSha.equals(MODEL_SHA256, ignoreCase = true)) {
+                diagnostic("ERROR", "whisper_model_checksum_mismatch", "downloaded_bytes=$downloaded;expected_sha256=$MODEL_SHA256;actual_sha256=$actualSha")
+                error("Whisper model checksum verification failed.")
             }
+            diagnostic("INFO", "whisper_model_checksum_verified", "downloaded_bytes=$downloaded;sha256=$actualSha")
             if (modelFile.exists()) modelFile.delete()
             check(partialFile.renameTo(modelFile)) { "Could not finalize Whisper model file." }
+            diagnostic("INFO", "whisper_model_download_completed", "size_bytes=${modelFile.length()};sha256_verified=true")
             modelFile
         } catch (error: Throwable) {
             partialFile.delete()
+            diagnostic("ERROR", "whisper_model_download_failed", "type=${error.javaClass.simpleName};message=${error.message?.take(240) ?: "none"}")
             throw error
         } finally {
             connection?.disconnect()
