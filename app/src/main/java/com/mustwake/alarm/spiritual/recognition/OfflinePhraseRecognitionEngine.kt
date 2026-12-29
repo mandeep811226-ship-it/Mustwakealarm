@@ -43,11 +43,18 @@ sealed interface PhraseRecognitionResult {
 }
 
 object PhraseNormalizer {
+    /**
+     * Canonicalizes text across scripts without transliterating it.
+     *
+     * Unicode punctuation, separators, whitespace and invisible formatting
+     * controls are removed so Gurmukhi/Devanagari danda and copied zero-width
+     * characters do not cause false mismatches. Letters and vowel marks remain
+     * intact; this is exact matching, not fuzzy matching.
+     */
     fun normalize(value: String): String =
         Normalizer.normalize(value, Normalizer.Form.NFKC)
             .lowercase(Locale.ROOT)
-            .replace(Regex("[\\p{Punct}\\s]+"), "")
-            .trim()
+            .replace(Regex("[\\p{P}\\p{Z}\\s\\p{Cf}]+"), "")
 }
 
 class OfflinePhraseRecognitionEngine(
@@ -129,7 +136,7 @@ class OfflinePhraseRecognitionEngine(
             }
             val exact = candidates.firstOrNull { (transcript, score) ->
                 PhraseNormalizer.normalize(transcript) in normalizedAllowed &&
-                    (score == null || score >= profile.minimumConfidence)
+                    score != null && score >= profile.minimumConfidence
             }
             if (exact != null) {
                 val now = System.currentTimeMillis()
