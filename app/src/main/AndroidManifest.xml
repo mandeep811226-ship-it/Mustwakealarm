@@ -51,6 +51,11 @@
             android:foregroundServiceType="mediaPlayback" />
 
         <receiver
+            android:name=".spiritual.session.PracticeNoDetectionReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <receiver
             android:name=".service.AlarmReceiver"
             android:enabled="true"
             android:exported="false" />
