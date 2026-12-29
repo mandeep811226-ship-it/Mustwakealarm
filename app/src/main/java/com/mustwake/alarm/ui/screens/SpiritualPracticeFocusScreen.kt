@@ -110,7 +110,7 @@ fun SpiritualPracticeFocusScreen(
             } else if (existing.state != "LISTENING") {
                 dao.setSessionState(existing.sessionId, "LISTENING", System.currentTimeMillis())
                 dao.getSession(existing.sessionId) ?: existing
-            } else if (voicePermissionGranted && existing.noDetectionDeadlineAtMillis == null) {
+            } else if (voicePermissionGranted) {
                 manager.resume(existing.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
                 dao.getSession(existing.sessionId) ?: existing
             } else existing
