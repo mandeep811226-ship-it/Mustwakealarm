@@ -451,3 +451,72 @@ Append a dated entry for every meaningful implementation, research update, test 
 - MW-05 service lifecycle hardening: AlarmRingingService now rejects a sticky restart with a null Intent and records the event. A null restart cannot safely reconstruct the alarm ID or whether main/backup audio should resume, so the service stops rather than remaining as an idle foreground service. Commit: `a4d4ba4`.
 
 - MW-05 Activity observer lifecycle: the confirmation-screen observer previously polled indefinitely until the persisted stage became `BACKUP`. If the user explicitly confirmed wakefulness from another notification/Activity path and the session was cleared, that observer could remain alive forever. It now exits when the session disappears and only enters backup UI when the persisted stage actually becomes `BACKUP`. Commit: `7422223`.
+
+
+---
+
+## 10. Spiritual Practice Engine — canonical roadmap (2026-12-29)
+
+**Status:** Approved for implementation by the user. Implement sequentially without waiting for per-stage approval. Defer the consolidated test/QA pass until all implementation stages are complete, but do not claim runtime correctness before that pass. Keep all work aligned to this section; no unrelated feature scope.
+
+### Product contract
+
+- Build a reusable **Spiritual Practice Engine**, not a Waheguru-only feature.
+- Built-in practices may include Waheguru Simran, Mool Mantar, Satnam Waheguru, and future curated practices.
+- Users can create, save, edit, duplicate, and safely delete their own practices, then assign one to an alarm.
+- Each alarm selects exactly one wake method: existing Wake-up Mission OR one Spiritual Practice. Never require both in one wake sequence.
+- Shared session, progress, and audio infrastructure; practice-specific text, language, counting semantics, and recognition profiles.
+- Support count targets, duration targets, or both; manual counting; hide/show count without resetting progress.
+- Voice counting is available only when an appropriate recognition profile has been validated. Entering mantra text does not automatically create a reliable speech recognizer.
+- Offline-first recognition; do not persist raw microphone recordings by default.
+- Audio: off, bundled instrumental/ambience, or user-selected local file; optional own-voice counting with background playback, echo/noise handling, Bluetooth automatic routing and phone-speaker fallback.
+- Practice completion is not wake confirmation. Require explicit I'M AWAKE before entering the existing post-wake verification flow. Preserve current verification semantics and existing alarm, mission, and uninstall-protection behavior.
+
+### No-detection alarm re-ring policy
+
+- Default no-valid-detection timeout: **15 seconds**; offer 10/15/20-second presets (or equivalent bounded configuration).
+- Measure the interval from the last valid detected repetition/phrase, not from session start.
+- If no valid practice utterance is detected for the configured interval, resume/retrigger the alarm sound while keeping the same practice session active.
+- When valid practice is detected again, silence the alarm and continue the same session.
+- Never reset, decrement, or discard accepted repetition progress when the alarm re-rings.
+- Persist the last-valid-detection timestamp and timeout state so process death/recovery does not create duplicate alarm playback or silently reset the interval.
+- Manual-count and duration-only practices must have an explicit policy: the no-detection re-ring applies only when voice detection is enabled; do not falsely treat manual UI taps as microphone recognition.
+
+### Target architecture
+
+- `spiritual/domain`: practice definitions, target policies, session state and counting semantics.
+- `spiritual/catalog`: built-in catalog and custom-practice management.
+- `spiritual/data`: Room entities, DAOs, repositories and migrations.
+- `spiritual/recognition`: audio capture, VAD, phrase recognition, confidence validation and duplicate suppression.
+- `spiritual/audio`: Media3 playback, local SAF sources, bundled audio, audio focus, routing and echo handling.
+- `spiritual/session`: durable foreground session coordinator, timeout scheduler and process/reboot recovery.
+- `spiritual/ui`: practice catalog, create/edit flow, audio settings, focus screen and completion.
+- Integrate through the existing alarm editor/ringing/service flow with a strict Mission OR Spiritual Practice discriminator.
+
+### Implementation stages (do not skip or reorder dependencies)
+
+0. **Scope freeze and source audit:** inspect actual app structure, alarm lifecycle, Room schema/migrations, ringing service, editor, manifest, existing verification and CI. Record integration points and risks.
+1. **Foundation/domain:** stable practice IDs, domain models, target/counting policies, built-in catalog contracts.
+2. **Persistence:** Room tables/DAOs/repositories/migrations for built-in/custom practices, per-alarm selection, session/progress and timeout recovery.
+3. **Practice management UI:** built-in selection; create/edit/duplicate/delete custom practices; assign to alarm.
+4. **Progress engine:** count/duration/both, manual count, hidden count display, monotonic progress.
+5. **Recognition prototype:** offline recognition profiles; validate real pronunciation and confidence/false-positive handling before enabling voice count for a practice.
+6. **Audio engine:** local file picker, bundled library, playback/focus, Bluetooth routing/fallback, own-voice capture and echo/noise handling.
+7. **Durable session engine:** foreground service, interruption handling, process-death/reboot recovery, configurable 10/15/20-second no-detection re-ring without count loss.
+8. **Focus UI:** polished calm practice-specific UI with shared controls.
+9. **Alarm integration:** Mission OR Spiritual Practice; ring/recognition transitions; explicit I'M AWAKE; preserve existing post-wake verification.
+10. **Consolidated verification:** unit, migration, instrumentation, CI/APK and real-device regression tests for existing and new behavior.
+
+### Execution rules for this workstream
+
+- Implement sequentially and continue through stages without requiring a separate user "Go" after each stage, as explicitly requested on 2026-12-29.
+- Keep the existing `main` working baseline and avoid force pushes or unnecessary dependency/version changes.
+- Do not replace existing alarm/verification behavior with a parallel duplicate implementation.
+- Record each stage's changed files, implementation status, and deferred verification items in the work log.
+- Testing is consolidated at Stage 10 per user request. Static inspection and safe compile-oriented reasoning still apply during implementation; never report unrun tests as passed.
+- If a platform/model limitation blocks a feature (especially offline custom-mantra speech recognition), implement a truthful fallback and record the limitation rather than faking support.
+
+### Work log — Spiritual Practice Engine
+
+- 2026-12-29: User approved continuous sequential implementation and deferred the consolidated test pass until the end. Added 15-second default no-detection re-ring requirement with 10/15/20-second choices; timeout restarts alarm audio without resetting accepted repetition count.
+- 2026-12-29: Stage 0 initial repository audit confirmed a single-module Kotlin/Compose app, Room schema v5, existing AlarmEntity mission fields, AlarmRingingService Media3 alarm playback, and separate SharedPreferences-backed WakeVerificationStore. Detailed file-level integration audit and implementation remain in progress.
