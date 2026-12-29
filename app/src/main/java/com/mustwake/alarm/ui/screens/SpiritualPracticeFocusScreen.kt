@@ -7,6 +7,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 
 import android.net.Uri
+import android.media.AudioManager
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -85,6 +87,9 @@ fun SpiritualPracticeFocusScreen(
     var isPaused by remember { mutableStateOf(false) }
     var recognitionStatus by remember { mutableStateOf("Preparing offline voice engine…") }
     var modelProgress by remember { mutableStateOf<String?>(null) }
+    var practiceAudioStatus by remember { mutableStateOf("Practice audio is not configured.") }
+    var practiceAudioPlaying by remember { mutableStateOf(false) }
+    var audioRouteLabel by remember { mutableStateOf("Checking audio output…") }
     var voicePermissionGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     val microphonePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> voicePermissionGranted = granted }
     val targetCount = practice.repetitionTarget ?: 0
@@ -94,6 +99,28 @@ fun SpiritualPracticeFocusScreen(
         "DURATION" -> targetDuration > 0L && elapsedMillis >= targetDuration
         "COUNT_AND_DURATION" -> targetCount > 0 && targetDuration > 0L && count >= targetCount && elapsedMillis >= targetDuration
         else -> false
+    }
+
+    DisposableEffect(audioPlayer) {
+        audioPlayer.onPlaybackState = { playing, error ->
+            practiceAudioPlaying = playing
+            practiceAudioStatus = when {
+                error != null -> "Practice audio error: $error"
+                playing -> "Practice audio playing"
+                else -> "Practice audio paused or preparing"
+            }
+        }
+        onDispose { audioPlayer.onPlaybackState = null }
+    }
+
+    LaunchedEffect(Unit) {
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        audioRouteLabel = when {
+            outputs.any { it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET || it.type == android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER } -> "Bluetooth audio output"
+            outputs.any { it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES || it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET } -> "Wired headset"
+            else -> "Device audio output"
+        }
     }
 
     LaunchedEffect(practice.id, alarm.id, occurrenceId, voicePermissionGranted) {
@@ -121,7 +148,11 @@ fun SpiritualPracticeFocusScreen(
         segmentStartedAt = System.currentTimeMillis()
         elapsedMillis = active.elapsedPracticeMillis
         if (practice.audioMode == "LOCAL_FILE" && !practice.audioUri.isNullOrBlank()) {
+            practiceAudioStatus = "Preparing practice audio…"
             runCatching { audioPlayer.play(Uri.parse(practice.audioUri)) }
+                .onFailure { practiceAudioStatus = "Practice audio error: ${it.message ?: "could not open audio"}" }
+        } else {
+            practiceAudioStatus = "No local practice audio selected."
         }
         // Opening the practice screen must never silence the alarm. Ringing remains
         // active until the practice reaches its explicit completion hand-off.
@@ -291,6 +322,27 @@ fun SpiritualPracticeFocusScreen(
                     Icon(if (countVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text(if (countVisible) "Hide count" else "Show count")
+                }
+
+                if (practice.audioMode == "LOCAL_FILE" && !practice.audioUri.isNullOrBlank()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().background(Color(0xFF1A1B18), RoundedCornerShape(16.dp)).padding(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(practiceAudioStatus, color = if (practiceAudioPlaying) Color(0xFF9CD9B2) else Color(0xFFD6C28E), style = MaterialTheme.typography.bodySmall)
+                        Text("Output: $audioRouteLabel", color = Color(0xFF9B9C94), style = MaterialTheme.typography.labelSmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(onClick = { if (practiceAudioPlaying) audioPlayer.pause() else audioPlayer.resume() }) {
+                                Text(if (practiceAudioPlaying) "Pause audio" else "Resume audio")
+                            }
+                            OutlinedButton(onClick = {
+                                practiceAudioStatus = "Replaying practice audio…"
+                                runCatching { audioPlayer.play(Uri.parse(practice.audioUri)) }
+                                    .onFailure { practiceAudioStatus = "Practice audio error: ${it.message ?: "could not play"}" }
+                            }) { Text("Replay") }
+                        }
+                    }
                 }
 
                 Text(
