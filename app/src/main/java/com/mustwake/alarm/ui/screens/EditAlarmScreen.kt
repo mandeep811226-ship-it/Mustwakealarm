@@ -59,13 +59,14 @@ fun EditAlarmScreen(
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
     }
     var whisperReady by remember { mutableStateOf(false) }
+    var whisperRetryKey by remember { mutableIntStateOf(0) }
     var whisperSetupStatus by remember { mutableStateOf("Prepare offline voice recognition before saving this alarm.") }
     var whisperDownloadProgress by remember { mutableStateOf<String?>(null) }
     val microphonePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         microphoneGranted = granted
         whisperSetupStatus = if (granted) "Microphone permission granted." else "Microphone permission is required for voice-verified practice."
     }
-    LaunchedEffect(wakeMethod) {
+    LaunchedEffect(wakeMethod, whisperRetryKey) {
         if (wakeMethod == "SPIRITUAL") {
             val manager = WhisperModelManager(context)
             try {
@@ -308,6 +309,9 @@ fun EditAlarmScreen(
                         Text("Voice-verified Simran requires microphone access and the offline Whisper model. Complete setup before saving this alarm.", color = TextSecondary, fontSize = 12.sp)
                         Text(whisperSetupStatus, color = if (whisperReady && microphoneGranted) MintSuccess else WarmAmber, fontSize = 12.sp)
                         whisperDownloadProgress?.let { Text(it, color = TextSecondary, fontSize = 11.sp) }
+                        if (wakeMethod == "SPIRITUAL" && !whisperReady && whisperSetupStatus.startsWith("Whisper setup failed")) {
+                            OutlinedButton(onClick = { whisperRetryKey++ }) { Text("Retry Whisper download") }
+                        }
                         if (!microphoneGranted) {
                             OutlinedButton(onClick = { microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
                                 Text("Allow microphone")
