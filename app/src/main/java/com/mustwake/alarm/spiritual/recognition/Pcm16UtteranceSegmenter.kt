@@ -15,8 +15,8 @@ class Pcm16UtteranceSegmenter(
     private val preRollMillis: Int = 200,
     private val trailingSilenceMillis: Int = 600,
     private val minimumSpeechMillis: Int = 120,
-    private val maximumUtteranceMillis: Int = 12_000,
-    private val rmsThreshold: Double = 0.018
+    private val maximumUtteranceMillis: Int = 30_000,
+    private val rmsThreshold: Double = 0.008
 ) {
     init {
         require(sampleRate == SAMPLE_RATE) { "Whisper input must be 16 kHz mono PCM." }
@@ -36,15 +36,21 @@ class Pcm16UtteranceSegmenter(
     private var speechFrames = 0
     private var silenceFrames = 0
     private var active = false
+    // Track the room's quiet baseline while idle. The absolute floor still
+    // prevents low-level device hiss from opening an utterance.
+    private var noiseFloorRms = 0.002
 
     /** Returns a complete utterance, or null while collecting/ignoring audio. */
     fun acceptFrame(frame: ShortArray): ShortArray? {
         require(frame.size == frameSamples) { "Expected exactly $frameSamples PCM samples." }
         val copy = frame.copyOf()
-        val voiced = rms(copy) >= rmsThreshold
+        val frameRms = rms(copy)
+        val effectiveThreshold = maxOf(rmsThreshold, noiseFloorRms * 2.5)
+        val voiced = frameRms >= effectiveThreshold
 
         if (!active) {
             if (!voiced) {
+                noiseFloorRms = (noiseFloorRms * 0.95 + frameRms * 0.05).coerceIn(0.0005, 0.02)
                 rememberPreRoll(copy)
                 return null
             }
@@ -95,6 +101,7 @@ class Pcm16UtteranceSegmenter(
         speechFrames = 0
         silenceFrames = 0
         active = false
+        noiseFloorRms = 0.002
     }
 
     private fun rememberPreRoll(frame: ShortArray) {
