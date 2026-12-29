@@ -238,6 +238,8 @@ fun SpiritualPracticeFocusScreen(
                     onClick = {
                         val current = session ?: return@Button
                         scope.launch {
+                            PracticeSessionManager(context).pause(current.sessionId)
+                            context.stopService(android.content.Intent(context, SpiritualVoiceActivityService::class.java))
                             dao.setSessionState(current.sessionId, "AWAITING_AWAKE_CONFIRMATION", System.currentTimeMillis())
                             onConfirmAwake(current.sessionId)
                         }
