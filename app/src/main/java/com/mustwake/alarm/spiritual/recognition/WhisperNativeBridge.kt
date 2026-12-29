@@ -40,6 +40,10 @@ class WhisperNativeBridge {
         languageTag: String
     ): String?
 
+    /** Returns [segmentCount, meanNoSpeechProbability, meanTokenProbability, minTokenProbability]. */
+    @Synchronized
+    external fun getLastMetricsNative(contextHandle: Long): FloatArray?
+
     @Synchronized
     external fun releaseContextNative(contextHandle: Long)
 }
