@@ -46,6 +46,9 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            ndk { abiFilters += "x86_64" }
+        }
         release {
             signingConfig = if (releaseSigningConfigured) signingConfigs.getByName("release") else null
             isMinifyEnabled = false
