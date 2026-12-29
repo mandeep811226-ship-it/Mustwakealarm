@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import com.mustwake.alarm.data.AlarmDatabase
+import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import com.mustwake.alarm.service.AlarmScheduler
 import com.mustwake.alarm.spiritual.data.PracticeSessionEntity
 import com.mustwake.alarm.spiritual.domain.NoDetectionTimeoutPolicy
@@ -40,6 +41,14 @@ class PracticeSessionManager(private val context: Context) {
             updatedAtMillis = nowMillis
         )
         dao.saveSession(session)
+        MustWakeDiagnostics.record(
+            context = appContext,
+            category = "verification",
+            event = "practice_session_started",
+            details = "practice_id_present=${practiceId.isNotBlank()};timeout_seconds=$timeoutSeconds",
+            alarmId = alarmId,
+            occurrenceId = occurrenceId
+        )
         scheduleDeadline(session.sessionId, alarmId, session.noDetectionDeadlineAtMillis!!)
         return session
     }
@@ -61,8 +70,25 @@ class PracticeSessionManager(private val context: Context) {
             // Every accepted phrase silences the alarm, the first one included.
             // It rings again if the next phrase misses the deadline.
             notifyReringSilenced(session.alarmId)
+            MustWakeDiagnostics.record(
+                context = appContext,
+                category = "phrase_validation",
+                event = "valid_practice_utterance_accepted",
+                details = "timeout_seconds=$timeoutSeconds",
+                alarmId = session.alarmId,
+                occurrenceId = session.occurrenceId
+            )
             return true
         }
+        MustWakeDiagnostics.record(
+            context = appContext,
+            level = "WARN",
+            category = "phrase_validation",
+            event = "practice_utterance_not_accepted",
+            details = "reason=state_or_duplicate_guard",
+            alarmId = session.alarmId,
+            occurrenceId = session.occurrenceId
+        )
         return false
     }
 
@@ -84,6 +110,17 @@ class PracticeSessionManager(private val context: Context) {
     suspend fun markNoDetectionRering(sessionId: String, nowMillis: Long = System.currentTimeMillis()): Boolean {
         val session = dao.getSession(sessionId) ?: return false
         val claimed = dao.claimNoDetectionRering(sessionId, nowMillis)
+        if (claimed == 1) {
+            MustWakeDiagnostics.record(
+                context = appContext,
+                level = "WARN",
+                category = "alarm",
+                event = "practice_no_detection_rering_claimed",
+                details = "accepted_repetitions_preserved=true",
+                alarmId = session.alarmId,
+                occurrenceId = session.occurrenceId
+            )
+        }
         return claimed == 1
     }
 
@@ -100,6 +137,14 @@ class PracticeSessionManager(private val context: Context) {
         val updated = dao.setSessionState(sessionId, "AWAITING_AWAKE_CONFIRMATION", nowMillis)
         if (updated == 1) {
             cancelDeadline(sessionId, session.alarmId)
+            MustWakeDiagnostics.record(
+                context = appContext,
+                category = "verification",
+                event = "practice_completed_awaiting_awake_confirmation",
+                details = "accepted_repetitions=${session.acceptedRepetitions}",
+                alarmId = session.alarmId,
+                occurrenceId = session.occurrenceId
+            )
             return true
         }
         return false
