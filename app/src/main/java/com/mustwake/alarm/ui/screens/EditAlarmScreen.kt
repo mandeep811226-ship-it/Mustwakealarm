@@ -204,6 +204,7 @@ fun EditAlarmScreen(
                         )
                     }
                     TextButton(
+                        enabled = wakeMethod != "SPIRITUAL" || availablePractices.any { it.id == spiritualPracticeId },
                         onClick = { onSave(buildDraftAlarm()) }
                     ) {
                         Text(
@@ -395,6 +396,7 @@ fun EditAlarmScreen(
                 colors = CardDefaults.cardColors(containerColor = SurfaceCard)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
+                    if (wakeMethod == "MISSION") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Psychology, contentDescription = null, tint = ElectricCoral)
                         Spacer(modifier = Modifier.width(8.dp))
@@ -541,6 +543,8 @@ fun EditAlarmScreen(
                                 )
                             }
                         }
+
+                    }
 
                         HorizontalDivider(
                             modifier = Modifier.padding(vertical = 14.dp),
