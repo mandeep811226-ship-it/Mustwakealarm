@@ -39,11 +39,19 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var mantra by remember { mutableStateOf("") }
     var language by remember { mutableStateOf("pa") }
+    var targetMode by remember { mutableStateOf("COUNT") }
+    var repetitionTarget by remember { mutableStateOf("108") }
+    var durationMinutes by remember { mutableStateOf("10") }
+    var countVisible by remember { mutableStateOf(true) }
     fun openEditor(item: SpiritualPracticeEntity? = null) {
         editing = item
         name = item?.name.orEmpty()
         mantra = item?.displayText.orEmpty()
         language = item?.languageTag ?: "pa"
+        targetMode = item?.targetMode ?: "COUNT"
+        repetitionTarget = (item?.repetitionTarget ?: 108).toString()
+        durationMinutes = ((item?.durationMillis ?: 600_000L) / 60_000L).toString()
+        countVisible = item?.countVisible ?: true
         showEditor = true
     }
     Scaffold(topBar = {
@@ -102,20 +110,36 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                     OutlinedTextField(name, { name = it }, label = { Text("Practice name") }, singleLine = true)
                     OutlinedTextField(mantra, { mantra = it }, label = { Text("Mantra / Jaap text") }, minLines = 2)
                     OutlinedTextField(language, { language = it }, label = { Text("Language tag (pa, hi, sa, en)") }, singleLine = true)
+                    Text("Progress target", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = targetMode == "COUNT", onClick = { targetMode = "COUNT" }, label = { Text("Count") })
+                        FilterChip(selected = targetMode == "DURATION", onClick = { targetMode = "DURATION" }, label = { Text("Duration") })
+                        FilterChip(selected = targetMode == "COUNT_AND_DURATION", onClick = { targetMode = "COUNT_AND_DURATION" }, label = { Text("Both") })
+                    }
+                    if (targetMode != "DURATION") {
+                        OutlinedTextField(repetitionTarget, { repetitionTarget = it.filter(Char::isDigit) }, label = { Text("Repetition target") }, singleLine = true)
+                    }
+                    if (targetMode != "COUNT") {
+                        OutlinedTextField(durationMinutes, { durationMinutes = it.filter(Char::isDigit) }, label = { Text("Duration in minutes") }, singleLine = true)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Show repetition count")
+                        Switch(checked = countVisible, onCheckedChange = { countVisible = it })
+                    }
                     Text("Voice recognition is not enabled automatically. Use manual counting until a matching offline recognition profile is validated.", style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = {
-                TextButton(enabled = name.isNotBlank() && mantra.isNotBlank() && language.isNotBlank(), onClick = {
+                TextButton(enabled = name.isNotBlank() && mantra.isNotBlank() && language.isNotBlank() && (targetMode == "DURATION" || (repetitionTarget.toIntOrNull() ?: 0) > 0) && (targetMode == "COUNT" || (durationMinutes.toLongOrNull() ?: 0L) > 0L), onClick = {
                     val timestamp = System.currentTimeMillis()
                     val previous = editing
                     val entity = SpiritualPracticeEntity(
                         id = previous?.id ?: ("custom." + UUID.randomUUID().toString()),
                         name = name.trim(), displayText = mantra.trim(), languageTag = language.trim(),
                         origin = "USER_CREATED", countingMode = previous?.countingMode ?: "MANUAL",
-                        targetMode = previous?.targetMode ?: "COUNT", repetitionTarget = previous?.repetitionTarget ?: 108,
-                        durationMillis = previous?.durationMillis, recognitionProfileId = null,
-                        voiceRecognitionValidated = false, countVisible = previous?.countVisible ?: true,
+                        targetMode = targetMode, repetitionTarget = if (targetMode == "DURATION") null else repetitionTarget.toIntOrNull(),
+                        durationMillis = if (targetMode == "COUNT") null else (durationMinutes.toLongOrNull() ?: 10L) * 60_000L, recognitionProfileId = null,
+                        voiceRecognitionValidated = false, countVisible = countVisible,
                         audioMode = previous?.audioMode ?: "NONE", audioUri = previous?.audioUri,
                         noDetectionTimeoutSeconds = previous?.noDetectionTimeoutSeconds ?: 15,
                         createdAtMillis = previous?.createdAtMillis ?: timestamp, updatedAtMillis = timestamp
