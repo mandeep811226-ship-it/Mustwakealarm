@@ -64,7 +64,9 @@ fun SpiritualPracticeFocusScreen(
     var count by remember { mutableIntStateOf(0) }
     var countVisible by remember { mutableStateOf(practice.countVisible) }
     var elapsedMillis by remember { mutableLongStateOf(0L) }
-    var startedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var segmentStartedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var accumulatedMillis by remember { mutableLongStateOf(0L) }
+    var isPaused by remember { mutableStateOf(false) }
     val targetCount = practice.repetitionTarget ?: 0
     val targetDuration = practice.durationMillis ?: 0L
     val complete = when (practice.targetMode) {
@@ -88,7 +90,8 @@ fun SpiritualPracticeFocusScreen(
         dao.saveSession(active)
         session = active
         count = active.acceptedRepetitions
-        startedAt = active.sessionStartedAtMillis
+        accumulatedMillis = active.elapsedPracticeMillis
+        segmentStartedAt = System.currentTimeMillis()
         elapsedMillis = active.elapsedPracticeMillis
         if (practice.audioMode == "LOCAL_FILE" && !practice.audioUri.isNullOrBlank()) {
             runCatching { audioPlayer.play(Uri.parse(practice.audioUri)) }
@@ -100,10 +103,17 @@ fun SpiritualPracticeFocusScreen(
         runCatching { context.startForegroundService(stop) }
     }
 
-    LaunchedEffect(session?.sessionId, complete) {
-        while (session != null && !complete) {
+    LaunchedEffect(session?.sessionId, complete, isPaused) {
+        while (session != null && !complete && !isPaused) {
             delay(1_000L)
-            elapsedMillis = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
+            val now = System.currentTimeMillis()
+            elapsedMillis = accumulatedMillis + (now - segmentStartedAt).coerceAtLeast(0L)
+            val current = session
+            if (current != null) {
+                val updated = current.copy(elapsedPracticeMillis = elapsedMillis, updatedAtMillis = now)
+                session = updated
+                dao.saveSession(updated)
+            }
         }
     }
 
@@ -136,6 +146,28 @@ fun SpiritualPracticeFocusScreen(
                     Text(if (countVisible) "Hide count" else "Show count")
                 }
                 Text("Practice time: " + (elapsedMillis / 60_000L).toString() + " min", color = MaterialTheme.colorScheme.secondary)
+                OutlinedButton(onClick = {
+                    val now = System.currentTimeMillis()
+                    if (!isPaused) {
+                        accumulatedMillis = elapsedMillis
+                        isPaused = true
+                        session?.let { current ->
+                            val updated = current.copy(state = "PAUSED", elapsedPracticeMillis = elapsedMillis, updatedAtMillis = now)
+                            session = updated
+                            scope.launch { dao.saveSession(updated) }
+                        }
+                        audioPlayer.pause()
+                    } else {
+                        segmentStartedAt = now
+                        isPaused = false
+                        session?.let { current ->
+                            val updated = current.copy(state = "LISTENING", updatedAtMillis = now)
+                            session = updated
+                            scope.launch { dao.saveSession(updated) }
+                        }
+                        audioPlayer.resume()
+                    }
+                }) { Text(if (isPaused) "Resume" else "Pause") }
                 Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                     Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("Manual repetition", style = MaterialTheme.typography.titleMedium)
@@ -147,7 +179,7 @@ fun SpiritualPracticeFocusScreen(
                                 val now = System.currentTimeMillis()
                                 val updated = current.copy(
                                     acceptedRepetitions = count + 1,
-                                    elapsedPracticeMillis = (now - startedAt).coerceAtLeast(0L),
+                                    elapsedPracticeMillis = elapsedMillis,
                                     updatedAtMillis = now
                                 )
                                 count += 1
