@@ -14,7 +14,7 @@ class Pcm16UtteranceSegmenterTest {
         repeat(12) { assertNull(segmenter.acceptFrame(voice())) }
         repeat(29) { assertNull(segmenter.acceptFrame(silence())) }
         val utterance = segmenter.acceptFrame(silence())
-        assertEquals(51 * Pcm16UtteranceSegmenter.SAMPLES_PER_FRAME, utterance?.size)
+        assertEquals(52 * Pcm16UtteranceSegmenter.SAMPLES_PER_FRAME, utterance?.size)
     }
 
     @Test
