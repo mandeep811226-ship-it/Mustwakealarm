@@ -133,6 +133,7 @@ class AlarmRingingActivity : ComponentActivity() {
                         SpiritualPracticeFocusScreen(
                             alarm = alarm!!,
                             practice = spiritualPractice!!,
+                            occurrenceId = occurrenceId,
                             onConfirmAwake = { sessionId ->
                                 spiritualSessionId = sessionId
                                 lifecycleScope.launch {
