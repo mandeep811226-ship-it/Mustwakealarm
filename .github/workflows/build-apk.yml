@@ -1,10 +1,16 @@
 name: MustWake Android CI
 
 on:
+  push:
+    branches:
+      - "main"
+  pull_request:
+    branches:
+      - "main"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: mustwake-ci-${{ github.ref }}
@@ -88,6 +94,17 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish stable latest APK download
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.build_apk.outcome == 'success' && steps.unit_tests.outcome == 'success' && steps.lint.outcome == 'success'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest MustWake Debug APK
+          body: Automatically updated after a successful build on main.
+          files: app/build/outputs/apk/debug/app-debug.apk
+          overwrite_files: true
+          make_latest: true
 
       - name: Fail job if a required verification step failed
         if: always()
