@@ -332,7 +332,42 @@ class AlarmRingingService : Service() {
         val audioUri = resolveAudioUri(alarm.customAudioUri)
         player.setMediaItem(MediaItem.fromUri(audioUri))
         player.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                val stateName = when (playbackState) {
+                    Player.STATE_IDLE -> "idle"
+                    Player.STATE_BUFFERING -> "buffering"
+                    Player.STATE_READY -> "ready"
+                    Player.STATE_ENDED -> "ended"
+                    else -> "unknown"
+                }
+                MustWakeDiagnostics.record(
+                    this@AlarmRingingService,
+                    category = "audio_capture",
+                    event = "alarm_playback_state_changed",
+                    details = "state=$stateName",
+                    alarmId = currentRingingAlarmId.takeIf { it >= 0 }
+                )
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                MustWakeDiagnostics.record(
+                    this@AlarmRingingService,
+                    category = "performance",
+                    event = if (isPlaying) "alarm_audio_playing" else "alarm_audio_not_playing",
+                    details = "player_state=${player.playbackState}",
+                    alarmId = currentRingingAlarmId.takeIf { it >= 0 }
+                )
+            }
+
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                MustWakeDiagnostics.record(
+                    this@AlarmRingingService,
+                    level = "ERROR",
+                    category = "audio_capture",
+                    event = "alarm_audio_playback_failed",
+                    details = "error_code=${error.errorCode};type=${error.javaClass.simpleName};fallback_attempted=true",
+                    alarmId = currentRingingAlarmId.takeIf { it >= 0 }
+                )
                 val fallbackUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                     ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
                 player.setMediaItem(MediaItem.fromUri(fallbackUri))
