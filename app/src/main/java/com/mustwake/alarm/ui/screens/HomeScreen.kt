@@ -41,6 +41,7 @@ fun HomeScreen(
     alarms: List<AlarmEntity>,
     onOpenPermissionsClick: () -> Unit,
     onOpenDiagnosticsClick: () -> Unit,
+    onOpenTestLabClick: () -> Unit,
     onOpenSpiritualPracticesClick: () -> Unit,
     onAddAlarmClick: () -> Unit,
     onEditAlarmClick: (AlarmEntity) -> Unit,
@@ -117,6 +118,7 @@ fun HomeScreen(
                     IconButton(onClick = onOpenSpiritualPracticesClick) {
                         Icon(Icons.Default.Spa, contentDescription = "Spiritual practices", tint = MaterialTheme.colorScheme.onSurface)
                     }
+                    TextButton(onClick = onOpenTestLabClick) { Text("Test Lab", color = MaterialTheme.colorScheme.primary) }
                     IconButton(onClick = onOpenDiagnosticsClick) {
                         Icon(Icons.Default.BugReport, contentDescription = "Diagnostic log", tint = MaterialTheme.colorScheme.onSurface)
                     }
