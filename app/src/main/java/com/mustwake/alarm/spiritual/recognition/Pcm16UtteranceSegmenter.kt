@@ -12,11 +12,11 @@ import kotlin.math.sqrt
 class Pcm16UtteranceSegmenter(
     private val sampleRate: Int = SAMPLE_RATE,
     private val frameMillis: Int = FRAME_MILLIS,
-    private val preRollMillis: Int = 200,
-    private val trailingSilenceMillis: Int = 600,
-    private val minimumSpeechMillis: Int = 120,
+    private val preRollMillis: Int = 300,
+    private val trailingSilenceMillis: Int = 500,
+    private val minimumSpeechMillis: Int = 60,
     private val maximumUtteranceMillis: Int = 30_000,
-    private val rmsThreshold: Double = 0.008
+    private val rmsThreshold: Double = DEFAULT_RMS_THRESHOLD
 ) {
     init {
         require(sampleRate == SAMPLE_RATE) { "Whisper input must be 16 kHz mono PCM." }
@@ -36,21 +36,23 @@ class Pcm16UtteranceSegmenter(
     private var speechFrames = 0
     private var silenceFrames = 0
     private var active = false
-    // Track the room's quiet baseline while idle. The absolute floor still
-    // prevents low-level device hiss from opening an utterance.
-    private var noiseFloorRms = 0.002
+    // Adaptive idle noise estimate; the absolute floor prevents near-silence
+    // from opening an utterances, while the multiplier tracks noisier rooms.
+    private var noiseFloorRms = INITIAL_NOISE_FLOOR_RMS
 
     /** Returns a complete utterance, or null while collecting/ignoring audio. */
     fun acceptFrame(frame: ShortArray): ShortArray? {
         require(frame.size == frameSamples) { "Expected exactly $frameSamples PCM samples." }
         val copy = frame.copyOf()
         val frameRms = rms(copy)
-        val effectiveThreshold = maxOf(rmsThreshold, noiseFloorRms * 2.5)
+        val effectiveThreshold = maxOf(rmsThreshold, noiseFloorRms * NOISE_MULTIPLIER)
         val voiced = frameRms >= effectiveThreshold
 
         if (!active) {
             if (!voiced) {
-                noiseFloorRms = (noiseFloorRms * 0.95 + frameRms * 0.05).coerceIn(0.0005, 0.02)
+                noiseFloorRms = (noiseFloorRms * NOISE_FLOOR_SMOOTHING +
+                    frameRms * (1.0 - NOISE_FLOOR_SMOOTHING))
+                    .coerceIn(MIN_NOISE_FLOOR_RMS, MAX_NOISE_FLOOR_RMS)
                 rememberPreRoll(copy)
                 return null
             }
@@ -101,7 +103,7 @@ class Pcm16UtteranceSegmenter(
         speechFrames = 0
         silenceFrames = 0
         active = false
-        noiseFloorRms = 0.002
+        noiseFloorRms = INITIAL_NOISE_FLOOR_RMS
     }
 
     private fun rememberPreRoll(frame: ShortArray) {
@@ -134,5 +136,11 @@ class Pcm16UtteranceSegmenter(
         const val SAMPLE_RATE = 16_000
         const val FRAME_MILLIS = 20
         const val SAMPLES_PER_FRAME = SAMPLE_RATE * FRAME_MILLIS / 1_000
+        const val DEFAULT_RMS_THRESHOLD = 0.0045
+        private const val INITIAL_NOISE_FLOOR_RMS = 0.002
+        private const val MIN_NOISE_FLOOR_RMS = 0.0005
+        private const val MAX_NOISE_FLOOR_RMS = 0.02
+        private const val NOISE_MULTIPLIER = 2.0
+        private const val NOISE_FLOOR_SMOOTHING = 0.95
     }
 }
