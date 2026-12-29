@@ -20,7 +20,11 @@ object ExactPhraseValidator {
         if (transcript.isNullOrBlank()) return PhraseRecognitionResult.NoMatch
         val normalized=PhraseNormalizer.normalize(transcript)
         if(normalized.isBlank()) return PhraseRecognitionResult.NoMatch
-        val allowed=profile.acceptedPhrases.map(PhraseNormalizer::normalize).toSet()
-        return if(normalized in allowed) PhraseRecognitionResult.Accepted(normalized) else PhraseRecognitionResult.Uncertain
+        val allowed = profile.acceptedPhrases.map(PhraseNormalizer::normalize).filter { it.isNotBlank() }.toSet()
+        // Accept exact repetitions of a configured full phrase (e.g. Wahe Guru, Wahe Guru).
+        val matched = allowed.firstOrNull { phrase ->
+            normalized == phrase || (2..4).any { repetitions -> normalized == phrase.repeat(repetitions) }
+        }
+        return if (matched != null) PhraseRecognitionResult.Accepted(matched) else PhraseRecognitionResult.Uncertain
     }
 }
