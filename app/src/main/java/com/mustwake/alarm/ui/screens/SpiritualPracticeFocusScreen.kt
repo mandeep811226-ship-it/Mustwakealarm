@@ -268,9 +268,15 @@ fun SpiritualPracticeFocusScreen(
                     onClick = {
                         val current = session ?: return@Button
                         scope.launch {
-                            PracticeSessionManager(context).pause(current.sessionId)
-                                                        dao.setSessionState(current.sessionId, "AWAITING_AWAKE_CONFIRMATION", System.currentTimeMillis())
-                            onConfirmAwake(current.sessionId)
+                            val completed = PracticeSessionManager(context)
+                                .completeAwaitingAwakeConfirmation(current.sessionId)
+                            if (completed) {
+                                session = dao.getSession(current.sessionId) ?: current.copy(
+                                    state = "AWAITING_AWAKE_CONFIRMATION",
+                                    updatedAtMillis = System.currentTimeMillis()
+                                )
+                                onConfirmAwake(current.sessionId)
+                            }
                         }
                     },
                     modifier = Modifier.fillMaxWidth()

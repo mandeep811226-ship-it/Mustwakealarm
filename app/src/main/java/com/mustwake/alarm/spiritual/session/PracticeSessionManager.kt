@@ -81,6 +81,24 @@ class PracticeSessionManager(private val context: Context) {
         return claimed == 1
     }
 
+    /**
+     * Ends the practice timeout lifecycle when the target is complete, while
+     * preserving repetition and elapsed-time progress for awake confirmation.
+     */
+    suspend fun completeAwaitingAwakeConfirmation(
+        sessionId: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        val session = dao.getSession(sessionId) ?: return false
+        if (session.state !in setOf("LISTENING", "PAUSED", "TARGET_COMPLETED")) return false
+        val updated = dao.setSessionState(sessionId, "AWAITING_AWAKE_CONFIRMATION", nowMillis)
+        if (updated == 1) {
+            cancelDeadline(sessionId, session.alarmId)
+            return true
+        }
+        return false
+    }
+
     suspend fun pause(sessionId: String, nowMillis: Long = System.currentTimeMillis()) {
         val session = dao.getSession(sessionId) ?: return
         // Pause is a short break, not an unlimited snooze. Keep a durable
