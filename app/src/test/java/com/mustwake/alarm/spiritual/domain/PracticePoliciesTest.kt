@@ -7,7 +7,7 @@ import org.junit.Test
 
 class PracticePoliciesTest {
     @Test
-    fun defaultNoDetectionDeadlineIsFifteenSecondsAfterLastVoiceActivity() {
+    fun defaultNoDetectionDeadlineIsFifteenSecondsAfterLastValidPhrase() {
         val deadline = NoDetectionTimeoutPolicy.deadlineAfter(
             lastValidDetectionAtMillis = 25_000L,
             sessionStartedAtMillis = 0L,
@@ -46,6 +46,40 @@ class PracticePoliciesTest {
                 voiceDetectionEnabled = false,
                 nowMillis = 100_000L,
                 lastValidDetectionAtMillis = null,
+                sessionStartedAtMillis = 0L,
+                timeoutMillis = 15_000L
+            )
+        )
+    }
+
+    @Test
+    fun lastValidPhraseTakesPrecedenceOverSessionStartForNextDeadline() {
+        assertEquals(
+            95_000L,
+            NoDetectionTimeoutPolicy.deadlineAfter(
+                lastValidDetectionAtMillis = 80_000L,
+                sessionStartedAtMillis = 5_000L,
+                timeoutMillis = 15_000L
+            )
+        )
+    }
+
+    @Test
+    fun exactDeadlineIsTheFirstMomentReringIsAllowed() {
+        assertFalse(
+            NoDetectionTimeoutPolicy.shouldRering(
+                voiceDetectionEnabled = true,
+                nowMillis = 24_999L,
+                lastValidDetectionAtMillis = 10_000L,
+                sessionStartedAtMillis = 0L,
+                timeoutMillis = 15_000L
+            )
+        )
+        assertTrue(
+            NoDetectionTimeoutPolicy.shouldRering(
+                voiceDetectionEnabled = true,
+                nowMillis = 25_000L,
+                lastValidDetectionAtMillis = 10_000L,
                 sessionStartedAtMillis = 0L,
                 timeoutMillis = 15_000L
             )
