@@ -80,6 +80,25 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
                     Button(
                         onClick = {
                             scope.launch {
+                                val report = MustWakeDiagnostics.exportJsonLines(context, 4)
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "application/x-ndjson"
+                                    putExtra(Intent.EXTRA_SUBJECT, "MustWake structured engineering events — last 4 days")
+                                    putExtra(Intent.EXTRA_TEXT, report)
+                                }
+                                context.startActivity(Intent.createChooser(send, "Share structured event report"))
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null)
+                        Spacer(Modifier.height(1.dp))
+                        Text("Export structured JSONL")
+                    }
+                    Button(
+                        onClick = {
+                            scope.launch {
                                 val report = MustWakeDiagnostics.exportText(context, 4)
                                 val send = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
