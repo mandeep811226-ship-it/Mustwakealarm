@@ -14,6 +14,8 @@ import kotlinx.coroutines.sync.withLock
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import org.json.JSONObject
+import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -99,6 +101,71 @@ object MustWakeDiagnostics {
         return safe.take(1200)
     }
 
+    /**
+     * Exports one schema-versioned JSON object per line for tooling and future AI review.
+     * This is user-initiated only; it never uploads data itself.
+     */
+    suspend fun exportJsonLines(context: Context, days: Long = EXPORT_DAYS): String {
+        val dao = AlarmDatabase.getDatabase(context.applicationContext).diagnosticEventDao()
+        val boundedDays = days.coerceIn(1L, RETENTION_DAYS)
+        val since = System.currentTimeMillis() - boundedDays * 24L * 60L * 60L * 1000L
+        val rows = dao.getSince(since, MAX_EVENTS).asReversed()
+        val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+        val appVersion = packageInfo.versionName ?: "unknown"
+        return buildString {
+            rows.forEach { row ->
+                val category = normalizeCategory(row.category)
+                val attributes = JSONObject()
+                    .put("level", row.level)
+                    .put("details", sanitizeDetails(row.details))
+                row.alarmId?.let { attributes.put("alarm_id", it) }
+                row.occurrenceId?.let { attributes.put("occurrence_id", it) }
+                val event = JSONObject()
+                    .put("schema_version", 1)
+                    .put("event_id", "diagnostic-${row.id}")
+                    .put("timestamp_utc", Instant.ofEpochMilli(row.timestampMillis).toString())
+                    .put("app_version", appVersion)
+                    .put("git_commit", JSONObject.NULL)
+                    .put("feature", category)
+                    .put("category", category)
+                    .put("event", row.event)
+                    .put("result", when (row.level.uppercase(Locale.ROOT)) {
+                        "ERROR" -> "failure"
+                        "WARN" -> "unknown"
+                        else -> "success"
+                    })
+                    .put("duration_ms", JSONObject.NULL)
+                    .put("correlation_id", row.occurrenceId ?: JSONObject.NULL)
+                    .put("attributes", attributes)
+                    .put("privacy", JSONObject()
+                        .put("contains_audio", false)
+                        .put("contains_transcript", false)
+                        .put("contains_personal_data", row.alarmId != null || row.occurrenceId != null)
+                        .put("upload_allowed", false))
+                appendLine(event.toString())
+            }
+        }
+    }
+
+    internal fun normalizeCategory(raw: String): String {
+        val value = raw.lowercase(Locale.ROOT)
+        return when {
+            "transcri" in value -> "transcription"
+            "vad" in value || "segment" in value -> "segmentation"
+            "audio" in value || "microphone" in value || "whisper" in value -> "audio_capture"
+            "phrase" in value || "recognition" in value -> "phrase_validation"
+            "verif" in value || "awake" in value -> "verification"
+            "alarm" in value || "ring" in value || "schedul" in value -> "alarm"
+            "database" in value || "room" in value -> "database"
+            "crash" in value || "exception" in value || "failure" in value -> "crash"
+            "network" in value || "http" in value -> "network"
+            "performance" in value || "latency" in value -> "performance"
+            "security" in value || "permission" in value -> "security"
+            "user" in value || "ui" in value || "screen" in value -> "user_action"
+            else -> "lifecycle"
+        }
+    }
+
     suspend fun exportText(context: Context, days: Long = EXPORT_DAYS): String {
         val dao = AlarmDatabase.getDatabase(context.applicationContext).diagnosticEventDao()
         val since = System.currentTimeMillis() - days.coerceIn(1L, RETENTION_DAYS) * 24L * 60L * 60L * 1000L
@@ -119,7 +186,7 @@ object MustWakeDiagnostics {
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("Timezone: ${java.util.TimeZone.getDefault().id}")
             appendLine("Ordering: event sequence is assigned when record() is called; writes are serialized.")
-            appendLine("Privacy: transcript text and content URIs are not intentionally stored by Simran diagnostics.")
+            appendLine("Privacy: raw audio and transcript content are not intentionally stored by MustWake diagnostics.")
             appendLine("------------------------------------------------------------")
             rows.forEach { row ->
                 append(formatter.format(Date(row.timestampMillis)))
