@@ -143,6 +143,15 @@ fun SpiritualPracticeFocusScreen(
         }
     }
 
+    LaunchedEffect(session?.sessionId, complete) {
+        val current = session
+        if (complete && current != null && current.state != "TARGET_COMPLETED") {
+            val updated = current.copy(state = "TARGET_COMPLETED", updatedAtMillis = System.currentTimeMillis())
+            session = updated
+            dao.saveSession(updated)
+        }
+    }
+
     LaunchedEffect(session?.sessionId, complete, isPaused) {
         while (session != null && !complete && !isPaused) {
             delay(1_000L)
