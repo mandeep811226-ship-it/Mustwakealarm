@@ -27,7 +27,8 @@ class WhisperMicrophonePipeline(
     suspend fun listen(
         modelPath: String,
         languageTag: String,
-        onTranscript: (String?) -> Unit
+        onTranscript: (String?) -> Unit,
+        onListening: () -> Unit = {}
     ): Nothing = coroutineScope {
         check(
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
@@ -64,6 +65,10 @@ class WhisperMicrophonePipeline(
             val segmenter = Pcm16UtteranceSegmenter()
             try {
                 record.startRecording()
+                check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                    "Microphone did not enter recording state."
+                }
+                onListening()
                 val frame = ShortArray(Pcm16UtteranceSegmenter.SAMPLES_PER_FRAME)
                 var filled = 0
                 while (currentCoroutineContext().isActive) {
