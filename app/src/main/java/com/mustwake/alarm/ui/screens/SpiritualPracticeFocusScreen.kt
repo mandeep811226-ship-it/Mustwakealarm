@@ -176,7 +176,12 @@ fun SpiritualPracticeFocusScreen(
                     Text("Focus on your practice", style = MaterialTheme.typography.titleMedium)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { countVisible = !countVisible }) {
+                    IconButton(onClick = {
+                        countVisible = !countVisible
+                        scope.launch {
+                            dao.updatePractice(practice.copy(countVisible = countVisible, updatedAtMillis = System.currentTimeMillis()))
+                        }
+                    }) {
                         Icon(if (countVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility, contentDescription = if (countVisible) "Hide count" else "Show count")
                     }
                     Text(if (countVisible) "Hide count" else "Show count")
