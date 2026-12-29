@@ -125,6 +125,24 @@ fun MustWakeAppContent(
                 )
             )
         }
+        // Reconcile persisted enabled alarms whenever the app becomes usable.
+        // This repairs schedules that were lost while the process was stopped or
+        // after an OEM restriction was lifted; scheduleAlarm is idempotent by alarm ID.
+        withContext(Dispatchers.IO) {
+            dao.getEnabledAlarms().forEach { alarm ->
+                val scheduled = AlarmScheduler.scheduleAlarm(context, alarm)
+                if (!scheduled) {
+                    com.mustwake.alarm.diagnostics.MustWakeDiagnostics.record(
+                        context,
+                        level = "WARN",
+                        category = "RECOVERY",
+                        event = "startup_alarm_reconcile_not_scheduled",
+                        details = "Exact-alarm access is unavailable; user action is required.",
+                        alarmId = alarm.id
+                    )
+                }
+            }
+        }
         WakeVerificationStore.pendingBackupAlarmId(context)?.let { alarmId ->
             val backupIntent = Intent(context, AlarmRingingService::class.java).apply {
                 action = AlarmRingingService.ACTION_START_BACKUP_ALARM
