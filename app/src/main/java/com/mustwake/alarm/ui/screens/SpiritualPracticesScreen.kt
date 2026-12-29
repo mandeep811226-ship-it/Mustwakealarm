@@ -2,6 +2,7 @@ package com.mustwake.alarm.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 
@@ -105,11 +106,31 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                                 Text(custom.displayText, style = MaterialTheme.typography.headlineSmall)
                                 Text("Custom practice • " + custom.languageTag, style = MaterialTheme.typography.bodySmall)
                             }
-                            IconButton(onClick = { scope.launch { dao.deleteCustomPractice(custom.id) } }) {
+                            IconButton(onClick = {
+                                scope.launch {
+                                    if (dao.countAlarmAssignments(custom.id) > 0) {
+                                        Toast.makeText(context, "This practice is assigned to an alarm. Change that alarm first.", Toast.LENGTH_LONG).show()
+                                    } else {
+                                        dao.deleteCustomPractice(custom.id)
+                                    }
+                                }
+                            }) {
                                 Icon(Icons.Default.DeleteOutline, contentDescription = "Delete practice")
                             }
                         }
-                        TextButton(onClick = { openEditor(custom) }) { Text("Edit") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { openEditor(custom) }) { Text("Edit") }
+                            TextButton(onClick = {
+                                val timestamp = System.currentTimeMillis()
+                                val duplicate = custom.copy(
+                                    id = "custom." + UUID.randomUUID().toString(),
+                                    name = custom.name + " (Copy)",
+                                    createdAtMillis = timestamp,
+                                    updatedAtMillis = timestamp
+                                )
+                                scope.launch { dao.insertPractice(duplicate) }
+                            }) { Text("Duplicate") }
+                        }
                     }
                 }
             }
