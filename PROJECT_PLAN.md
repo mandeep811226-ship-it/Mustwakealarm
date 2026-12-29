@@ -621,3 +621,6 @@ AI direction retained from the audit: no chatbot or cloud speech in the alarm pa
 
 
 - 2026-12-29: Scoped uninstall-protection accessibility matching to package-installer, OEM app-manager, and launcher surfaces, while explicitly excluding System UI, Settings, and MustWake itself. Added regression cases for unrelated app content and Settings help text. This reduces false triggers; OEM package coverage still needs device testing. Commits: `49d0022`, `81fcc4a`.
+
+
+- 2026-12-29: Replaced the migration test's misleading "v1" fixture (which had used the current v7 entity shape) with a historical v1 alarm entity matching the repository's original v1 source definition. The test now genuinely exercises the v1→v7 migration chain. Separate start-version fixtures for v2→v6 are still desirable and remain open; no migration test has been run yet. Commit: `393e94b`.
