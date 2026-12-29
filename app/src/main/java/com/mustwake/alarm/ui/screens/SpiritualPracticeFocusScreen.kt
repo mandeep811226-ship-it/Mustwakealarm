@@ -278,13 +278,6 @@ fun SpiritualPracticeFocusScreen(
                                 dao.saveSession(updated)
                                 if (voicePermissionGranted) {
                                     PracticeSessionManager(context).resume(current.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
-                                    val monitor = android.content.Intent(context, SpiritualVoiceActivityService::class.java).apply {
-                                        action = SpiritualVoiceActivityService.ACTION_START_MONITOR
-                                        putExtra(SpiritualVoiceActivityService.EXTRA_SESSION_ID, current.sessionId)
-                                        putExtra(SpiritualVoiceActivityService.EXTRA_ALARM_ID, alarm.id)
-                                        putExtra(SpiritualVoiceActivityService.EXTRA_TIMEOUT_SECONDS, alarm.spiritualNoDetectionTimeoutSeconds)
-                                    }
-                                    context.startForegroundService(monitor)
                                 }
                             }
                         }
