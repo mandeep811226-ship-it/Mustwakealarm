@@ -30,7 +30,7 @@ object BuiltInPracticeCatalog {
         SpiritualPractice(
             id = PracticeId(MOOL_MANTAR_ID),
             name = "Mool Mantar",
-            displayText = "ੴ",
+            displayText = "ੴ ਸਤਿ ਨਾਮੁ ਕਰਤਾ ਪੁਰਖੁ ਨਿਰਭਉ ਨਿਰਵੈਰੁ ਅਕਾਲ ਮੂਰਤਿ ਅਜੂਨੀ ਸੈਭੰ ਗੁਰ ਪ੍ਰਸਾਦਿ",
             languageTag = "pa",
             origin = PracticeOrigin.BUILT_IN,
             countingMode = PracticeCountingMode.MANUAL,
