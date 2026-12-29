@@ -2,6 +2,7 @@ package com.mustwake.alarm.spiritual.recognition
 
 import android.Manifest
 import android.content.Context
+import java.io.File
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -54,8 +55,19 @@ class WhisperMicrophonePipeline(
         diagnostic("INFO", "permission_checked", "granted=$permissionGranted")
         check(permissionGranted) { "Microphone permission is required." }
 
+        val modelFile = File(modelPath)
+        check(modelFile.isFile && modelFile.canRead()) {
+            diagnostic("ERROR", "whisper_model_file_unavailable", "exists=${modelFile.exists()};is_file=${modelFile.isFile};readable=${modelFile.canRead()}")
+            "Whisper model file is missing or unreadable. Download the model again."
+        }
+        check(modelFile.length() in MIN_MODEL_BYTES..MAX_MODEL_BYTES) {
+            diagnostic("ERROR", "whisper_model_file_size_invalid", "size_bytes=${modelFile.length()}")
+            "Whisper model file has an invalid size. Download the model again."
+        }
+        diagnostic("INFO", "whisper_model_file_validated", "size_bytes=${modelFile.length()}")
+
         val nativeContext = withContext(Dispatchers.Default) {
-            native.createContextNative(modelPath)
+            native.createContextNative(modelFile.absolutePath)
         }
         check(nativeContext != 0L) {
             diagnostic("ERROR", "whisper_context_initialization_failed")
@@ -303,5 +315,9 @@ class WhisperMicrophonePipeline(
             }
         }
         error("Microphone capture stopped.")
+    }
+    companion object {
+        private const val MIN_MODEL_BYTES = 1L * 1024L * 1024L
+        private const val MAX_MODEL_BYTES = 64L * 1024L * 1024L
     }
 }
