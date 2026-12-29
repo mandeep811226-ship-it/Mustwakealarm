@@ -60,6 +60,31 @@ object ResearchFiles {
 }
 
 private object ResearchHttp {
+    fun jobLogs(url: String, token: String): String {
+        val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        try {
+            connection.connectTimeout = 20000
+            connection.readTimeout = 45000
+            connection.setRequestProperty("Authorization", "Bearer " + token)
+            connection.setRequestProperty("Accept", "application/vnd.github+json")
+            val code = connection.responseCode
+            if (code !in 200..299) error("GitHub log download HTTP " + code)
+            val zip = java.util.zip.ZipInputStream(connection.inputStream)
+            val output = StringBuilder()
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (!entry.isDirectory) {
+                    val bytes = zip.readBytes()
+                    output.append("\\n--- ").append(entry.name).append(" ---\\n")
+                    output.append(String(bytes).take(10000)).append("\\n")
+                }
+                zip.closeEntry()
+                if (output.length > 18000) break
+            }
+            zip.close()
+            return output.toString()
+        } finally { connection.disconnect() }
+    }
     fun call(url: String, key: String = "", method: String = "GET", body: String? = null, header: String = "Authorization", github: Boolean = false): String {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
@@ -129,7 +154,7 @@ private object GitHubEvidence {
                     val job = jobs.optJSONObject(jobIndex) ?: continue
                     out.append("JOB ").append(job.optString("name")).append(" conclusion=").append(job.optString("conclusion")).append("\\n")
                     runCatching {
-                        val logs = ResearchHttp.call(base + "/actions/jobs/" + job.optLong("id") + "/logs", token, github = true)
+                        val logs = ResearchHttp.jobLogs(base + "/actions/jobs/" + job.optLong("id") + "/logs", token)
                         out.append(logs.take(10000)).append("\\n")
                     }.onFailure { out.append("LOG UNAVAILABLE: ").append(it.message).append("\\n") }
                     if (out.length > 145000) break
