@@ -244,38 +244,52 @@ class WhisperMicrophonePipeline(
             }
         }
 
-        try {
-            for (utterance in queue) {
+        suspend fun transcribeAndDeliver(utterance: ShortArray) {
+            try {
                 diagnostic("INFO", "whisper_transcription_started", "samples=${utterance.size};duration_ms=${utterance.size * 1000L / Pcm16UtteranceSegmenter.SAMPLE_RATE}")
                 onRecognitionState("Transcribing captured speech offline…")
-                val transcriptionStartedAt = SystemClock.elapsedRealtime()
-                val transcript = try {
-                    withContext(Dispatchers.Default) {
-                        native.transcribeNative(
-                            nativeContext, utterance,
-                            languageTag.substringBefore('-').ifBlank { "auto" }
-                        )
-                    }
-                } catch (error: Throwable) {
-                    diagnostic("ERROR", "whisper_transcription_failed", "type=${error.javaClass.simpleName};message=${error.message ?: "none"}")
-                    throw error
-                } finally {
-                    utterance.fill(0)
+                val startedAt = SystemClock.elapsedRealtime()
+                val transcript = withContext(NonCancellable + Dispatchers.Default) {
+                    native.transcribeNative(nativeContext, utterance, languageTag.substringBefore('-').ifBlank { "auto" })
                 }
-                diagnostic("INFO", "whisper_transcription_completed", "duration_ms=${SystemClock.elapsedRealtime() - transcriptionStartedAt};transcript_present=${!transcript.isNullOrBlank()};transcript_length=${transcript?.length ?: 0}")
-                onRecognitionState(
-                    if (transcript.isNullOrBlank()) "Transcription finished · no speech text returned"
-                    else "Transcription received · checking the complete phrase"
-                )
-                onTranscript(transcript)
+                diagnostic("INFO", "whisper_transcription_completed", "duration_ms=${SystemClock.elapsedRealtime() - startedAt};transcript_present=${!transcript.isNullOrBlank()};transcript_length=${transcript?.length ?: 0}")
+                withContext(NonCancellable) {
+                    onRecognitionState(if (transcript.isNullOrBlank()) "Transcription finished · no speech text returned" else "Transcription received · checking the complete phrase")
+                    onTranscript(transcript)
+                }
+            } catch (error: Throwable) {
+                diagnostic("ERROR", "whisper_transcription_failed", "type=${error.javaClass.simpleName};message=${error.message ?: "none"}")
+                throw error
+            } finally {
+                utterance.fill(0)
+            }
+        }
+
+        try {
+            for (utterance in queue) {
+                pendingUtterances.decrementAndGet()
+                transcribeAndDeliver(utterance)
             }
         } finally {
-            capture.cancel()
-            queue.cancel()
-            withContext(NonCancellable + Dispatchers.Default) {
-                native.releaseContextNative(nativeContext)
+            // Cancellation stops microphone capture first; accepted audio is drained
+            // before the native context is released.
+            withContext(NonCancellable) {
+                capture.cancelAndJoin()
+                while (true) {
+                    val next = queue.tryReceive().getOrNull() ?: break
+                    pendingUtterances.decrementAndGet()
+                    try {
+                        transcribeAndDeliver(next)
+                    } catch (error: Throwable) {
+                        diagnostic("ERROR", "queued_transcription_drain_failed", "type=${error.javaClass.simpleName}")
+                    }
+                }
+                queue.cancel()
+                withContext(Dispatchers.Default) {
+                    native.releaseContextNative(nativeContext)
+                }
+                diagnostic("INFO", "whisper_context_released")
             }
-            diagnostic("INFO", "whisper_context_released")
         }
         error("Microphone capture stopped.")
     }
