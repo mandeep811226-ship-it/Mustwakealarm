@@ -137,7 +137,7 @@ fun SpiritualPracticeFocusScreen(
                                 count = latest.acceptedRepetitions
                                 accumulatedMillis = latest.elapsedPracticeMillis
                             }
-                            recognitionStatus = "Recognized: " + result.normalizedPhrase
+                            recognitionStatus = "Practice phrase detected. Repetition count updated."
                         }
                     }
                     is PhraseRecognitionResult.Uncertain -> recognitionStatus = "Phrase not clear. Repeat the full phrase; count was not changed."
