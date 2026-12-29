@@ -142,10 +142,15 @@ fun SpiritualPracticeFocusScreen(
                     }
                     is PhraseRecognitionResult.Uncertain -> recognitionStatus = "Phrase not clear. Repeat the full phrase; count was not changed."
                     PhraseRecognitionResult.NoMatch -> recognitionStatus = "Listening. Only the selected Jaap phrase will count."
-                    is PhraseRecognitionResult.Failure -> recognitionStatus = if (result.errorCode == android.speech.SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) {
-                        "Offline language not supported (12). Trying alternate on-device language settings; count and progress are unchanged."
-                    } else {
-                        "Offline recognition error (" + result.errorCode + "). Retrying recognition; count and progress are unchanged."
+                    is PhraseRecognitionResult.Failure -> recognitionStatus = when (result.errorCode) {
+                        android.speech.SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ->
+                            "This offline language is not supported by the installed speech service. Checking supported alternatives; progress is safe."
+                        android.speech.SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
+                            "The offline language model is missing or downloading. Connect to Wi-Fi once if prompted, then retry; progress is safe."
+                        android.speech.SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
+                            "Microphone permission is missing. Enable it in Android settings; progress is safe."
+                        else ->
+                            "Offline recognition error (" + result.errorCode + "). Retrying recognition; count and progress are unchanged."
                     }
                 }
             }
