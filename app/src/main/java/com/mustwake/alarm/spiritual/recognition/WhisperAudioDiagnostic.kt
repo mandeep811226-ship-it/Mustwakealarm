@@ -200,7 +200,7 @@ class WhisperAudioDiagnostic(private val context: Context) {
             require(byteRate == SAMPLE_RATE * CHANNELS * BYTES_PER_SAMPLE && blockAlign == CHANNELS * BYTES_PER_SAMPLE) {
                 "WAV byte-rate or block alignment is invalid."
             }
-            require(dataSize > 0 && dataSize % 2 == 0 && file.length() == WAV_HEADER_BYTES + dataSize) {
+            require(dataSize > 0 && dataSize % 2 == 0 && file.length() == (WAV_HEADER_BYTES + dataSize).toLong()) {
                 "WAV audio data is empty, truncated, or malformed."
             }
             require(riffSize == 36 + dataSize) { "WAV RIFF length does not match audio data." }
