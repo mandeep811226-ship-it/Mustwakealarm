@@ -375,6 +375,13 @@ object WakeVerificationStore {
         val triggerAt = deadlineAtMillis.coerceAtLeast(System.currentTimeMillis())
         try {
             manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+            MustWakeDiagnostics.record(
+                context,
+                category = "verification",
+                event = "verification_deadline_scheduled",
+                details = "stage=$stage;trigger_at_ms=$triggerAt;precision=exact",
+                alarmId = alarmId
+            )
         } catch (error: SecurityException) {
             android.util.Log.e(TAG, "Exact wake-verification alarm denied for alarm $alarmId; backup cannot be guaranteed", error)
             MustWakeDiagnostics.record(context, level = "ERROR", category = "PERMISSION", event = "wake_verification_exact_alarm_denied", details = "stage=$stage; $error", alarmId = alarmId)
@@ -383,6 +390,7 @@ object WakeVerificationStore {
             if (stage == STAGE_WAITING) {
                 try {
                     manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+                    MustWakeDiagnostics.record(context, level = "WARN", category = "verification", event = "verification_deadline_scheduled", details = "stage=$stage;trigger_at_ms=$triggerAt;precision=inexact_fallback", alarmId = alarmId)
                     MustWakeDiagnostics.record(context, level = "WARN", category = "SCHEDULING", event = "wake_check_inexact_fallback_scheduled", details = "Reminder may be delayed by Android", alarmId = alarmId)
                 } catch (fallbackError: RuntimeException) {
                     MustWakeDiagnostics.record(context, level = "ERROR", category = "SCHEDULING", event = "wake_check_fallback_failed", details = fallbackError.toString(), alarmId = alarmId)
