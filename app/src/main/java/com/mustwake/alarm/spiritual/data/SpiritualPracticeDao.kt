@@ -28,6 +28,9 @@ interface SpiritualPracticeDao {
     suspend fun disableCustomPractice(id: String, updatedAt: Long): Int
 
     @Query("DELETE FROM spiritual_practices WHERE id = :id AND origin = 'USER_CREATED'")
+    @Query("SELECT COUNT(*) FROM alarms WHERE spiritualPracticeId = :id")
+    suspend fun countAlarmAssignments(id: String): Int
+
     suspend fun deleteCustomPractice(id: String): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
