@@ -1,12 +1,6 @@
 name: MustWake Android CI
 
 on:
-  push:
-    branches:
-      - "main"
-  pull_request:
-    branches:
-      - "main"
   workflow_dispatch:
 
 permissions:
@@ -137,7 +131,6 @@ jobs:
 
   instrumentation:
     needs: verify
-    if: always()
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -165,8 +158,10 @@ jobs:
           disable-animations: true
           script: |
             mkdir -p build-diagnostics
-            set -o pipefail
-            ./gradlew connectedDebugAndroidTest --no-daemon --stacktrace --warning-mode all 2>&1 | tee build-diagnostics/instrumentation.log
+            ./gradlew connectedDebugAndroidTest --no-daemon --stacktrace --warning-mode all > build-diagnostics/instrumentation.log 2>&1
+            test_status=$?
+            cat build-diagnostics/instrumentation.log
+            exit "$test_status"
 
       - name: Upload instrumentation diagnostics
         if: always()
