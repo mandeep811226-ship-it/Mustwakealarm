@@ -1,0 +1,132 @@
+package com.mustwake.alarm.spiritual.session
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import com.mustwake.alarm.data.AlarmDatabase
+import com.mustwake.alarm.service.AlarmScheduler
+import com.mustwake.alarm.spiritual.data.PracticeSessionEntity
+import com.mustwake.alarm.spiritual.domain.NoDetectionTimeoutPolicy
+import java.util.UUID
+
+/**
+ * Coordinates durable practice sessions and exact no-detection deadlines.
+ * A valid utterance advances progress and replaces only the timeout; accepted
+ * repetitions are never cleared by a re-ring.
+ */
+class PracticeSessionManager(private val context: Context) {
+    private val appContext = context.applicationContext
+    private val dao get() = AlarmDatabase.getDatabase(appContext).spiritualPracticeDao()
+
+    suspend fun startSession(
+        alarmId: Int,
+        practiceId: String,
+        occurrenceId: String?,
+        timeoutSeconds: Int = 15,
+        nowMillis: Long = System.currentTimeMillis()
+    ): PracticeSessionEntity {
+        require(timeoutSeconds in setOf(10, 15, 20))
+        val timeoutMillis = timeoutSeconds * 1_000L
+        val session = PracticeSessionEntity(
+            sessionId = UUID.randomUUID().toString(),
+            alarmId = alarmId,
+            occurrenceId = occurrenceId,
+            practiceId = practiceId,
+            state = "LISTENING",
+            sessionStartedAtMillis = nowMillis,
+            noDetectionDeadlineAtMillis = nowMillis + timeoutMillis,
+            updatedAtMillis = nowMillis
+        )
+        dao.saveSession(session)
+        scheduleDeadline(session.sessionId, alarmId, session.noDetectionDeadlineAtMillis!!)
+        return session
+    }
+
+    suspend fun recordValidUtterance(sessionId: String, timeoutSeconds: Int = 15, nowMillis: Long = System.currentTimeMillis()): Boolean {
+        require(timeoutSeconds in setOf(10, 15, 20))
+        val session = dao.getSession(sessionId) ?: return false
+        if (session.state != "LISTENING") return false
+        val deadline = nowMillis + timeoutSeconds * 1_000L
+        val updated = dao.acceptDetectedRepetition(sessionId, nowMillis, deadline)
+        if (updated == 1) {
+            cancelDeadline(sessionId, session.alarmId)
+            scheduleDeadline(sessionId, session.alarmId, deadline)
+            notifyReringSilenced(session.alarmId)
+            return true
+        }
+        return false
+    }
+
+    suspend fun markNoDetectionRering(sessionId: String, nowMillis: Long = System.currentTimeMillis()): Boolean {
+        val session = dao.getSession(sessionId) ?: return false
+        val claimed = dao.claimNoDetectionRering(sessionId, nowMillis)
+        return claimed == 1
+    }
+
+    suspend fun pause(sessionId: String, nowMillis: Long = System.currentTimeMillis()) {
+        val session = dao.getSession(sessionId) ?: return
+        dao.setSessionState(sessionId, "PAUSED", nowMillis)
+        cancelDeadline(sessionId, session.alarmId)
+    }
+
+    suspend fun resume(sessionId: String, timeoutSeconds: Int = 15, nowMillis: Long = System.currentTimeMillis()) {
+        require(timeoutSeconds in setOf(10, 15, 20))
+        val session = dao.getSession(sessionId) ?: return
+        val deadline = nowMillis + timeoutSeconds * 1_000L
+        dao.setSessionState(sessionId, "LISTENING", nowMillis)
+        // Re-arm from resume time; no progress field is modified.
+        scheduleDeadline(sessionId, session.alarmId, deadline)
+    }
+
+    suspend fun recoverDeadlines() {
+        dao.getRecoverableSessions()
+            .filter { it.state == "LISTENING" && it.noDetectionDeadlineAtMillis != null }
+            .forEach { session ->
+                scheduleDeadline(session.sessionId, session.alarmId, session.noDetectionDeadlineAtMillis!!)
+            }
+    }
+
+    private fun scheduleDeadline(sessionId: String, alarmId: Int, deadline: Long) {
+        val manager = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pending = deadlineIntent(sessionId, alarmId)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, deadline, pending)
+        } else {
+            manager.setExact(AlarmManager.RTC_WAKEUP, deadline, pending)
+        }
+    }
+
+    private fun cancelDeadline(sessionId: String, alarmId: Int) {
+        val manager = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        manager.cancel(deadlineIntent(sessionId, alarmId))
+    }
+
+    private fun deadlineIntent(sessionId: String, alarmId: Int): PendingIntent {
+        val intent = Intent(appContext, PracticeNoDetectionReceiver::class.java).apply {
+            action = ACTION_NO_DETECTION_DEADLINE
+            putExtra(EXTRA_SESSION_ID, sessionId)
+            putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+        }
+        return PendingIntent.getBroadcast(
+            appContext,
+            sessionId.hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun notifyReringSilenced(alarmId: Int) {
+        val intent = Intent(appContext, com.mustwake.alarm.service.AlarmRingingService::class.java).apply {
+            action = com.mustwake.alarm.service.AlarmRingingService.ACTION_SPIRITUAL_DETECTION_RESUMED
+            putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+        }
+        runCatching { appContext.startForegroundService(intent) }
+    }
+
+    companion object {
+        const val ACTION_NO_DETECTION_DEADLINE = "com.mustwake.alarm.spiritual.NO_DETECTION_DEADLINE"
+        const val EXTRA_SESSION_ID = "spiritual_session_id"
+    }
+}
