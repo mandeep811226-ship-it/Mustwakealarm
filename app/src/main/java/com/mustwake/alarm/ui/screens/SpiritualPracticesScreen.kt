@@ -31,6 +31,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val now = remember { System.currentTimeMillis() }
     LaunchedEffect(Unit) {
+        dao.migrateCustomPracticesToVoiceOnly(System.currentTimeMillis())
         BuiltInPracticeCatalog.practices.forEach { practice ->
             val seeded = SpiritualPracticeEntity(
                 id = practice.id.value, name = practice.name, displayText = practice.displayText,
