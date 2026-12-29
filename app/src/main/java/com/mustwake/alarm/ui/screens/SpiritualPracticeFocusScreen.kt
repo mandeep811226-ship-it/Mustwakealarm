@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mustwake.alarm.data.AlarmEntity
 import com.mustwake.alarm.data.AlarmDatabase
+import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import com.mustwake.alarm.spiritual.audio.SpiritualAudioPlayer
 import com.mustwake.alarm.spiritual.audio.PracticeAudioState
 import android.content.Intent
@@ -86,6 +87,17 @@ fun SpiritualPracticeFocusScreen(
     val dao = remember { AlarmDatabase.getDatabase(context).spiritualPracticeDao() }
     val scope = rememberCoroutineScope()
     val audioPlayer = remember { SpiritualAudioPlayer(context) }
+    fun logDiagnostic(level: String = "INFO", event: String, details: String = "") {
+        MustWakeDiagnostics.record(
+            context = context,
+            level = level,
+            category = "SIMRAN_UI",
+            event = event,
+            details = details,
+            alarmId = alarm.id,
+            occurrenceId = occurrenceId
+        )
+    }
     var session by remember { mutableStateOf<PracticeSessionEntity?>(null) }
     var count by remember { mutableIntStateOf(0) }
     var countVisible by remember { mutableStateOf(practice.countVisible) }
@@ -101,17 +113,26 @@ fun SpiritualPracticeFocusScreen(
     var audioRouteLabel by remember { mutableStateOf("Checking audio output…") }
     var voicePermissionGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     var permissionDenied by remember { mutableStateOf(false) }
-    val microphonePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> voicePermissionGranted = granted; permissionDenied = !granted }
+    val microphonePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        voicePermissionGranted = granted
+        permissionDenied = !granted
+        logDiagnostic(if (granted) "INFO" else "WARN", "microphone_permission_result", "granted=$granted")
+    }
     var retryNonce by remember { mutableIntStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var inForeground by remember { mutableStateOf(true) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) inForeground = false
+            if (event == Lifecycle.Event.ON_STOP) {
+                inForeground = false
+                logDiagnostic("INFO", "simran_screen_backgrounded", "lifecycle=ON_STOP")
+            }
             if (event == Lifecycle.Event.ON_START) {
                 inForeground = true
+                logDiagnostic("INFO", "simran_screen_foregrounded", "lifecycle=ON_START")
                 // Picks up a permission granted from the Settings screen.
                 voicePermissionGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                logDiagnostic("INFO", "microphone_permission_refreshed", "granted=$voicePermissionGranted")
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -168,6 +189,7 @@ fun SpiritualPracticeFocusScreen(
             }
         }
         session = active
+        logDiagnostic("INFO", if (existing == null) "practice_session_created" else "practice_session_restored", "sessionId=${active.sessionId}; state=${active.state}; accepted=${active.acceptedRepetitions}; permission=$voicePermissionGranted")
         count = active.acceptedRepetitions
         accumulatedMillis = active.elapsedPracticeMillis
         segmentStartedAt = System.currentTimeMillis()
@@ -186,6 +208,7 @@ fun SpiritualPracticeFocusScreen(
     LaunchedEffect(session?.sessionId, practice.id, voicePermissionGranted, complete, isPaused, inForeground, retryNonce) {
         isListening = false
         val active = session ?: return@LaunchedEffect
+        logDiagnostic("INFO", "recognition_effect_started", "permission=$voicePermissionGranted; complete=$complete; paused=$isPaused; foreground=$inForeground; retry=$retryNonce")
         if (!voicePermissionGranted || complete || isPaused || !inForeground) {
             isListening = false
             recognitionStatus = when {
@@ -218,8 +241,11 @@ fun SpiritualPracticeFocusScreen(
             modelProgress = null
             recognitionStatus = "Starting microphone…"
             WhisperMicrophonePipeline(context).listen(modelPath, profile.languageTag, onTranscript = { transcript ->
+                logDiagnostic("INFO", "whisper_transcript_received", "transcriptPresent=${!transcript.isNullOrBlank()}; transcriptLength=${transcript?.length ?: 0}")
                 when (val result = ExactPhraseValidator.validate(transcript, profile)) {
-                    is PhraseRecognitionResult.Accepted -> scope.launch {
+                    is PhraseRecognitionResult.Accepted -> {
+                        logDiagnostic("INFO", "phrase_validation_accepted", "normalizedLength=${result.normalizedPhrase.length}")
+                        scope.launch {
                         val accepted = PracticeSessionManager(context)
                             .recordValidUtterance(active.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
                         if (accepted) {
