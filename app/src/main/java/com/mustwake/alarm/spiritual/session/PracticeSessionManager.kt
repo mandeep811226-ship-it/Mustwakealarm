@@ -49,7 +49,6 @@ class PracticeSessionManager(private val context: Context) {
         val session = dao.getSession(sessionId) ?: return false
         if (session.state != "LISTENING") return false
         val deadline = nowMillis + timeoutSeconds * 1_000L
-        val wasRingingForNoDetection = session.alarmRingingForNoDetection
         // A single segmented utterance must never be accepted twice because of a
         // duplicated callback or a rapid duplicate event. Normal repeated Jaap
         // utterances are naturally spaced beyond this short guard window.
@@ -59,7 +58,9 @@ class PracticeSessionManager(private val context: Context) {
         if (updated == 1) {
             cancelDeadline(sessionId, session.alarmId)
             scheduleDeadline(sessionId, session.alarmId, deadline)
-            if (wasRingingForNoDetection) notifyReringSilenced(session.alarmId)
+            // Every accepted phrase silences the alarm, the first one included.
+            // It rings again if the next phrase misses the deadline.
+            notifyReringSilenced(session.alarmId)
             return true
         }
         return false
