@@ -50,6 +50,10 @@ object DirectBootScheduleStore {
         cancelDirectBootAlarm(context, alarmId)
     }
 
+    fun cancelPendingDelivery(context: Context, alarmId: Int) {
+        cancelDirectBootAlarm(context, alarmId)
+    }
+
     fun scheduleMirroredAlarms(context: Context) {
         val safeContext = context.createDeviceProtectedStorageContext()
         val prefs = safeContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
