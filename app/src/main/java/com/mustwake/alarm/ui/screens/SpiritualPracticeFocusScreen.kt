@@ -104,7 +104,13 @@ fun SpiritualPracticeFocusScreen(
                 ).also { dao.saveSession(it) }
             }
         } else {
-            if (voicePermissionGranted && existing.state == "LISTENING" && existing.noDetectionDeadlineAtMillis == null) {
+            if (existing.state != "LISTENING" && voicePermissionGranted) {
+                manager.resume(existing.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
+                dao.getSession(existing.sessionId) ?: existing
+            } else if (existing.state != "LISTENING") {
+                dao.setSessionState(existing.sessionId, "LISTENING", System.currentTimeMillis())
+                dao.getSession(existing.sessionId) ?: existing
+            } else if (voicePermissionGranted && existing.noDetectionDeadlineAtMillis == null) {
                 manager.resume(existing.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
                 dao.getSession(existing.sessionId) ?: existing
             } else existing
@@ -195,13 +201,31 @@ fun SpiritualPracticeFocusScreen(
                             scope.launch { dao.saveSession(updated) }
                         }
                         audioPlayer.pause()
+                        session?.let { current ->
+                            scope.launch {
+                                PracticeSessionManager(context).pause(current.sessionId)
+                                context.stopService(android.content.Intent(context, SpiritualVoiceActivityService::class.java))
+                            }
+                        }
                     } else {
                         segmentStartedAt = now
                         isPaused = false
                         session?.let { current ->
                             val updated = current.copy(state = "LISTENING", updatedAtMillis = now)
                             session = updated
-                            scope.launch { dao.saveSession(updated) }
+                            scope.launch {
+                                dao.saveSession(updated)
+                                if (voicePermissionGranted) {
+                                    PracticeSessionManager(context).resume(current.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
+                                    val monitor = android.content.Intent(context, SpiritualVoiceActivityService::class.java).apply {
+                                        action = SpiritualVoiceActivityService.ACTION_START_MONITOR
+                                        putExtra(SpiritualVoiceActivityService.EXTRA_SESSION_ID, current.sessionId)
+                                        putExtra(SpiritualVoiceActivityService.EXTRA_ALARM_ID, alarm.id)
+                                        putExtra(SpiritualVoiceActivityService.EXTRA_TIMEOUT_SECONDS, alarm.spiritualNoDetectionTimeoutSeconds)
+                                    }
+                                    context.startForegroundService(monitor)
+                                }
+                            }
                         }
                         audioPlayer.resume()
                     }
