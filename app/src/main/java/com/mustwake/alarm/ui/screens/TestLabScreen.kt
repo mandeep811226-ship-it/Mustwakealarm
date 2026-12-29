@@ -1,0 +1,301 @@
+package com.mustwake.alarm.ui.screens
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
+import com.mustwake.alarm.spiritual.recognition.ExactPhraseValidator
+import com.mustwake.alarm.spiritual.recognition.PhraseRecognitionProfile
+import com.mustwake.alarm.spiritual.recognition.PhraseRecognitionResult
+import com.mustwake.alarm.spiritual.recognition.WhisperMicrophonePipeline
+import com.mustwake.alarm.spiritual.recognition.WhisperModelManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TestLabScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val modelManager = remember { WhisperModelManager(context) }
+    var microphoneGranted by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+    }
+    var modelReady by remember { mutableStateOf(false) }
+    var modelProgress by remember { mutableStateOf<String?>(null) }
+    var isRunning by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Ready to test. This lab does not start alarms or change Jaap counts.") }
+    var transcript by remember { mutableStateOf("—") }
+    var matchResult by remember { mutableStateOf("Waiting for a recognized phrase") }
+    var expectedPhrase by remember { mutableStateOf("Waheguru") }
+    var languageTag by remember { mutableStateOf("pa-IN") }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    var testJob by remember { mutableStateOf<Job?>(null) }
+
+    fun log(event: String, details: String = "", level: String = "INFO") {
+        MustWakeDiagnostics.record(
+            context = context.applicationContext,
+            level = level,
+            category = "test_lab_voice",
+            event = event,
+            details = details
+        )
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        microphoneGranted = granted
+        status = if (granted) "Microphone permission granted." else "Microphone permission denied."
+        log("microphone_permission_result", "granted=$granted", if (granted) "INFO" else "WARN")
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                microphoneGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            testJob?.cancel()
+        }
+    }
+
+    fun stopTest() {
+        testJob?.cancel()
+        testJob = null
+        isRunning = false
+        status = "Test stopped."
+        log("voice_test_stopped")
+    }
+
+    fun startTest() {
+        if (!microphoneGranted) {
+            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        if (expectedPhrase.isBlank()) {
+            errorText = "Enter the phrase you want to test."
+            return
+        }
+        errorText = null
+        transcript = "Listening…"
+        matchResult = "Waiting for a recognized phrase"
+        isRunning = true
+        status = "Preparing offline voice recognition…"
+        log("voice_test_started", "language=$languageTag;expected_phrase_length=${expectedPhrase.length}")
+        testJob = scope.launch {
+            try {
+                val modelPath = modelManager.modelPathOrNull() ?: run {
+                    status = "Downloading and verifying Whisper model…"
+                    modelProgress = "Starting download"
+                    modelManager.download { downloaded, total ->
+                        modelProgress = if (total != null && total > 0L) {
+                            "${downloaded / (1024 * 1024)} / ${total / (1024 * 1024)} MB"
+                        } else {
+                            "${downloaded / (1024 * 1024)} MB downloaded"
+                        }
+                    }.absolutePath
+                }
+                modelReady = true
+                modelProgress = "Whisper model verified"
+                status = "Microphone is starting. Speak the test phrase clearly."
+                val profile = PhraseRecognitionProfile(
+                    id = "test-lab-custom",
+                    languageTag = languageTag,
+                    acceptedPhrases = setOf(expectedPhrase)
+                )
+                WhisperMicrophonePipeline(context).listen(
+                    modelPath = modelPath,
+                    languageTag = languageTag,
+                    onListening = {
+                        status = "Listening — speak the phrase now."
+                        log("audio_capture_listening")
+                    },
+                    onTranscript = { result ->
+                        if (!result.isNullOrBlank()) {
+                            transcript = result
+                            matchResult = when (val validation = ExactPhraseValidator.validate(result, profile)) {
+                                is PhraseRecognitionResult.Accepted -> "PASS · Exact phrase recognized"
+                                PhraseRecognitionResult.NoMatch -> "NO MATCH · No usable speech detected"
+                                PhraseRecognitionResult.Uncertain -> "FAIL · Transcript did not match the expected phrase"
+                            }
+                            log(
+                                "phrase_validation_result",
+                                "result=${matchResult.substringBefore(" · ")};transcript_length=${result.length}"
+                            )
+                        } else {
+                            matchResult = "NO MATCH · No transcript returned"
+                        }
+                    }
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                errorText = error.message ?: error.javaClass.simpleName
+                status = "Voice test failed."
+                log("voice_test_failed", "type=${error.javaClass.simpleName};message=${error.message ?: "none"}", "ERROR")
+            } finally {
+                isRunning = false
+                testJob = null
+            }
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Test Lab", fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("ISOLATED TEST ENVIRONMENT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    Text("Tests run independently. They do not ring alarms, create practice sessions, or increment repetitions.", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+
+            Text("VOICE RECOGNITION", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Microphone permission")
+                        Text(if (microphoneGranted) "Granted" else "Not granted", color = if (microphoneGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                    }
+                    if (!microphoneGranted) {
+                        OutlinedButton(onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Grant microphone permission")
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Whisper model")
+                        Text(if (modelReady) "Verified" else "Not checked")
+                    }
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                modelProgress = "Checking model integrity…"
+                                runCatching {
+                                    modelReady = modelManager.isModelReady()
+                                    modelProgress = if (modelReady) "Whisper model verified" else "Model will download when test starts"
+                                }.onFailure {
+                                    modelReady = false
+                                    modelProgress = "Model check failed: ${it.message}"
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Check model") }
+                    modelProgress?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary) }
+                }
+            }
+
+            OutlinedTextField(
+                value = expectedPhrase,
+                onValueChange = { expectedPhrase = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Expected phrase") },
+                supportingText = { Text("Example: Waheguru, वाहेगुरु, or ਵਾਹਿਗੁਰੂ") },
+                singleLine = true
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("pa-IN" to "Punjabi", "hi-IN" to "Hindi", "en-US" to "English").forEach { (tag, label) ->
+                    OutlinedButton(onClick = { languageTag = tag }) {
+                        Text(if (languageTag == tag) "✓ $label" else label)
+                    }
+                }
+            }
+
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("LIVE TEST", fontWeight = FontWeight.Bold)
+                    Text(status, style = MaterialTheme.typography.bodyMedium)
+                    Text("Transcript", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                    Text(transcript, style = MaterialTheme.typography.bodyLarge)
+                    Text(matchResult, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    errorText?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    if (isRunning && modelProgress?.contains("MB") == true) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    if (isRunning) {
+                        Button(onClick = { stopTest() }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.Stop, contentDescription = null)
+                            Spacer(Modifier.height(2.dp))
+                            Text("Stop test")
+                        }
+                    } else {
+                        Button(onClick = { startTest() }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.Mic, contentDescription = null)
+                            Text("Start voice test")
+                        }
+                    }
+                }
+            }
+
+            Text("VIDEO TESTING", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Not connected yet", fontWeight = FontWeight.SemiBold)
+                    Text("A separate video test module will be added here for rendering, playback, and export checks.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}
