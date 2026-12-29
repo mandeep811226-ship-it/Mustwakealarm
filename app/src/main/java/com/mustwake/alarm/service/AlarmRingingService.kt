@@ -72,6 +72,8 @@ class AlarmRingingService : Service() {
     )
     private var volumeGuardJob: Job? = null
     private var targetStreamVolume: Int = 7
+    // Restore the user's pre-alarm volume when the ringing session ends.
+    private var originalAlarmStreamVolume: Int? = null
     private var shouldVibrate: Boolean = true
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -230,6 +232,9 @@ class AlarmRingingService : Service() {
     private fun startAudioAndVolumeLock(alarm: AlarmEntity) {
         val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+        if (originalAlarmStreamVolume == null) {
+            originalAlarmStreamVolume = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
+        }
         targetStreamVolume = ((alarm.targetVolumePercent / 100f) * maxVol)
             .roundToInt()
             .coerceIn(1, maxVol)
@@ -299,6 +304,9 @@ class AlarmRingingService : Service() {
     private fun startFallbackAudio() {
         val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+        if (originalAlarmStreamVolume == null) {
+            originalAlarmStreamVolume = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
+        }
         audioManager.setStreamVolume(AudioManager.STREAM_ALARM, maxVol, 0)
 
         releasePlayer()
@@ -426,6 +434,25 @@ class AlarmRingingService : Service() {
         exoPlayer = null
     }
 
+    private fun restoreAlarmStreamVolume() {
+        val original = originalAlarmStreamVolume ?: return
+        originalAlarmStreamVolume = null
+        runCatching {
+            val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+            audioManager.setStreamVolume(AudioManager.STREAM_ALARM, original.coerceIn(0, max), 0)
+        }.onFailure { error ->
+            MustWakeDiagnostics.record(
+                this,
+                level = "WARN",
+                category = "AUDIO",
+                event = "alarm_volume_restore_failed",
+                details = error.toString(),
+                alarmId = currentRingingAlarmId.takeIf { it >= 0 }
+            )
+        }
+    }
+
     private fun stopAlarmAndShutdown() {
         if (currentRingingAlarmId == AlarmPreviewStore.PREVIEW_ALARM_ID) {
             AlarmPreviewStore.clear(applicationContext)
@@ -434,6 +461,7 @@ class AlarmRingingService : Service() {
         isBackupMissionActive = false
         isPausedForSolving = false
         volumeGuardJob?.cancel()
+        restoreAlarmStreamVolume()
         releasePlayer()
         vibrator?.cancel()
         if (wakeLock?.isHeld == true) {
@@ -467,6 +495,7 @@ class AlarmRingingService : Service() {
         isBackupMissionActive = false
         isPausedForSolving = false
         volumeGuardJob?.cancel()
+        restoreAlarmStreamVolume()
         releasePlayer()
         vibrator?.cancel()
         if (wakeLock?.isHeld == true) {
