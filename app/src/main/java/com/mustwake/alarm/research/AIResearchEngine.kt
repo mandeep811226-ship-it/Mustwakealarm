@@ -211,7 +211,7 @@ class AIResearchWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val gemModel = inputData.getString("gemini_model") ?: "gemini-2.5-flash"
         ResearchFiles.status(c, "Collecting GitHub repository evidence…")
         val evidence = withContext(Dispatchers.IO) { GitHubEvidence.collect(owner, repo, ghKey) { ResearchFiles.status(c, it) } }
-        val seed = runCatching { context.assets.open("initial_mustwake_research.md").bufferedReader().use { it.readText() } }.getOrDefault("No initial research seed supplied.")
+        val seed = runCatching { c.assets.open("initial_mustwake_research.md").bufferedReader().use { it.readText() } }.getOrDefault("No initial research seed supplied.")
         val contextPrompt = "Audit actual repository " + owner + "/" + repo + ". Use only supplied evidence for implementation claims. Cite exact paths, commit SHAs and workflow run IDs. Separate verified facts, assumptions and unknowns. Do not recommend risky alarm changes without validating Android API contracts.\n\nUSER REQUEST:\n" + request + "\n\nUSER INITIAL RESEARCH (hypotheses to verify, not facts):\n" + seed + "\n\nREPOSITORY EVIDENCE:\n" + evidence
         val reviews = mutableListOf<Pair<String, String>>()
         if (gptKey.isNotBlank()) {
