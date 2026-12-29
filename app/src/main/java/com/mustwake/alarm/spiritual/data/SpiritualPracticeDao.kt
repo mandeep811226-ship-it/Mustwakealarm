@@ -52,6 +52,9 @@ interface SpiritualPracticeDao {
     suspend fun acceptDetectedRepetition(sessionId: String, detectedAtMillis: Long, nextDeadlineAtMillis: Long): Int
 
     @Query("UPDATE practice_sessions SET alarmRingingForNoDetection = 1, updatedAtMillis = :nowMillis WHERE sessionId = :sessionId AND noDetectionDeadlineAtMillis <= :nowMillis AND state = 'LISTENING' AND alarmRingingForNoDetection = 0")
+    @Query("UPDATE practice_sessions SET lastValidDetectionAtMillis = :detectedAtMillis, noDetectionDeadlineAtMillis = :nextDeadlineAtMillis, alarmRingingForNoDetection = 0, updatedAtMillis = :detectedAtMillis WHERE sessionId = :sessionId AND state = 'LISTENING'")
+    suspend fun recordVoiceActivity(sessionId: String, detectedAtMillis: Long, nextDeadlineAtMillis: Long): Int
+
     suspend fun claimNoDetectionRering(sessionId: String, nowMillis: Long): Int
 
     @Query("UPDATE practice_sessions SET alarmRingingForNoDetection = 0, noDetectionDeadlineAtMillis = :nextDeadlineAtMillis, updatedAtMillis = :nowMillis WHERE sessionId = :sessionId AND state = 'LISTENING'")
