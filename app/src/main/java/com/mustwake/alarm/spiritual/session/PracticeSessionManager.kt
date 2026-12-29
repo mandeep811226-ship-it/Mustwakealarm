@@ -59,6 +59,21 @@ class PracticeSessionManager(private val context: Context) {
         return false
     }
 
+    suspend fun recordVoiceActivity(sessionId: String, timeoutSeconds: Int = 15, nowMillis: Long = System.currentTimeMillis()): Boolean {
+        require(timeoutSeconds in setOf(10, 15, 20))
+        val session = dao.getSession(sessionId) ?: return false
+        if (session.state != "LISTENING") return false
+        val deadline = nowMillis + timeoutSeconds * 1_000L
+        val updated = dao.recordVoiceActivity(sessionId, nowMillis, deadline)
+        if (updated == 1) {
+            cancelDeadline(sessionId, session.alarmId)
+            scheduleDeadline(sessionId, session.alarmId, deadline)
+            notifyReringSilenced(session.alarmId)
+            return true
+        }
+        return false
+    }
+
     suspend fun markNoDetectionRering(sessionId: String, nowMillis: Long = System.currentTimeMillis()): Boolean {
         val session = dao.getSession(sessionId) ?: return false
         val claimed = dao.claimNoDetectionRering(sessionId, nowMillis)
