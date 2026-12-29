@@ -10,6 +10,9 @@ import androidx.room.RoomDatabase
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
+import com.mustwake.alarm.spiritual.data.SpiritualPracticeEntity
+import com.mustwake.alarm.spiritual.data.AlarmPracticeSettingsEntity
+import com.mustwake.alarm.spiritual.data.PracticeSessionEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -45,7 +48,7 @@ class AlarmDatabaseMigrationTest {
         legacy.close()
 
         val migrated = Room.databaseBuilder(context, AlarmDatabase::class.java, name)
-            .addMigrations(AlarmDatabase.MIGRATION_1_2, AlarmDatabase.MIGRATION_2_3, AlarmDatabase.MIGRATION_3_4, AlarmDatabase.MIGRATION_4_5)
+            .addMigrations(AlarmDatabase.MIGRATION_1_2, AlarmDatabase.MIGRATION_2_3, AlarmDatabase.MIGRATION_3_4, AlarmDatabase.MIGRATION_4_5, AlarmDatabase.MIGRATION_5_6, AlarmDatabase.MIGRATION_6_7)
             .allowMainThreadQueries().build()
         try {
             val preserved = migrated.alarmDao().getAlarmById(alarmId)
@@ -56,6 +59,44 @@ class AlarmDatabaseMigrationTest {
             assertEquals(1, preserved?.verificationMaxRounds)
             assertEquals(5, preserved?.verificationIntervalMinutes)
             assertEquals(45, preserved?.confirmationWindowSeconds)
+            assertEquals("MISSION", preserved?.wakeMethod)
+            assertEquals(15, preserved?.spiritualNoDetectionTimeoutSeconds)
+
+            val practice = SpiritualPracticeEntity(
+                id = "custom.migration-check",
+                name = "Migration Jaap",
+                displayText = "ਸਤਿਨਾਮ ਵਾਹਿਗੁਰੂ",
+                languageTag = "pa",
+                origin = "USER_CREATED",
+                createdAtMillis = 1_798_452_000_000L,
+                updatedAtMillis = 1_798_452_000_000L
+            )
+            migrated.spiritualPracticeDao().insertPractice(practice)
+            assertEquals(practice, migrated.spiritualPracticeDao().getPractice(practice.id))
+            migrated.spiritualPracticeDao().saveAlarmSettings(
+                AlarmPracticeSettingsEntity(
+                    alarmId = alarmId,
+                    practiceId = practice.id,
+                    targetMode = "COUNT",
+                    repetitionTarget = 108,
+                    durationMillis = null,
+                    noDetectionTimeoutSeconds = 15,
+                    updatedAtMillis = practice.updatedAtMillis
+                )
+            )
+            assertEquals(practice.id, migrated.spiritualPracticeDao().getAlarmSettings(alarmId)?.practiceId)
+            val session = PracticeSessionEntity(
+                sessionId = "migration-session",
+                alarmId = alarmId,
+                occurrenceId = null,
+                practiceId = practice.id,
+                state = "LISTENING",
+                acceptedRepetitions = 7,
+                sessionStartedAtMillis = practice.createdAtMillis,
+                updatedAtMillis = practice.updatedAtMillis
+            )
+            migrated.spiritualPracticeDao().saveSession(session)
+            assertEquals(7, migrated.spiritualPracticeDao().getSession(session.sessionId)?.acceptedRepetitions)
 
             val occurrence = AlarmOccurrenceEntity(
                 occurrenceId = AlarmOccurrenceEntity.stableId(alarmId, 1_798_452_000_000L),
