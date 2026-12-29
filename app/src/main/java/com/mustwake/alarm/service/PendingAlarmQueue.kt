@@ -38,8 +38,8 @@ object PendingAlarmQueue {
         val items = read(prefs.getString(KEY, null))
         if (items.isEmpty()) return null
         val next = items.removeAt(0)
-        prefs.edit().putString(KEY, write(items)).commit()
-        return next
+        val committed = prefs.edit().putString(KEY, write(items)).commit()
+        return next.takeIf { committed }
     }
 
     private fun read(raw: String?): MutableList<Item> {
