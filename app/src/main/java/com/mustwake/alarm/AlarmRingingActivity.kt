@@ -150,8 +150,15 @@ class AlarmRingingActivity : ComponentActivity() {
                                         showPostWakeVerification = true
                                     } else {
                                         withContext(Dispatchers.IO) {
-                                            AlarmDatabase.getDatabase(applicationContext).spiritualPracticeDao()
-                                                .setSessionState(sessionId, "COMPLETED", now)
+                                            val database = AlarmDatabase.getDatabase(applicationContext)
+                                            database.spiritualPracticeDao().setSessionState(sessionId, "COMPLETED", now)
+                                            occurrenceId?.let { occurrence ->
+                                                database.occurrenceDao().setState(
+                                                    occurrence,
+                                                    AlarmOccurrenceEntity.STATE_DISMISSED,
+                                                    now
+                                                )
+                                            }
                                         }
                                         startService(Intent(this@AlarmRingingActivity, AlarmRingingService::class.java).apply {
                                             action = AlarmRingingService.ACTION_STOP_ALARM
