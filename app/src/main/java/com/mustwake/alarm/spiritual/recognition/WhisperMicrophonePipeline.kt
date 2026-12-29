@@ -15,6 +15,7 @@ import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -22,6 +23,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.sqrt
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Holds one native Whisper model context for the full microphone listening session. */
 class WhisperMicrophonePipeline(
@@ -61,7 +63,9 @@ class WhisperMicrophonePipeline(
         }
         diagnostic("INFO", "whisper_context_initialized")
 
-        val queue = Channel<ShortArray>(capacity = 4)
+        val queue = Channel<ShortArray>(capacity = Channel.UNLIMITED)
+        val pendingUtterances = AtomicInteger(0)
+        val maxPendingUtterances = 8
         val capture = launch(Dispatchers.IO) {
             var record: AudioRecord? = null
             var echoCanceler: AcousticEchoCanceler? = null
@@ -187,7 +191,16 @@ class WhisperMicrophonePipeline(
                         if (utterance != null) {
                             diagnostic("INFO", "utterance_emitted", "samples=${utterance.size};duration_ms=${utterance.size * 1000L / rate}")
                             onRecognitionState("Speech captured · waiting for offline transcription")
-                            queue.send(utterance)
+                            run {
+                                val pending = pendingUtterances.incrementAndGet()
+                                if (pending <= maxPendingUtterances && queue.trySend(utterance).isSuccess) {
+                                    diagnostic("INFO", "utterance_queued", "pending=$pending")
+                                } else {
+                                    pendingUtterances.decrementAndGet()
+                                    utterance.fill(0)
+                                    diagnostic("WARN", "utterance_queue_overflow", "limit=$maxPendingUtterances")
+                                }
+                            }
                         }
                         filled = 0
                     }
