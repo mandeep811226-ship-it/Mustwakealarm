@@ -559,7 +559,7 @@ This is an approved product expansion, not a separate app. Keep the existing ala
 2. Room persistence and migration — implemented through Room schema v7 (migrations 5→6 spiritual tables and 6→7 per-alarm wake method fields).
 3. Practice management UI and alarm selection — initial implementation added; custom create/edit/delete and Mission OR Spiritual Practice selector wired.
 4. Progress and counting — manual count, count/duration/both target configuration, hide/show count, pause/resume, and elapsed progress persistence added.
-5. Offline recognition — strict on-device phrase-recognition adapter added. Phrase recognition is not yet integrated into the focus screen and no built-in profile is marked validated. Manual count remains the safe active mode.
+5. Offline recognition — on-device SpeechRecognizer is now connected to the focus screen; built-in Waheguru Simran, Satnam Waheguru, and Mool Mantar phrase profiles include Gurmukhi/Hindi/Roman accepted forms; only exact normalized phrase matches can increment. Voice activity from speech onset resets the no-detection deadline without incrementing. Unsupported devices fall back to manual counting. This is an integration prototype, NOT yet validated for Punjabi language-pack availability, pronunciation accuracy, false positives, or OEM microphone behavior.
 6. Audio — local file selection and Media3 playback added. A bundled instrumental library is still pending; do not claim it exists until actual assets are packaged.
 7. Session engine — durable Room session state, timeout deadline scheduling, duplicate claim protection, voice-activity monitor and alarm re-ring/silence actions added. Device-level timing and foreground microphone behavior still require final verification.
 8. Focus UI — initial distraction-free focus screen with manual counting, count visibility, pause/resume, timer, local playback and I'M AWAKE handoff added.
@@ -568,10 +568,14 @@ This is an approved product expansion, not a separate app. Keep the existing ala
 
 ### Known remaining work (do not silently mark complete)
 
-- Integrate validated phrase recognition into the focus session and provide a safe profile-validation workflow.
+- Validate the integrated phrase-recognition profiles on real devices, confirm Punjabi (pa-IN) offline model availability, measure false positives/missed phrases, and add a guided profile-validation workflow before advertising voice counting as validated.
 - Provide a packaged built-in ambience/instrumental library.
 - Verify voice-activity threshold, echo cancellation, microphone foreground service restrictions, and timeout precision on real Android devices/OEMs.
 - Verify alarm preview does not start a real spiritual session.
 - Ensure recovery after process death/reboot preserves session state and re-arms deadlines.
 - Ensure post-wake verification completion closes the spiritual session.
 - Run full Stage 10 verification and inspect the generated APK; a successful CI run alone is not proof of correct real-device behavior.
+
+- 2026-12-29: Fixed spiritual completion handoff so the original ringing service is stopped immediately when the user confirms I'M AWAKE, while the independent post-wake verification schedule remains active. Commit: `e124071`.
+- 2026-12-29: Connected the existing on-device SpeechRecognizer adapter to the Spiritual Practice focus screen. Added phrase allowlists for built-in Waheguru Simran, Satnam Waheguru and Mool Mantar in Gurmukhi/Hindi/Roman forms; only exact normalized matches call the repetition-acceptance path. Speech onset resets the no-detection deadline but does not increment count. Removed the competing AudioRecord monitor from the active recognition path; unsupported on-device recognizer devices retain manual fallback. Commits: `c8e7d60`, `03f9063`, `fa860bb`, `83b1bb9`, `f54376d`.
+- Validation still pending: CI run #392 and real-device offline Punjabi recognition, false-positive/missed-phrase testing, alarm stop/verification handoff timing, and full Stage 10 regression. Do not describe voice recognition as validated until these pass.
