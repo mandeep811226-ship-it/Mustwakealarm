@@ -92,6 +92,7 @@ class AlarmRingingActivity : ComponentActivity() {
                     var missionProgress by remember { mutableStateOf<MissionProgress?>(null) }
                     var spiritualPractice by remember { mutableStateOf<com.mustwake.alarm.spiritual.data.SpiritualPracticeEntity?>(null) }
                     var showPostWakeVerification by remember { mutableStateOf(false) }
+                    var spiritualSessionId by remember { mutableStateOf<String?>(null) }
 
                     LaunchedEffect(alarmId) {
                         alarm = if (alarmId == AlarmPreviewStore.PREVIEW_ALARM_ID) {
@@ -126,6 +127,7 @@ class AlarmRingingActivity : ComponentActivity() {
                             alarm = alarm!!,
                             practice = spiritualPractice!!,
                             onConfirmAwake = { sessionId ->
+                                spiritualSessionId = sessionId
                                 lifecycleScope.launch {
                                     val currentAlarm = alarm!!
                                     val now = System.currentTimeMillis()
@@ -168,6 +170,12 @@ class AlarmRingingActivity : ComponentActivity() {
                             onLeaveVerification = { finish() },
                             onAlarmDismissed = {
                                 lifecycleScope.launch {
+                                    spiritualSessionId?.let { sessionId ->
+                                        withContext(Dispatchers.IO) {
+                                            AlarmDatabase.getDatabase(applicationContext).spiritualPracticeDao()
+                                                .setSessionState(sessionId, "COMPLETED", System.currentTimeMillis())
+                                        }
+                                    }
                                     val completedOccurrenceId = occurrenceId
                                     MustWakeDiagnostics.record(
                                         applicationContext,
