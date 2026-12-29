@@ -51,7 +51,34 @@ class Pcm16UtteranceSegmenterTest {
             if (result != null) emitted = result
         }
         assertTrue(emitted != null)
-        assertTrue(emitted!!.size <= 12_000 * 16)
+        assertTrue(emitted!!.size <= 30_000 * 16)
+    }
+
+
+    @Test
+    fun detectsQuieterSpeechBelowThePreviousFixedThreshold() {
+        val quietSegmenter = Pcm16UtteranceSegmenter()
+        repeat(20) { assertNull(quietSegmenter.acceptFrame(silence())) }
+        repeat(12) { assertNull(quietSegmenter.acceptFrame(quietVoice())) }
+        repeat(30) { assertNull(quietSegmenter.acceptFrame(silence())) }
+        val utterance = quietSegmenter.acceptFrame(silence())
+        assertTrue("Quiet speech should produce an utterance", utterance != null)
+    }
+
+    @Test
+    fun supportsLongFullPracticePhrasesUpToThirtySeconds() {
+        val longSegmenter = Pcm16UtteranceSegmenter()
+        var emitted: ShortArray? = null
+        repeat(1_500) {
+            val result = longSegmenter.acceptFrame(voice())
+            if (result != null) emitted = result
+        }
+        assertTrue("A 30-second phrase must not be truncated at 12 seconds", emitted != null)
+        assertEquals(30_000 * 16, emitted!!.size)
+    }
+
+    private fun quietVoice(): ShortArray = ShortArray(Pcm16UtteranceSegmenter.SAMPLES_PER_FRAME) { index ->
+        if (index % 2 == 0) 500 else -500
     }
 
     private fun silence() = ShortArray(Pcm16UtteranceSegmenter.SAMPLES_PER_FRAME)
