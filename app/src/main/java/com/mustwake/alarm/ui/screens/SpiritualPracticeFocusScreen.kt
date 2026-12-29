@@ -282,11 +282,15 @@ fun SpiritualPracticeFocusScreen(
                     }
                     PhraseRecognitionResult.NoMatch -> {
                         logDiagnostic("INFO", "phrase_validation_no_match")
-                        recognitionStatus = "Listening. Only the complete selected phrase will count."
+                        scope.launch(Dispatchers.Main.immediate) {
+                            recognitionStatus = "No usable speech text detected. Keep speaking clearly."
+                        }
                     }
                     PhraseRecognitionResult.Uncertain -> {
                         logDiagnostic("WARN", "phrase_validation_uncertain")
-                        recognitionStatus = "Phrase was unclear. Count unchanged. Try once more."
+                        scope.launch(Dispatchers.Main.immediate) {
+                            recognitionStatus = "Phrase did not match completely. Count unchanged. Try once more."
+                        }
                     }
                 }
             }, onListening = {
