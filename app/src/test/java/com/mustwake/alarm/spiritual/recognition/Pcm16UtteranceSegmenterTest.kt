@@ -60,7 +60,7 @@ class Pcm16UtteranceSegmenterTest {
         val quietSegmenter = Pcm16UtteranceSegmenter()
         repeat(20) { assertNull(quietSegmenter.acceptFrame(silence())) }
         repeat(12) { assertNull(quietSegmenter.acceptFrame(quietVoice())) }
-        repeat(30) { assertNull(quietSegmenter.acceptFrame(silence())) }
+        repeat(29) { assertNull(quietSegmenter.acceptFrame(silence())) }
         val utterance = quietSegmenter.acceptFrame(silence())
         assertTrue("Quiet speech should produce an utterance", utterance != null)
     }
