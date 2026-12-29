@@ -176,7 +176,7 @@ class PracticeSessionManager(private val context: Context) {
             action = com.mustwake.alarm.service.AlarmRingingService.ACTION_SPIRITUAL_DETECTION_RESUMED
             putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
         }
-        runCatching { appContext.startForegroundService(intent) }
+        runCatching { appContext.startService(intent) }
     }
 
     companion object {
