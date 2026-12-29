@@ -1,0 +1,130 @@
+package com.mustwake.alarm.ui.screens
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.mustwake.alarm.spiritual.catalog.BuiltInPracticeCatalog
+import com.mustwake.alarm.spiritual.data.SpiritualPracticeDao
+import com.mustwake.alarm.spiritual.data.SpiritualPracticeEntity
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
+    val savedPractices by dao.observePractices().collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    val now = remember { System.currentTimeMillis() }
+    LaunchedEffect(Unit) {
+        BuiltInPracticeCatalog.practices.forEach { practice ->
+            dao.insertBuiltInIfMissing(SpiritualPracticeEntity(
+                id = practice.id.value, name = practice.name, displayText = practice.displayText,
+                languageTag = practice.languageTag, origin = "BUILT_IN",
+                countingMode = "MANUAL", targetMode = "COUNT", repetitionTarget = 108,
+                noDetectionTimeoutSeconds = 15, createdAtMillis = now, updatedAtMillis = now
+            ))
+        }
+    }
+    var showEditor by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<SpiritualPracticeEntity?>(null) }
+    var name by remember { mutableStateOf("") }
+    var mantra by remember { mutableStateOf("") }
+    var language by remember { mutableStateOf("pa") }
+    fun openEditor(item: SpiritualPracticeEntity? = null) {
+        editing = item
+        name = item?.name.orEmpty()
+        mantra = item?.displayText.orEmpty()
+        language = item?.languageTag ?: "pa"
+        showEditor = true
+    }
+    Scaffold(topBar = {
+        TopAppBar(title = { Text("Spiritual Practices") }, navigationIcon = {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+        }, actions = {
+            IconButton(onClick = { openEditor() }) { Icon(Icons.Default.Add, contentDescription = "Create practice") }
+        })
+    }) { padding ->
+        LazyColumn(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item { Text("Built-in practices", style = MaterialTheme.typography.titleMedium) }
+            items(BuiltInPracticeCatalog.practices, key = { it.id.value }) { practice ->
+                Card(shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                        Text(practice.name, style = MaterialTheme.typography.titleMedium)
+                        Text(practice.displayText, style = MaterialTheme.typography.headlineSmall)
+                        Text("Manual counting • Voice recognition only after validation", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("My practices", style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = { openEditor() }) { Icon(Icons.Default.Add, null); Text("Create") }
+                }
+            }
+            items(savedPractices.filter { it.origin == "USER_CREATED" }, key = { it.id }) { custom ->
+                Card(shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(Modifier.weight(1f)) {
+                                Text(custom.name, style = MaterialTheme.typography.titleMedium)
+                                Text(custom.displayText, style = MaterialTheme.typography.headlineSmall)
+                                Text("Custom practice • " + custom.languageTag, style = MaterialTheme.typography.bodySmall)
+                            }
+                            IconButton(onClick = { scope.launch { dao.deleteCustomPractice(custom.id) } }) {
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "Delete practice")
+                            }
+                        }
+                        TextButton(onClick = { openEditor(custom) }) { Text("Edit") }
+                    }
+                }
+            }
+            item {
+                Button(onClick = { openEditor() }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Add, null); Text("Create your own practice")
+                }
+            }
+        }
+    }
+    if (showEditor) {
+        AlertDialog(onDismissRequest = { showEditor = false },
+            title = { Text(if (editing == null) "Create your practice" else "Edit practice") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(name, { name = it }, label = { Text("Practice name") }, singleLine = true)
+                    OutlinedTextField(mantra, { mantra = it }, label = { Text("Mantra / Jaap text") }, minLines = 2)
+                    OutlinedTextField(language, { language = it }, label = { Text("Language tag (pa, hi, sa, en)") }, singleLine = true)
+                    Text("Voice recognition is not enabled automatically. Use manual counting until a matching offline recognition profile is validated.", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = name.isNotBlank() && mantra.isNotBlank() && language.isNotBlank(), onClick = {
+                    val timestamp = System.currentTimeMillis()
+                    val previous = editing
+                    val entity = SpiritualPracticeEntity(
+                        id = previous?.id ?: ("custom." + UUID.randomUUID().toString()),
+                        name = name.trim(), displayText = mantra.trim(), languageTag = language.trim(),
+                        origin = "USER_CREATED", countingMode = previous?.countingMode ?: "MANUAL",
+                        targetMode = previous?.targetMode ?: "COUNT", repetitionTarget = previous?.repetitionTarget ?: 108,
+                        durationMillis = previous?.durationMillis, recognitionProfileId = null,
+                        voiceRecognitionValidated = false, countVisible = previous?.countVisible ?: true,
+                        audioMode = previous?.audioMode ?: "NONE", audioUri = previous?.audioUri,
+                        noDetectionTimeoutSeconds = previous?.noDetectionTimeoutSeconds ?: 15,
+                        createdAtMillis = previous?.createdAtMillis ?: timestamp, updatedAtMillis = timestamp
+                    )
+                    scope.launch { if (previous == null) dao.insertPractice(entity) else dao.updatePractice(entity) }
+                    showEditor = false
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { showEditor = false }) { Text("Cancel") } }
+        )
+    }
+}
