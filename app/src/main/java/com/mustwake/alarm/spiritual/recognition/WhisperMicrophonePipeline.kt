@@ -49,6 +49,8 @@ class WhisperMicrophonePipeline(
         onRecognitionState: (String) -> Unit = {},
         onAudioLevel: (rms: Double, peak: Int, voicedFrames: Int, totalFrames: Int) -> Unit = { _, _, _, _ -> }
     ): Nothing = coroutineScope {
+        val whisperLanguage = WhisperLanguageTag.toWhisperCode(languageTag)
+        diagnostic("INFO", "whisper_language_validated", "language=$whisperLanguage")
         val permissionGranted =
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
                 PackageManager.PERMISSION_GRANTED
@@ -273,7 +275,7 @@ class WhisperMicrophonePipeline(
                 onRecognitionState("Transcribing captured speech offline…")
                 val startedAt = SystemClock.elapsedRealtime()
                 val transcript = withContext(NonCancellable + Dispatchers.Default) {
-                    native.transcribeNative(nativeContext, utterance, languageTag.substringBefore('-').ifBlank { "auto" })
+                    native.transcribeNative(nativeContext, utterance, whisperLanguage)
                 }
                 diagnostic("INFO", "whisper_transcription_completed", "duration_ms=${SystemClock.elapsedRealtime() - startedAt};transcript_present=${!transcript.isNullOrBlank()};transcript_length=${transcript?.length ?: 0}")
                 withContext(NonCancellable) {
