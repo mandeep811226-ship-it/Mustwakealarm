@@ -180,9 +180,9 @@ fun SpiritualPracticeFocusScreen(
     LaunchedEffect(session?.sessionId, complete) {
         val current = session
         if (complete && current != null && current.state != "TARGET_COMPLETED") {
-            val updated = current.copy(state = "TARGET_COMPLETED", updatedAtMillis = System.currentTimeMillis())
-            session = updated
-            dao.saveSession(updated)
+            val now = System.currentTimeMillis()
+            dao.setSessionState(current.sessionId, "TARGET_COMPLETED", now)
+            session = dao.getSession(current.sessionId) ?: current.copy(state = "TARGET_COMPLETED", updatedAtMillis = now)
         }
     }
 
@@ -193,9 +193,8 @@ fun SpiritualPracticeFocusScreen(
             elapsedMillis = accumulatedMillis + (now - segmentStartedAt).coerceAtLeast(0L)
             val current = session
             if (current != null) {
-                val updated = current.copy(elapsedPracticeMillis = elapsedMillis, updatedAtMillis = now)
-                session = updated
-                dao.saveSession(updated)
+                dao.updateElapsedTime(current.sessionId, elapsedMillis, now)
+                session = current.copy(elapsedPracticeMillis = elapsedMillis, updatedAtMillis = now)
             }
         }
     }
@@ -250,7 +249,7 @@ fun SpiritualPracticeFocusScreen(
                         session?.let { current ->
                             val updated = current.copy(state = "PAUSED", elapsedPracticeMillis = elapsedMillis, updatedAtMillis = now)
                             session = updated
-                            scope.launch { dao.saveSession(updated) }
+                            scope.launch { dao.updateElapsedTimeAndState(current.sessionId, elapsedMillis, "PAUSED", now) }
                         }
                         audioPlayer.pause()
                         session?.let { current ->
@@ -265,7 +264,7 @@ fun SpiritualPracticeFocusScreen(
                             val updated = current.copy(state = "LISTENING", updatedAtMillis = now)
                             session = updated
                             scope.launch {
-                                dao.saveSession(updated)
+                                dao.setSessionState(current.sessionId, "LISTENING", now)
                                 if (voicePermissionGranted) {
                                     PracticeSessionManager(context).resume(current.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
                                 }
