@@ -9,6 +9,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -26,6 +28,8 @@ object MustWakeDiagnostics {
     private const val TAG = "MustWakeDiagnostics"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val writesSinceTrim = AtomicInteger(0)
+    private val writeMutex = Mutex()
+    private val eventSequence = java.util.concurrent.atomic.AtomicLong(0L)
 
     fun record(
         context: Context,
@@ -39,18 +43,21 @@ object MustWakeDiagnostics {
         val safeLevel = level.uppercase(Locale.ROOT).take(10)
         val safeCategory = category.take(48)
         val safeEvent = event.take(120)
-        val safeDetails = sanitizeDetails(details)
+        val timestampMillis = System.currentTimeMillis()
+        val sequence = eventSequence.incrementAndGet()
+        val safeDetails = sanitizeDetails("sequence=$sequence; $details")
         when (safeLevel) {
             "ERROR" -> Log.e(TAG, "$safeCategory/$safeEvent: $safeDetails")
             "WARN" -> Log.w(TAG, "$safeCategory/$safeEvent: $safeDetails")
             else -> Log.i(TAG, "$safeCategory/$safeEvent: $safeDetails")
         }
         scope.launch {
-            runCatching {
+            writeMutex.withLock {
+                runCatching {
                 val dao = AlarmDatabase.getDatabase(context.applicationContext).diagnosticEventDao()
                 dao.insert(
                     DiagnosticEventEntity(
-                        timestampMillis = System.currentTimeMillis(),
+                        timestampMillis = timestampMillis,
                         level = safeLevel,
                         category = safeCategory,
                         event = safeEvent,
@@ -65,7 +72,8 @@ object MustWakeDiagnostics {
                     dao.deleteOlderThan(cutoff)
                     dao.keepNewest(MAX_EVENTS)
                 }
-            }.onFailure { Log.e(TAG, "Could not persist diagnostic event", it) }
+                }.onFailure { Log.e(TAG, "Could not persist diagnostic event", it) }
+            }
         }
     }
 
@@ -101,7 +109,7 @@ object MustWakeDiagnostics {
         return buildString {
             val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
             appendLine("MustWake diagnostic report")
-            appendLine("Format: MustWake-Events-v1")
+            appendLine("Format: MustWake-Events-v2")
             appendLine("Generated: ${formatter.format(Date())}")
             appendLine("Window: last ${days.coerceIn(1L, RETENTION_DAYS)} days")
             appendLine("Records: ${rows.size}")
@@ -110,6 +118,8 @@ object MustWakeDiagnostics {
             appendLine("Android: SDK ${Build.VERSION.SDK_INT}; release=${Build.VERSION.RELEASE}")
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("Timezone: ${java.util.TimeZone.getDefault().id}")
+            appendLine("Ordering: event sequence is assigned when record() is called; writes are serialized.")
+            appendLine("Privacy: transcript text and content URIs are not intentionally stored by Simran diagnostics.")
             appendLine("------------------------------------------------------------")
             rows.forEach { row ->
                 append(formatter.format(Date(row.timestampMillis)))
