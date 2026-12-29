@@ -63,7 +63,16 @@ class OfflinePhraseRecognitionEngine(
     private var recognizer: SpeechRecognizer? = null
     private var listening = false
     private var lastAcceptedAtMillis = 0L
-    private val languageCandidates = (listOf(profile.languageTag) + listOf("pa-IN", "pa", "hi-IN", "en-IN")).distinct()
+    private val languageCandidates = run {
+        val baseLanguage = profile.languageTag.substringBefore('-').lowercase(Locale.ROOT)
+        val fallbacks = when (baseLanguage) {
+            "pa" -> listOf("pa-IN", "pa", "hi-IN", "en-IN")
+            "hi" -> listOf("hi-IN", "hi", "pa-IN", "en-IN")
+            "en" -> listOf("en-IN", "en-US", "en", "hi-IN", "pa-IN")
+            else -> listOf("hi-IN", "pa-IN", "en-IN")
+        }
+        (listOf(profile.languageTag, baseLanguage) + fallbacks).distinct()
+    }
     private var languageCandidateIndex = 0
     private var modelDownloadRequested = false
     private val activeLanguageTag: String get() = languageCandidates[languageCandidateIndex.coerceIn(languageCandidates.indices)]
