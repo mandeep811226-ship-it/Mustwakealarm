@@ -246,7 +246,16 @@ fun SpiritualPracticeFocusScreen(
             logDiagnostic("INFO", "whisper_model_ready", "modelPathAvailable=true")
             recognitionStatus = "Starting microphone…"
             logDiagnostic("INFO", "microphone_pipeline_start_requested", "language=${profile.languageTag}")
-            WhisperMicrophonePipeline(context).listen(modelPath, profile.languageTag, onTranscript = { transcript ->
+            WhisperMicrophonePipeline(context).listen(
+                modelPath = modelPath,
+                languageTag = profile.languageTag,
+                onRecognitionState = { state ->
+                    scope.launch(Dispatchers.Main.immediate) {
+                        recognitionStatus = state
+                    }
+                    logDiagnostic("INFO", "recognition_state", "state=$state")
+                },
+                onTranscript = { transcript ->
                 logDiagnostic("INFO", "whisper_transcript_received", "transcriptPresent=${!transcript.isNullOrBlank()}; transcriptLength=${transcript?.length ?: 0}")
                 when (val result = ExactPhraseValidator.validate(transcript, profile)) {
                     is PhraseRecognitionResult.Accepted -> {
