@@ -1,0 +1,66 @@
+name: MustWake Engineering Evidence
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: mustwake-evidence-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build redacted repository evidence bundle
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+        run: |
+          set -euo pipefail
+          mkdir -p mustwake-evidence
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "$HEAD_SHA" ]; then
+            BASE_SHA="$(git rev-parse "$HEAD_SHA^")"
+          fi
+          printf '%s\n' "$HEAD_SHA" > mustwake-evidence/head-sha.txt
+          printf '%s\n' "$BASE_SHA" > mustwake-evidence/base-sha.txt
+          printf '%s\n' "$PR_NUMBER" > mustwake-evidence/pr-number.txt
+          git diff --name-status "$BASE_SHA" "$HEAD_SHA" > mustwake-evidence/changed-files.txt
+          git diff --stat "$BASE_SHA" "$HEAD_SHA" > mustwake-evidence/diff-stat.txt
+          git diff --no-ext-diff --unified=3 "$BASE_SHA" "$HEAD_SHA" > mustwake-evidence/change.patch
+          {
+            echo '{'
+            echo '  "schema_version": 1,'
+            printf '  "repository": "%s",\n' "$GITHUB_REPOSITORY"
+            printf '  "commit": "%s",\n' "$HEAD_SHA"
+            printf '  "base_commit": "%s",\n' "$BASE_SHA"
+            printf '  "pull_request": "%s",\n' "$PR_NUMBER"
+            printf '  "created_at_utc": "%s",\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            printf '  "changed_files": %s\n' "$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" | python3 -c 'import json,sys; print(json.dumps([x.rstrip() for x in sys.stdin]))')"
+            echo '}'
+          } > mustwake-evidence/manifest.json
+          # Fail closed if common credential patterns are present in the patch.
+          if grep -Eiq '(sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{30,}|BEGIN (RSA|OPENSSH|EC) PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{20,})' mustwake-evidence/change.patch; then
+            echo 'Potential secret found in diff; refusing to publish evidence artifact.'
+            exit 1
+          fi
+
+      - name: Upload evidence bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: mustwake-engineering-evidence-${{ github.run_id }}
+          path: mustwake-evidence/
+          if-no-files-found: error
+          retention-days: 7

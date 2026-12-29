@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mustwake.app/schemas/engineering-event-v1.json",
+  "title": "MustWake Engineering Event",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "event_id",
+    "timestamp_utc",
+    "app_version",
+    "git_commit",
+    "category",
+    "event",
+    "result"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "event_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "timestamp_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "app_version": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "git_commit": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 40
+    },
+    "session_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 80
+    },
+    "feature": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "category": {
+      "enum": [
+        "user_action",
+        "alarm",
+        "audio_capture",
+        "vad",
+        "segmentation",
+        "transcription",
+        "phrase_validation",
+        "verification",
+        "database",
+        "lifecycle",
+        "performance",
+        "crash",
+        "network",
+        "security",
+        "test"
+      ]
+    },
+    "event": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "result": {
+      "enum": [
+        "success",
+        "failure",
+        "rejected",
+        "skipped",
+        "started",
+        "completed",
+        "unknown"
+      ]
+    },
+    "duration_ms": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "correlation_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 80
+    },
+    "attributes": {
+      "type": "object",
+      "maxProperties": 40,
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "integer",
+          "boolean",
+          "null"
+        ]
+      }
+    },
+    "privacy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contains_audio": {
+          "type": "boolean"
+        },
+        "contains_transcript": {
+          "type": "boolean"
+        },
+        "contains_personal_data": {
+          "type": "boolean"
+        },
+        "upload_allowed": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}
