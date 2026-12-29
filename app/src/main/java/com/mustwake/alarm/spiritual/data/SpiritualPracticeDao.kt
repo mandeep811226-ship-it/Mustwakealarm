@@ -69,9 +69,9 @@ interface SpiritualPracticeDao {
     @Query("UPDATE practice_sessions SET state = :state, updatedAtMillis = :nowMillis WHERE sessionId = :sessionId")
     suspend fun setSessionState(sessionId: String, state: String, nowMillis: Long): Int
 
-    @Query("SELECT * FROM practice_sessions WHERE state IN ('CREATED','LISTENING','PAUSED','INTERRUPTED','TARGET_COMPLETED','AWAITING_AWAKE_CONFIRMATION') ORDER BY updatedAtMillis DESC")
     @Query("SELECT * FROM practice_sessions WHERE alarmId = :alarmId AND state = 'AWAITING_AWAKE_CONFIRMATION' ORDER BY updatedAtMillis DESC LIMIT 1")
     suspend fun getAwaitingAwakeSession(alarmId: Int): PracticeSessionEntity?
 
+    @Query("SELECT * FROM practice_sessions WHERE state IN ('CREATED','LISTENING','PAUSED','INTERRUPTED','TARGET_COMPLETED','AWAITING_AWAKE_CONFIRMATION') ORDER BY updatedAtMillis DESC")
     suspend fun getRecoverableSessions(): List<PracticeSessionEntity>
 }
