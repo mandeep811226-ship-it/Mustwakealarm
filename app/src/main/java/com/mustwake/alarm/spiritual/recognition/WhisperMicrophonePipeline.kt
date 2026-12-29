@@ -42,7 +42,8 @@ class WhisperMicrophonePipeline(
         modelPath: String,
         languageTag: String,
         onTranscript: (String?) -> Unit,
-        onListening: () -> Unit = {}
+        onListening: () -> Unit = {},
+        onAudioLevel: (rms: Double, peak: Int, voicedFrames: Int, totalFrames: Int) -> Unit = { _, _, _, _ -> }
     ): Nothing = coroutineScope {
         val permissionGranted =
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
@@ -194,6 +195,7 @@ class WhisperMicrophonePipeline(
                         val rms = if (samplesSinceReport > 0) {
                             sqrt(sumSquares / samplesSinceReport)
                         } else 0.0
+                        onAudioLevel(rms, peak, voicedFramesSinceReport.toInt(), framesSinceReport.toInt())
                         diagnostic(
                             "INFO",
                             "audio_capture_level",
@@ -238,6 +240,9 @@ class WhisperMicrophonePipeline(
                             languageTag.substringBefore('-').ifBlank { "auto" }
                         )
                     }
+                } catch (error: Throwable) {
+                    diagnostic("ERROR", "whisper_transcription_failed", "type=${error.javaClass.simpleName};message=${error.message ?: "none"}")
+                    throw error
                 } finally {
                     utterance.fill(0)
                 }
