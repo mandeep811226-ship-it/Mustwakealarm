@@ -47,7 +47,11 @@ data class AlarmEntity(
     val verificationMode: String = "PERSISTENT",
     val verificationMaxRounds: Int = 4,
     val verificationIntervalMinutes: Int = 5,
-    val confirmationWindowSeconds: Int = 45
+    val confirmationWindowSeconds: Int = 45,
+    // Exactly one wake method is selected for each alarm.
+    val wakeMethod: String = "MISSION",
+    val spiritualPracticeId: String? = null,
+    val spiritualNoDetectionTimeoutSeconds: Int = 15
 ) {
     fun getFormattedTime(): String {
         val amPm = if (hour < 12) "AM" else "PM"
