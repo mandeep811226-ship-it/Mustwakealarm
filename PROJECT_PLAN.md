@@ -596,4 +596,6 @@ Source: *MustWake engineering and AI audit* (13 pages), scoped by the report to 
 
 AI direction retained from the audit: no chatbot or cloud speech in the alarm path. Recognition remains a replaceable local input; deterministic app rules own counting, deadlines, re-ring and dismissal. Punjabi offline accuracy remains unmeasured and must not be represented as validated.
 
+- Follow-up pause hardening: Spiritual Practice pause is now capped at 60 seconds. The durable pause deadline is re-armed in AlarmManager, recovered after process restart, and the timeout receiver can claim a re-ring while the session is PAUSED. This replaces the previous unlimited pause/snooze path in the practice session manager. Device timing remains unverified.
+
 **Verification status:** Per user instruction, CI has not been run during implementation. No build, unit test, instrumentation test, emulator test, or physical-device test has been run for this branch. The final consolidated CI/build step remains pending after implementation work.
