@@ -27,6 +27,7 @@ import com.mustwake.alarm.service.AlarmScheduler
 import com.mustwake.alarm.service.WakeVerificationStore
 import com.mustwake.alarm.service.WakeProtectionPolicy
 import com.mustwake.alarm.ui.screens.DiagnosticsScreen
+import com.mustwake.alarm.ui.screens.TestLabScreen
 import com.mustwake.alarm.ui.screens.EditAlarmScreen
 import com.mustwake.alarm.ui.screens.HomeScreen
 import com.mustwake.alarm.ui.screens.PermissionSetupScreen
@@ -163,6 +164,7 @@ fun MustWakeAppContent(
     }
 
     var showDiagnostics by remember { mutableStateOf(false) }
+    var showTestLab by remember { mutableStateOf(false) }
     var showSpiritualPractices by remember { mutableStateOf(false) }
     var editingAlarm by remember { mutableStateOf<AlarmEntity?>(null) }
     var isCreatingNew by remember { mutableStateOf(false) }
@@ -194,6 +196,9 @@ fun MustWakeAppContent(
                 dao = practiceDao,
                 onBack = { showSpiritualPractices = false }
             )
+        }
+        showTestLab -> {
+            TestLabScreen(onBack = { showTestLab = false })
         }
         showDiagnostics -> {
             DiagnosticsScreen(onBack = { showDiagnostics = false })
@@ -297,6 +302,7 @@ fun MustWakeAppContent(
                 themeMode = themeMode,
                 onThemeModeChange = onThemeModeChange,
                 onOpenDiagnosticsClick = { showDiagnostics = true },
+                onOpenTestLabClick = { showTestLab = true },
                 onOpenSpiritualPracticesClick = { showSpiritualPractices = true },
                 onOpenPermissionsClick = {
                     isFirstLaunchOnboarding = false
