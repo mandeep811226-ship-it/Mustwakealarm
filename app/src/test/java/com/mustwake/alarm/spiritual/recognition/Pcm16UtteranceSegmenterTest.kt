@@ -12,9 +12,11 @@ class Pcm16UtteranceSegmenterTest {
     fun emitsOnlyAfterSpeechAndTrailingSilence() {
         repeat(10) { assertNull(segmenter.acceptFrame(silence())) }
         repeat(12) { assertNull(segmenter.acceptFrame(voice())) }
-        repeat(29) { assertNull(segmenter.acceptFrame(silence())) }
+        repeat(24) { assertNull(segmenter.acceptFrame(silence())) }
         val utterance = segmenter.acceptFrame(silence())
-        assertEquals(52 * Pcm16UtteranceSegmenter.SAMPLES_PER_FRAME, utterance?.size)
+        // The default trailing-silence window is 500 ms (25 frames).
+        // Ten pre-roll frames + twelve speech frames + twenty-five silence frames.
+        assertEquals(47 * Pcm16UtteranceSegmenter.SAMPLES_PER_FRAME, utterance?.size)
     }
 
     @Test
@@ -77,9 +79,14 @@ class Pcm16UtteranceSegmenterTest {
         val quietSegmenter = Pcm16UtteranceSegmenter()
         repeat(20) { assertNull(quietSegmenter.acceptFrame(silence())) }
         repeat(12) { assertNull(quietSegmenter.acceptFrame(quietVoice())) }
-        repeat(29) { assertNull(quietSegmenter.acceptFrame(silence())) }
+        repeat(24) { assertNull(quietSegmenter.acceptFrame(silence())) }
         val utterance = quietSegmenter.acceptFrame(silence())
         assertTrue("Quiet speech should produce an utterance", utterance != null)
+        // Twenty pre-roll frames are capped to the configured 300 ms (15 frames).
+        assertEquals(
+            (15 + 12 + 25) * Pcm16UtteranceSegmenter.SAMPLES_PER_FRAME,
+            utterance!!.size
+        )
     }
 
     @Test
