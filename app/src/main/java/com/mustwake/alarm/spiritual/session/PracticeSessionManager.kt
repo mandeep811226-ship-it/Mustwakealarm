@@ -84,8 +84,12 @@ class PracticeSessionManager(private val context: Context) {
 
     suspend fun pause(sessionId: String, nowMillis: Long = System.currentTimeMillis()) {
         val session = dao.getSession(sessionId) ?: return
-        dao.setSessionState(sessionId, "PAUSED", nowMillis)
+        // Pause is a short break, not an unlimited snooze. Keep a durable
+        // deadline so the alarm re-rings if the user leaves the practice paused.
+        val deadline = nowMillis + MAX_PAUSE_MILLIS
+        dao.resumeSession(sessionId, "PAUSED", deadline, nowMillis)
         cancelDeadline(sessionId, session.alarmId)
+        scheduleDeadline(sessionId, session.alarmId, deadline)
     }
 
     suspend fun resume(sessionId: String, timeoutSeconds: Int = 15, nowMillis: Long = System.currentTimeMillis()) {
@@ -99,7 +103,7 @@ class PracticeSessionManager(private val context: Context) {
 
     suspend fun recoverDeadlines() {
         dao.getRecoverableSessions()
-            .filter { it.state == "LISTENING" && it.noDetectionDeadlineAtMillis != null }
+            .filter { it.state in setOf("LISTENING", "PAUSED") && it.noDetectionDeadlineAtMillis != null }
             .forEach { session ->
                 scheduleDeadline(session.sessionId, session.alarmId, session.noDetectionDeadlineAtMillis!!)
             }
@@ -153,6 +157,7 @@ class PracticeSessionManager(private val context: Context) {
     }
 
     companion object {
+        private const val MAX_PAUSE_MILLIS = 60_000L
         const val ACTION_NO_DETECTION_DEADLINE = "com.mustwake.alarm.spiritual.NO_DETECTION_DEADLINE"
         const val EXTRA_SESSION_ID = "spiritual_session_id"
     }

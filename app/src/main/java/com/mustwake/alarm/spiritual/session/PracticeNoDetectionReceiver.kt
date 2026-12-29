@@ -21,7 +21,7 @@ class PracticeNoDetectionReceiver : BroadcastReceiver() {
             try {
                 val dao = AlarmDatabase.getDatabase(context).spiritualPracticeDao()
                 val session = dao.getSession(sessionId) ?: return@launch
-                if (session.alarmId != alarmId || session.state != "LISTENING") return@launch
+                if (session.alarmId != alarmId || session.state !in setOf("LISTENING", "PAUSED")) return@launch
                 if (session.noDetectionDeadlineAtMillis == null ||
                     session.noDetectionDeadlineAtMillis > System.currentTimeMillis()
                 ) return@launch
