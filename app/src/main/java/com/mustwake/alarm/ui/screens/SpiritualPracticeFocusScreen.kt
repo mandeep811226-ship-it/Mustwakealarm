@@ -87,7 +87,7 @@ fun SpiritualPracticeFocusScreen(
     val audioPlayer = remember { SpiritualAudioPlayer(context) }
     var session by remember { mutableStateOf<PracticeSessionEntity?>(null) }
     var count by remember { mutableIntStateOf(0) }
-    var countVisible by remember { mutableStateOf(false) }
+    var countVisible by remember { mutableStateOf(practice.countVisible) }
     var isListening by remember { mutableStateOf(false) }
     var elapsedMillis by remember { mutableLongStateOf(0L) }
     var segmentStartedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
