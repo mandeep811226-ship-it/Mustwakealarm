@@ -117,6 +117,26 @@ private object GitHubEvidence {
         val commits = ResearchHttp.call(base + "/commits?per_page=20", token, github = true)
         val runs = ResearchHttp.call(base + "/actions/runs?per_page=10", token, github = true)
         val out = StringBuilder("REPOSITORY: " + owner + "/" + repo + "\nBRANCH: " + branch + "\nTREE ITEMS: " + tree.length() + "\n\nRECENT COMMITS:\n" + commits.take(14000) + "\n\nRECENT ACTION RUNS:\n" + runs.take(14000))
+        val runItems = JSONObject(runs).optJSONArray("workflow_runs") ?: JSONArray()
+        for (runIndex in 0 until minOf(3, runItems.length())) {
+            val run = runItems.optJSONObject(runIndex) ?: continue
+            val runId = run.optLong("id")
+            out.append("\\n\\nWORKFLOW RUN ").append(runId).append(" conclusion=").append(run.optString("conclusion")).append("\\n")
+            runCatching {
+                val jobsJson = JSONObject(ResearchHttp.call(base + "/actions/runs/" + runId + "/jobs?per_page=15", token, github = true))
+                val jobs = jobsJson.optJSONArray("jobs") ?: JSONArray()
+                for (jobIndex in 0 until jobs.length()) {
+                    val job = jobs.optJSONObject(jobIndex) ?: continue
+                    out.append("JOB ").append(job.optString("name")).append(" conclusion=").append(job.optString("conclusion")).append("\\n")
+                    runCatching {
+                        val logs = ResearchHttp.call(base + "/actions/jobs/" + job.optLong("id") + "/logs", token, github = true)
+                        out.append(logs.take(10000)).append("\\n")
+                    }.onFailure { out.append("LOG UNAVAILABLE: ").append(it.message).append("\\n") }
+                    if (out.length > 145000) break
+                }
+            }.onFailure { out.append("JOBS UNAVAILABLE: ").append(it.message).append("\\n") }
+            if (out.length > 145000) break
+        }
         val paths = mutableListOf<String>()
         for (i in 0 until tree.length()) {
             val item = tree.optJSONObject(i) ?: continue
