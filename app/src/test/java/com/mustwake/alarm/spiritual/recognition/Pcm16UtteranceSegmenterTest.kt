@@ -45,13 +45,14 @@ class Pcm16UtteranceSegmenterTest {
 
     @Test
     fun longSpeechIsBoundedByMaximumUtteranceDuration() {
-        var emitted: ShortArray? = null
-        repeat(600) {
-            val result = segmenter.acceptFrame(voice())
-            if (result != null) emitted = result
+        repeat(1_499) {
+            assertNull(segmenter.acceptFrame(voice()))
         }
-        assertTrue(emitted != null)
-        assertTrue(emitted!!.size <= 30_000 * 16)
+
+        val emitted = segmenter.acceptFrame(voice())
+
+        assertTrue("The segmenter must emit at the configured 30-second bound", emitted != null)
+        assertEquals(30_000 * 16, emitted!!.size)
     }
 
 
