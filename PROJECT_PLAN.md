@@ -520,3 +520,58 @@ Append a dated entry for every meaningful implementation, research update, test 
 
 - 2026-12-29: User approved continuous sequential implementation and deferred the consolidated test pass until the end. Added 15-second default no-detection re-ring requirement with 10/15/20-second choices; timeout restarts alarm audio without resetting accepted repetition count.
 - 2026-12-29: Stage 0 initial repository audit confirmed a single-module Kotlin/Compose app, Room schema v5, existing AlarmEntity mission fields, AlarmRingingService Media3 alarm playback, and separate SharedPreferences-backed WakeVerificationStore. Detailed file-level integration audit and implementation remain in progress.
+
+
+---
+
+## Spiritual Practice Engine — Canonical implementation track (added 2026-12-29)
+
+This is an approved product expansion, not a separate app. Keep the existing alarm, mission, uninstall-protection, and post-wake verification systems intact.
+
+### Product rules
+
+- Each alarm selects exactly one wake method: existing Mission OR one Spiritual Practice.
+- Built-in practice catalog initially includes Waheguru Simran, Mool Mantar, and Satnam Waheguru.
+- Users can create, edit, duplicate, and delete their own locally stored practices and assign them to alarms.
+- Practice targets support count, duration, or both. Count visibility is independently configurable.
+- Manual counting is available. Voice activity detection never increments repetitions.
+- Strict offline phrase recognition may increment repetitions only after the practice-specific recognition profile is validated. Text entry alone never enables automatic voice counting.
+- Audio is optional: none or a user-selected local file. Android's active output route is used automatically (Bluetooth when connected, device speaker otherwise). No raw microphone audio is persisted.
+- Practice completion does not bypass the explicit I'M AWAKE confirmation or the existing post-wake verification policy.
+- No-detection timeout presets are 10, 15, and 20 seconds; default is 15 seconds. Deadline is measured from the latest voice activity, not from app launch. If no voice activity is detected before the deadline, the alarm re-rings. Voice activity silences the re-ring and resets the deadline. Re-ringing never resets, decrements, or increments accepted Jaap repetitions.
+- Voice activity detection and phrase recognition are separate. Voice activity only resets the timeout; it does not count a Jaap. Phrase counting remains manual until a validated offline phrase profile is available.
+
+### Architecture
+
+- `spiritual/domain`: practice IDs, target modes, session states, progress and timeout policies.
+- `spiritual/catalog`: built-in practice definitions.
+- `spiritual/data`: Room entities and DAO for practices, per-alarm settings, and durable sessions.
+- `spiritual/recognition`: strict on-device phrase recognition adapter and per-practice profiles.
+- `spiritual/audio`: local audio playback with Media3.
+- `spiritual/session`: durable session coordinator, exact timeout scheduling, timeout receiver, and microphone voice-activity foreground service.
+- `spiritual/ui`: practice management, alarm selection, and focus screen.
+- Existing alarm ringing service owns alarm re-ring audio; existing wake-verification store owns post-practice verification.
+
+### Stages and current implementation status
+
+0. Project audit and scope freeze — completed by inspecting current Room v5 schema, alarm editor, alarm receiver/service, ringing Activity, and wake-verification store.
+1. Domain foundation and stable practice catalog — implemented.
+2. Room persistence and migration — implemented through Room schema v7 (migrations 5→6 spiritual tables and 6→7 per-alarm wake method fields).
+3. Practice management UI and alarm selection — initial implementation added; custom create/edit/delete and Mission OR Spiritual Practice selector wired.
+4. Progress and counting — manual count, count/duration/both target configuration, hide/show count, pause/resume, and elapsed progress persistence added.
+5. Offline recognition — strict on-device phrase-recognition adapter added. Phrase recognition is not yet integrated into the focus screen and no built-in profile is marked validated. Manual count remains the safe active mode.
+6. Audio — local file selection and Media3 playback added. A bundled instrumental library is still pending; do not claim it exists until actual assets are packaged.
+7. Session engine — durable Room session state, timeout deadline scheduling, duplicate claim protection, voice-activity monitor and alarm re-ring/silence actions added. Device-level timing and foreground microphone behavior still require final verification.
+8. Focus UI — initial distraction-free focus screen with manual counting, count visibility, pause/resume, timer, local playback and I'M AWAKE handoff added.
+9. Alarm integration — alarm editor, spiritual focus routing, and handoff into existing post-wake verification added. End-to-end lifecycle still needs verification.
+10. Final tests and release verification — NOT STARTED. Run the consolidated build, unit/instrumentation tests, migration tests, alarm regression tests, and real-device checks only after implementation stages are complete.
+
+### Known remaining work (do not silently mark complete)
+
+- Integrate validated phrase recognition into the focus session and provide a safe profile-validation workflow.
+- Provide a packaged built-in ambience/instrumental library.
+- Verify voice-activity threshold, echo cancellation, microphone foreground service restrictions, and timeout precision on real Android devices/OEMs.
+- Verify alarm preview does not start a real spiritual session.
+- Ensure recovery after process death/reboot preserves session state and re-arms deadlines.
+- Ensure post-wake verification completion closes the spiritual session.
+- Run full Stage 10 verification and inspect the generated APK; a successful CI run alone is not proof of correct real-device behavior.
