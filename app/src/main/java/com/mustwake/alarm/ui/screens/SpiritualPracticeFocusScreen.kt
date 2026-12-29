@@ -126,21 +126,20 @@ fun SpiritualPracticeFocusScreen(
         if (practice.audioMode == "LOCAL_FILE" && !practice.audioUri.isNullOrBlank()) {
             runCatching { audioPlayer.play(Uri.parse(practice.audioUri)) }
         }
-        if (existing == null) {
-            // Silence only the initial alarm when the user first enters this practice.
-            // Re-opening the focus screen after a timeout must not silence a re-ring.
-            val silenceAlarm = android.content.Intent(context, com.mustwake.alarm.service.AlarmRingingService::class.java).apply {
-                action = com.mustwake.alarm.service.AlarmRingingService.ACTION_SPIRITUAL_DETECTION_RESUMED
-                putExtra(com.mustwake.alarm.service.AlarmScheduler.EXTRA_ALARM_ID, alarm.id)
-            }
-            runCatching { context.startForegroundService(silenceAlarm) }
-        }
+        // Opening the practice screen must never silence the alarm. Ringing remains
+        // active until the practice reaches its explicit completion hand-off.
     }
 
     LaunchedEffect(session?.sessionId, practice.id, voicePermissionGranted, complete, isPaused) {
         val active = session ?: return@LaunchedEffect
-        if (!voicePermissionGranted || complete || isPaused) {
-            recognitionStatus = if (!voicePermissionGranted) "Microphone permission is off. Manual counting is available." else "Voice recognition paused."
+        if (!voicePermissionGranted || complete || isPaused ||
+            !practice.voiceRecognitionValidated || practice.countingMode != "VOICE"
+        ) {
+            recognitionStatus = when {
+                !voicePermissionGranted -> "Microphone permission is off. Manual counting is available."
+                complete || isPaused -> "Voice recognition paused."
+                else -> "Voice counting is not validated for this practice. Manual counting remains active."
+            }
             return@LaunchedEffect
         }
         val profile = recognitionProfileFor(practice.id, practice.displayText, practice.name, practice.languageTag)
@@ -345,15 +344,15 @@ private fun recognitionProfileFor(
             "waheguru", "wahe guru", "waheguru ji"
         )
         practiceId.contains("satnam_waheguru") -> setOf(
-            "ਸਤਿਨਾਮ ਵਾਹਿਗੁਰੂ", "ਸਤ ਨਾਮ ਵਾਹਿਗੁਰੂ", "ਸਤਿਨਾਮ", "ਸਤ ਨਾਮ",
-            "सतनाम वाहेगुरु", "सतनाम", "satnam waheguru", "satnam"
+            "ਸਤਿਨਾਮ ਵਾਹਿਗੁਰੂ", "ਸਤ ਨਾਮ ਵਾਹਿਗੁਰੂ",
+            "सतनाम वाहेगुरु", "satnam waheguru"
         )
         practiceId.contains("mool_mantar") -> setOf(
             displayText,
             "ੴ ਸਤਿ ਨਾਮੁ ਕਰਤਾ ਪੁਰਖੁ ਨਿਰਭਉ ਨਿਰਵੈਰੁ ਅਕਾਲ ਮੂਰਤਿ ਅਜੂਨੀ ਸੈਭੰ ਗੁਰ ਪ੍ਰਸਾਦਿ",
             "ik onkar satnam karta purakh nirbhau nirvair akal moorat ajooni saibhang gurprasad"
         )
-        else -> setOf(displayText, name)
+        else -> emptySet()
     }
     return PhraseRecognitionProfile(
         id = "practice:$practiceId",
