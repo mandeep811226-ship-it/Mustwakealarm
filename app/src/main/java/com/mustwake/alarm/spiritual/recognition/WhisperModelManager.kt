@@ -36,7 +36,7 @@ class WhisperModelManager(context: Context) {
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit = { _, _ -> }
     ): File = withContext(Dispatchers.IO) {
         downloadMutex.withLock {
-        if (isModelReadyBlocking()) return@withContext modelFile
+        if (isModelReadyBlocking()) return@withLock modelFile
         modelDirectory.mkdirs()
         partialFile.delete()
 
