@@ -79,6 +79,29 @@
             android:exported="false" />
 
         <receiver
+            android:name=".service.LockedBootScheduleReceiver"
+            android:enabled="true"
+            android:exported="false"
+            android:directBootAware="true">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".service.DirectBootAlarmReceiver"
+            android:enabled="true"
+            android:exported="false"
+            android:directBootAware="true" />
+
+        <service
+            android:name=".service.DirectBootAlarmService"
+            android:enabled="true"
+            android:exported="false"
+            android:directBootAware="true"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <receiver
             android:name=".service.BootReceiver"
             android:enabled="true"
             android:exported="false">
