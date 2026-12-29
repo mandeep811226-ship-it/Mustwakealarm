@@ -41,7 +41,7 @@ Java_com_mustwake_alarm_spiritual_recognition_WhisperNativeBridge_transcribeNati
     std::string language(langChars);
     env->ReleaseStringUTFChars(languageTag, langChars);
     const jsize n = env->GetArrayLength(pcm16);
-    if (n < 1600 || n > 192000) return nullptr;
+    if (n < 1600 || n > 480000) return nullptr;
     std::vector<jshort> raw(static_cast<size_t>(n));
     env->GetShortArrayRegion(pcm16, 0, n, raw.data());
     if (env->ExceptionCheck()) return nullptr;
