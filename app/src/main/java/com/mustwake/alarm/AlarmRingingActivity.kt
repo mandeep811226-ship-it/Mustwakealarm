@@ -154,6 +154,12 @@ class AlarmRingingActivity : ComponentActivity() {
                                             confirmationWindowSeconds = currentAlarm.confirmationWindowSeconds,
                                             missionCompletedAtMillis = now
                                         )
+                                        // The spiritual practice is complete. Stop the original
+                                        // alarm now; the scheduled wake-verification check is a
+                                        // separate reminder and must never leave the alarm audio running.
+                                        startService(Intent(this@AlarmRingingActivity, AlarmRingingService::class.java).apply {
+                                            action = AlarmRingingService.ACTION_STOP_ALARM
+                                        })
                                         showPostWakeVerification = true
                                     } else {
                                         withContext(Dispatchers.IO) {
