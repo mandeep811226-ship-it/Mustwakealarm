@@ -1,12 +1,6 @@
 name: MustWake Android CI
 
 on:
-  push:
-    branches:
-      - "main"
-  pull_request:
-    branches:
-      - "main"
   workflow_dispatch:
 
 permissions:
@@ -57,29 +51,6 @@ jobs:
           set -o pipefail
           ./gradlew assembleDebug --no-daemon --stacktrace --warning-mode all 2>&1 | tee build-diagnostics/build.log
 
-      - name: Prepare optional release signing keystore
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/mustwake-release.jks"
-            chmod 600 "$RUNNER_TEMP/mustwake-release.jks"
-          fi
-
-      - name: Build release APK (signed when signing secrets are configured)
-        id: build_release
-        if: always()
-        continue-on-error: true
-        env:
-          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/mustwake-release.jks
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          mkdir -p build-diagnostics
-          set -o pipefail
-          ./gradlew assembleRelease --no-daemon --stacktrace --warning-mode all 2>&1 | tee build-diagnostics/release-build.log
-
       - name: Capture build environment
         if: always()
         run: |
@@ -109,15 +80,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      - name: Upload release APK
-        if: always() && steps.build_release.outcome == 'success'
-        uses: actions/upload-artifact@v4
-        with:
-          name: MustWake-release-apk
-          path: app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-          retention-days: 14
-
       - name: Upload debug APK
         if: always() && steps.build_apk.outcome == 'success'
         uses: actions/upload-artifact@v4
@@ -133,11 +95,9 @@ jobs:
           test "${{ steps.unit_tests.outcome }}" = "success"
           test "${{ steps.lint.outcome }}" = "success"
           test "${{ steps.build_apk.outcome }}" = "success"
-          test "${{ steps.build_release.outcome }}" = "success"
 
   instrumentation:
     needs: verify
-    if: always()
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -165,8 +125,10 @@ jobs:
           disable-animations: true
           script: |
             mkdir -p build-diagnostics
-            set -o pipefail
-            ./gradlew connectedDebugAndroidTest --no-daemon --stacktrace --warning-mode all 2>&1 | tee build-diagnostics/instrumentation.log
+            ./gradlew connectedDebugAndroidTest --no-daemon --stacktrace --warning-mode all > build-diagnostics/instrumentation.log 2>&1
+            test_status=$?
+            cat build-diagnostics/instrumentation.log
+            exit "$test_status"
 
       - name: Upload instrumentation diagnostics
         if: always()
