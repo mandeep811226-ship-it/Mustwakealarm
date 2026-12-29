@@ -234,6 +234,17 @@ class WhisperMicrophonePipeline(
                 )
                 throw error
             } finally {
+                val finalUtterance = segmenter.finishPending()
+                if (finalUtterance != null) {
+                    val pending = pendingUtterances.incrementAndGet()
+                    if (pending <= maxPendingUtterances && queue.trySend(finalUtterance).isSuccess) {
+                        diagnostic("INFO", "pending_utterance_flushed_on_capture_stop", "samples=${finalUtterance.size};pending=$pending")
+                    } else {
+                        pendingUtterances.decrementAndGet()
+                        finalUtterance.fill(0)
+                        diagnostic("WARN", "pending_utterance_flush_rejected", "limit=$maxPendingUtterances")
+                    }
+                }
                 segmenter.reset()
                 runCatching { record?.stop() }
                 runCatching { echoCanceler?.release() }
