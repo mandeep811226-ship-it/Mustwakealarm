@@ -206,7 +206,19 @@ fun MustWakeAppContent(
                     editingAlarm = null
                 },
                 onSave = { savedAlarm ->
-                    scope.launch {
+                    val protectionEnabled = context.getSharedPreferences(
+                        "mustwake_preferences",
+                        android.content.Context.MODE_PRIVATE
+                    ).getBoolean("alarm_protection_enabled", true)
+                    val activeVerification = savedAlarm.id != 0 &&
+                        WakeVerificationStore.hasActiveSession(context, savedAlarm.id)
+                    if (WakeProtectionPolicy.shouldBlockAlarmMutation(protectionEnabled, activeVerification)) {
+                        Toast.makeText(
+                            context,
+                            "This alarm is protected until post-wake verification is complete.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else scope.launch {
                         val insertedId = withContext(Dispatchers.IO) {
                             if (savedAlarm.id == 0) {
                                 dao.insertAlarm(savedAlarm).toInt()
