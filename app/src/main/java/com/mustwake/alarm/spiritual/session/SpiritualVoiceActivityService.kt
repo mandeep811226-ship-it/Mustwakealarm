@@ -23,6 +23,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
 import kotlin.math.sqrt
 
 /**
@@ -57,7 +58,7 @@ class SpiritualVoiceActivityService : Service() {
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setOngoing(true)
             .build()
-        if (Build.VERSION.SDK_INT >= 29) {
+        if (Build.VERSION.SDK_INT >= 30) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         } else {
             startForeground(NOTIFICATION_ID, notification)
@@ -99,7 +100,7 @@ class SpiritualVoiceActivityService : Service() {
         try {
             recorder.startRecording()
             var lastActivityCallbackAt = 0L
-            while (serviceScope.isActive && recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+            while (currentCoroutineContext().isActive && recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                 val read = recorder.read(buffer, 0, buffer.size)
                 if (read > 0) {
                     var energy = 0.0
@@ -122,6 +123,8 @@ class SpiritualVoiceActivityService : Service() {
             }
         } catch (_: SecurityException) {
             // Permission can be revoked while the service is active.
+        } catch (_: IllegalStateException) {
+            // The microphone can become unavailable after an audio-route or focus change.
         } finally {
             runCatching { recorder.stop() }
             recorder.release()
