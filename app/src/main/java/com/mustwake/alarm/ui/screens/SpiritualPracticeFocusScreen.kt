@@ -58,7 +58,6 @@ import com.mustwake.alarm.spiritual.recognition.PhraseRecognitionProfile
 import com.mustwake.alarm.spiritual.recognition.PhraseRecognitionResult
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 @Composable
 fun SpiritualPracticeFocusScreen(
@@ -93,19 +92,10 @@ fun SpiritualPracticeFocusScreen(
         val manager = PracticeSessionManager(context)
         val existing = dao.getActiveSession(alarm.id)?.takeIf { it.practiceId == practice.id }
         val active = if (existing == null) {
-            if (voicePermissionGranted) {
-                manager.startSession(alarm.id, practice.id, null, alarm.spiritualNoDetectionTimeoutSeconds)
-            } else {
-                PracticeSessionEntity(
-                    sessionId = UUID.randomUUID().toString(),
-                    alarmId = alarm.id,
-                    occurrenceId = null,
-                    practiceId = practice.id,
-                    state = "LISTENING",
-                    sessionStartedAtMillis = System.currentTimeMillis(),
-                    updatedAtMillis = System.currentTimeMillis()
-                ).also { dao.saveSession(it) }
-            }
+            // Always persist and schedule the no-detection deadline, even when
+            // microphone permission is denied. Manual counting must not strand
+            // the alarm in a permanently silent state.
+            manager.startSession(alarm.id, practice.id, null, alarm.spiritualNoDetectionTimeoutSeconds)
         } else {
             if (existing.state != "LISTENING" && voicePermissionGranted) {
                 manager.resume(existing.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
