@@ -75,6 +75,7 @@ fun TestLabScreen(onBack: () -> Unit) {
     var status by remember { mutableStateOf("Ready to test. This lab does not start alarms or change Jaap counts.") }
     var transcript by remember { mutableStateOf("—") }
     var matchResult by remember { mutableStateOf("Waiting for a recognized phrase") }
+    var liveLevel by remember { mutableStateOf("No audio level yet") }
     var expectedPhrase by remember { mutableStateOf("Waheguru") }
     var languageTag by remember { mutableStateOf("pa-IN") }
     var errorText by remember { mutableStateOf<String?>(null) }
@@ -163,20 +164,28 @@ fun TestLabScreen(onBack: () -> Unit) {
                         mainHandler.post { status = "Listening — speak the phrase now." }
                         log("audio_capture_listening")
                     },
+                    onAudioLevel = { rms, peak, voicedFrames, totalFrames ->
+                        mainHandler.post {
+                            liveLevel = "RMS ${"%.0f".format(java.util.Locale.ROOT, rms)} · Peak $peak · Speech-like frames $voicedFrames/$totalFrames"
+                        }
+                    },
                     onTranscript = { result ->
                         if (!result.isNullOrBlank()) {
+                            val validation = ExactPhraseValidator.validate(result, profile)
+                            mainHandler.post {
                             transcript = result
-                            matchResult = when (val validation = ExactPhraseValidator.validate(result, profile)) {
+                            matchResult = when (validation) {
                                 is PhraseRecognitionResult.Accepted -> "PASS · Exact phrase recognized"
                                 PhraseRecognitionResult.NoMatch -> "NO MATCH · No usable speech detected"
                                 PhraseRecognitionResult.Uncertain -> "FAIL · Transcript did not match the expected phrase"
                             }
                             log(
                                 "phrase_validation_result",
-                                "result=${matchResult.substringBefore(" · ")};transcript_length=${result.length}"
+                                "result=${validation::class.java.simpleName};transcript_length=${result.length}"
                             )
+                            }
                         } else {
-                            matchResult = "NO MATCH · No transcript returned"
+                            mainHandler.post { matchResult = "NO MATCH · No transcript returned" }
                         }
                     }
                 )
@@ -272,6 +281,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("LIVE TEST", fontWeight = FontWeight.Bold)
                     Text(status, style = MaterialTheme.typography.bodyMedium)
+                    Text("Microphone level: $liveLevel", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     Text("Transcript", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
                     Text(transcript, style = MaterialTheme.typography.bodyLarge)
                     Text(matchResult, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
