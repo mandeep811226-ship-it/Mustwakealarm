@@ -1,0 +1,127 @@
+package com.mustwake.alarm.service
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import com.mustwake.alarm.data.AlarmEntity
+import java.util.Calendar
+import java.util.TimeZone
+
+/**
+ * Minimal device-encrypted mirror used only before the first unlock after reboot.
+ * It deliberately stores schedule metadata only, never labels, custom audio URIs,
+ * mission content, or spiritual-practice data.
+ */
+object DirectBootScheduleStore {
+    private const val PREFS = "mustwake_direct_boot_schedule"
+    private const val IDS = "alarm_ids"
+    private const val PREFIX = "alarm_"
+    private const val ACTION_FIRE = "com.mustwake.alarm.DIRECT_BOOT_FIRE"
+    private const val REQUEST_BASE = 710_000
+
+    fun save(context: Context, alarm: AlarmEntity, triggerAtMillis: Long) {
+        if (alarm.id <= 0) return
+        val prefs = context.createDeviceProtectedStorageContext()
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val ids = prefs.getStringSet(IDS, emptySet()).orEmpty().toMutableSet()
+        ids.add(alarm.id.toString())
+        prefs.edit()
+            .putStringSet(IDS, ids)
+            .putBoolean(key(alarm.id, "enabled"), alarm.isEnabled)
+            .putInt(key(alarm.id, "hour"), alarm.hour)
+            .putInt(key(alarm.id, "minute"), alarm.minute)
+            .putString(key(alarm.id, "days"), alarm.repeatDays)
+            .putLong(key(alarm.id, "next"), triggerAtMillis)
+            .commit()
+    }
+
+    fun remove(context: Context, alarmId: Int) {
+        if (alarmId <= 0) return
+        val prefs = context.createDeviceProtectedStorageContext()
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val ids = prefs.getStringSet(IDS, emptySet()).orEmpty().toMutableSet()
+        ids.remove(alarmId.toString())
+        prefs.edit().putStringSet(IDS, ids)
+            .remove(key(alarmId, "enabled")).remove(key(alarmId, "hour"))
+            .remove(key(alarmId, "minute")).remove(key(alarmId, "days"))
+            .remove(key(alarmId, "next")).commit()
+        cancelDirectBootAlarm(context, alarmId)
+    }
+
+    fun scheduleMirroredAlarms(context: Context) {
+        val safeContext = context.createDeviceProtectedStorageContext()
+        val prefs = safeContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs.getStringSet(IDS, emptySet()).orEmpty().toList().forEach { rawId ->
+            val id = rawId.toIntOrNull() ?: return@forEach
+            if (!prefs.getBoolean(key(id, "enabled"), false)) {
+                cancelDirectBootAlarm(context, id)
+                return@forEach
+            }
+            val next = prefs.getLong(key(id, "next"), 0L)
+            if (next > 0L) {
+                val intent = Intent(context, DirectBootAlarmReceiver::class.java).apply {
+                    action = ACTION_FIRE
+                    putExtra(AlarmScheduler.EXTRA_ALARM_ID, id)
+                }
+                val pending = PendingIntent.getBroadcast(
+                    context, REQUEST_BASE + id, intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                runCatching {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !manager.canScheduleExactAlarms()) {
+                        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pending)
+                    } else {
+                        manager.setAlarmClock(AlarmManager.AlarmClockInfo(next, null), pending)
+                    }
+                }
+            }
+        }
+    }
+
+    fun advanceAfterFire(context: Context, alarmId: Int) {
+        val safeContext = context.createDeviceProtectedStorageContext()
+        val prefs = safeContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val days = prefs.getString(key(alarmId, "days"), "").orEmpty()
+            .split(",").mapNotNull { it.trim().toIntOrNull() }
+            .filter { it in Calendar.SUNDAY..Calendar.SATURDAY }.distinct()
+        if (days.isEmpty()) {
+            remove(context, alarmId)
+            return
+        }
+        val hour = prefs.getInt(key(alarmId, "hour"), 7)
+        val minute = prefs.getInt(key(alarmId, "minute"), 0)
+        val now = System.currentTimeMillis()
+        val next = Calendar.getInstance().apply {
+            timeInMillis = now
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            for (offset in 0..7) {
+                val candidate = (clone() as Calendar).apply {
+                    add(Calendar.DAY_OF_YEAR, offset)
+                    set(Calendar.HOUR_OF_DAY, hour)
+                    set(Calendar.MINUTE, minute)
+                }
+                if (candidate.timeInMillis > now && candidate.get(Calendar.DAY_OF_WEEK) in days) {
+                    timeInMillis = candidate.timeInMillis
+                    break
+                }
+            }
+        }.timeInMillis
+        prefs.edit().putLong(key(alarmId, "next"), next).commit()
+        scheduleMirroredAlarms(context)
+    }
+
+    private fun cancelDirectBootAlarm(context: Context, alarmId: Int) {
+        val intent = Intent(context, DirectBootAlarmReceiver::class.java).apply { action = ACTION_FIRE }
+        val pending = PendingIntent.getBroadcast(
+            context, REQUEST_BASE + alarmId, intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        ) ?: return
+        (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pending)
+        pending.cancel()
+    }
+
+    private fun key(id: Int, field: String) = PREFIX + id + "_" + field
+}
