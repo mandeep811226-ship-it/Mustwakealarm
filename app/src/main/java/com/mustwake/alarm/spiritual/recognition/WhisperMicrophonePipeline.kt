@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.NoiseSuppressor
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -53,6 +55,12 @@ class WhisperMicrophonePipeline(
                 record.release()
                 "Microphone initialization failed."
             }
+            val echoCanceler = if (AcousticEchoCanceler.isAvailable()) {
+                runCatching { AcousticEchoCanceler.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull()
+            } else null
+            val noiseSuppressor = if (NoiseSuppressor.isAvailable()) {
+                runCatching { NoiseSuppressor.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull()
+            } else null
             val segmenter = Pcm16UtteranceSegmenter()
             try {
                 record.startRecording()
@@ -74,6 +82,8 @@ class WhisperMicrophonePipeline(
             } finally {
                 segmenter.reset()
                 runCatching { record.stop() }
+                runCatching { echoCanceler?.release() }
+                runCatching { noiseSuppressor?.release() }
                 record.release()
                 queue.close()
             }
