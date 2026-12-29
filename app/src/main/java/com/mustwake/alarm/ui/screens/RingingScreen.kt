@@ -196,23 +196,32 @@ fun RingingScreen(
             victoryReturnStage = RingingStage.WAITING_BACKUP_DELAY
             stage = RingingStage.VICTORY_MOMENT
         } else if (stage == RingingStage.BACKUP_MISSION) {
-            val stopIntent = Intent(context, AlarmRingingService::class.java).apply {
-                action = AlarmRingingService.ACTION_STOP_ALARM
-            }
-            context.startService(stopIntent)
-            // Solving a backup mission is not proof of being awake. Only the explicit
-            // I'M AWAKE button may terminate a Persistent verification session.
-            val continues = WakeVerificationStore.completeBackupRound(context, alarmId)
-            if (continues) {
-                val session = WakeVerificationStore.load(context, alarmId)
-                phaseDeadlineAt = session?.deadlineAtMillis ?: 0L
-                missionCompletedAtMillis = session?.missionCompletedAtMillis ?: System.currentTimeMillis()
-                delaySecondsRemaining = (((phaseDeadlineAt - System.currentTimeMillis()).coerceAtLeast(0L) + 999L) / 1000L).toInt()
-                victoryReturnStage = RingingStage.WAITING_BACKUP_DELAY
-                stage = RingingStage.VICTORY_MOMENT
-            } else {
-                victoryReturnStage = RingingStage.FINISHED
-                stage = RingingStage.VICTORY_MOMENT
+            // Each backup round is a fresh mission instance. Clear the durable snapshot
+            // before scheduling the next round so old answers cannot complete it.
+            scope.launch {
+                if (occurrenceId != null) {
+                    withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        AlarmDatabase.getDatabase(context).occurrenceDao()
+                            .clearBackupMissionProgress(occurrenceId, System.currentTimeMillis())
+                    }
+                }
+                val stopIntent = Intent(context, AlarmRingingService::class.java).apply {
+                    action = AlarmRingingService.ACTION_STOP_ALARM
+                }
+                context.startService(stopIntent)
+                // A backup mission is not proof of wakefulness; only I'M AWAKE ends Persistent verification.
+                val continues = WakeVerificationStore.completeBackupRound(context, alarmId)
+                if (continues) {
+                    val session = WakeVerificationStore.load(context, alarmId)
+                    phaseDeadlineAt = session?.deadlineAtMillis ?: 0L
+                    missionCompletedAtMillis = session?.missionCompletedAtMillis ?: System.currentTimeMillis()
+                    delaySecondsRemaining = (((phaseDeadlineAt - System.currentTimeMillis()).coerceAtLeast(0L) + 999L) / 1000L).toInt()
+                    victoryReturnStage = RingingStage.WAITING_BACKUP_DELAY
+                    stage = RingingStage.VICTORY_MOMENT
+                } else {
+                    victoryReturnStage = RingingStage.FINISHED
+                    stage = RingingStage.VICTORY_MOMENT
+                }
             }
         } else {
             WakeVerificationStore.clear(context, alarmId)
