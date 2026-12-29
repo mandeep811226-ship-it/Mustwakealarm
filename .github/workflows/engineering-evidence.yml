@@ -31,6 +31,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p mustwake-evidence
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "$HEAD_SHA" ]; then
+            BASE_SHA="$(git rev-parse "$HEAD_SHA^")"
+          fi
           printf '%s\n' "$HEAD_SHA" > mustwake-evidence/head-sha.txt
           printf '%s\n' "$BASE_SHA" > mustwake-evidence/base-sha.txt
           printf '%s\n' "$PR_NUMBER" > mustwake-evidence/pr-number.txt
