@@ -1,0 +1,149 @@
+package com.mustwake.alarm.spiritual.recognition
+
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import java.text.Normalizer
+import java.util.Locale
+
+/**
+ * Strict on-device phrase recognizer adapter.
+ *
+ * It never falls back to a network recognizer. A transcript is accepted only
+ * when the on-device service supplies a confidence score meeting the profile
+ * threshold and the normalized transcript exactly matches an approved phrase.
+ * Unsupported devices must use manual counting or duration-only mode.
+ */
+data class PhraseRecognitionProfile(
+    val id: String,
+    val languageTag: String,
+    val acceptedPhrases: Set<String>,
+    val minimumConfidence: Float = 0.82f
+) {
+    init {
+        require(id.isNotBlank())
+        require(languageTag.isNotBlank())
+        require(acceptedPhrases.isNotEmpty())
+        require(minimumConfidence in 0f..1f)
+    }
+}
+
+sealed interface PhraseRecognitionResult {
+    data class Accepted(val normalizedPhrase: String, val confidence: Float) : PhraseRecognitionResult
+    data class Uncertain(val transcript: String?, val confidence: Float?) : PhraseRecognitionResult
+    data object NoMatch : PhraseRecognitionResult
+    data class Failure(val errorCode: Int) : PhraseRecognitionResult
+}
+
+object PhraseNormalizer {
+    fun normalize(value: String): String =
+        Normalizer.normalize(value, Normalizer.Form.NFKC)
+            .lowercase(Locale.ROOT)
+            .replace(Regex("[\\p{Punct}\\s]+"), "")
+            .trim()
+}
+
+class OfflinePhraseRecognitionEngine(
+    context: Context,
+    private val profile: PhraseRecognitionProfile,
+    private val onResult: (PhraseRecognitionResult) -> Unit
+) {
+    private val appContext = context.applicationContext
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var recognizer: SpeechRecognizer? = null
+    private var listening = false
+    private var lastAcceptedAtMillis = 0L
+
+    val isAvailable: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext)
+
+    fun start() {
+        mainHandler.post {
+            if (!isAvailable || listening) return@post
+            if (recognizer == null) {
+                recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(appContext).also { speech ->
+                    speech.setRecognitionListener(listener)
+                }
+            }
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, profile.languageTag)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            }
+            listening = true
+            recognizer?.startListening(intent)
+        }
+    }
+
+    fun stop() {
+        mainHandler.post {
+            listening = false
+            recognizer?.stopListening()
+        }
+    }
+
+    fun release() {
+        mainHandler.post {
+            listening = false
+            recognizer?.destroy()
+            recognizer = null
+        }
+    }
+
+    private val listener = object : RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) = Unit
+        override fun onBeginningOfSpeech() = Unit
+        override fun onRmsChanged(rmsdB: Float) = Unit
+        override fun onBufferReceived(buffer: ByteArray?) = Unit
+        override fun onEndOfSpeech() = Unit
+
+        override fun onError(error: Int) {
+            listening = false
+            onResult(PhraseRecognitionResult.Failure(error))
+        }
+
+        override fun onResults(results: Bundle?) {
+            listening = false
+            val transcripts = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+            val scores = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
+            val normalizedAllowed = profile.acceptedPhrases.map(PhraseNormalizer::normalize).toSet()
+            val candidates = transcripts.mapIndexed { index, transcript ->
+                transcript to scores?.getOrNull(index)
+            }
+            val exact = candidates.firstOrNull { (transcript, score) ->
+                PhraseNormalizer.normalize(transcript) in normalizedAllowed &&
+                    score != null && score >= profile.minimumConfidence
+            }
+            if (exact != null) {
+                val now = System.currentTimeMillis()
+                // Suppress recognizer duplicate callbacks for the same utterance window.
+                if (now - lastAcceptedAtMillis >= 700L) {
+                    lastAcceptedAtMillis = now
+                    onResult(PhraseRecognitionResult.Accepted(
+                        PhraseNormalizer.normalize(exact.first),
+                        exact.second ?: 0f
+                    ))
+                }
+            } else if (candidates.isEmpty()) {
+                onResult(PhraseRecognitionResult.NoMatch)
+            } else {
+                onResult(PhraseRecognitionResult.Uncertain(
+                    candidates.first().first,
+                    candidates.first().second
+                ))
+            }
+        }
+
+        override fun onPartialResults(partialResults: Bundle?) = Unit
+        override fun onEvent(eventType: Int, params: Bundle?) = Unit
+    }
+}
