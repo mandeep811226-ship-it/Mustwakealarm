@@ -74,7 +74,22 @@ class Pcm16UtteranceSegmenter(
         return null
     }
 
+    /**
+     * Flushes a valid in-progress utterance when capture is intentionally stopped.
+     * Noise-only or too-short fragments are discarded. The returned array is an
+     * independent copy; internal buffers are cleared immediately.
+     */
+    fun finishPending(): ShortArray? {
+        if (!active || speechFrames < minimumSpeechFrames) {
+            reset()
+            return null
+        }
+        return finish()
+    }
+
     fun reset() {
+        preRoll.forEach { it.fill(0) }
+        utterance.forEach { it.fill(0) }
         preRoll.clear()
         utterance.clear()
         speechFrames = 0
@@ -85,7 +100,7 @@ class Pcm16UtteranceSegmenter(
     private fun rememberPreRoll(frame: ShortArray) {
         if (preRollFrames == 0) return
         preRoll.addLast(frame)
-        while (preRoll.size > preRollFrames) preRoll.removeFirst()
+        while (preRoll.size > preRollFrames) preRoll.removeFirst().fill(0)
     }
 
     private fun finish(): ShortArray {
