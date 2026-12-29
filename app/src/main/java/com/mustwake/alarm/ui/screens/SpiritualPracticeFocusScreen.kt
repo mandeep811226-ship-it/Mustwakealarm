@@ -239,39 +239,50 @@ fun SpiritualPracticeFocusScreen(
                 }.absolutePath
             }
             modelProgress = null
+            logDiagnostic("INFO", "whisper_model_ready", "modelPathAvailable=true")
             recognitionStatus = "Starting microphone…"
+            logDiagnostic("INFO", "microphone_pipeline_start_requested", "language=${profile.languageTag}")
             WhisperMicrophonePipeline(context).listen(modelPath, profile.languageTag, onTranscript = { transcript ->
                 logDiagnostic("INFO", "whisper_transcript_received", "transcriptPresent=${!transcript.isNullOrBlank()}; transcriptLength=${transcript?.length ?: 0}")
                 when (val result = ExactPhraseValidator.validate(transcript, profile)) {
                     is PhraseRecognitionResult.Accepted -> {
                         logDiagnostic("INFO", "phrase_validation_accepted", "normalizedLength=${result.normalizedPhrase.length}")
                         scope.launch {
-                        val accepted = PracticeSessionManager(context)
-                            .recordValidUtterance(active.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
-                        if (accepted) {
-                            val latest = dao.getSession(active.sessionId)
-                            if (latest != null) {
-                                session = latest
-                                count = latest.acceptedRepetitions
-                                accumulatedMillis = latest.elapsedPracticeMillis
+                            val accepted = PracticeSessionManager(context)
+                                .recordValidUtterance(active.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
+                            logDiagnostic("INFO", "valid_utterance_persist_result", "accepted=$accepted")
+                            if (accepted) {
+                                val latest = dao.getSession(active.sessionId)
+                                if (latest != null) {
+                                    session = latest
+                                    count = latest.acceptedRepetitions
+                                    accumulatedMillis = latest.elapsedPracticeMillis
+                                    logDiagnostic("INFO", "repetition_count_updated", "count=${latest.acceptedRepetitions}; elapsedMillis=${latest.elapsedPracticeMillis}")
+                                } else {
+                                    logDiagnostic("WARN", "session_missing_after_valid_utterance", "sessionId=${active.sessionId}")
+                                }
+                                recognitionStatus = "Full practice phrase detected. Repetition count updated."
+                            } else {
+                                logDiagnostic("WARN", "valid_utterance_not_persisted", "sessionId=${active.sessionId}")
                             }
-                            recognitionStatus = "Full practice phrase detected. Repetition count updated."
                         }
                     }
-                    PhraseRecognitionResult.NoMatch ->
+                    PhraseRecognitionResult.NoMatch -> {
+                        logDiagnostic("INFO", "phrase_validation_no_match")
                         recognitionStatus = "Listening. Only the complete selected phrase will count."
-                    PhraseRecognitionResult.Uncertain ->
+                    }
+                    PhraseRecognitionResult.Uncertain -> {
+                        logDiagnostic("WARN", "phrase_validation_uncertain")
                         recognitionStatus = "Phrase was unclear. Count unchanged. Try once more."
+                    }
                 }
-            }, onListening = {
-                isListening = true
-                recognitionStatus = "Listening • say the complete displayed phrase"
             })
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
         } catch (error: Throwable) {
             modelProgress = null
             isListening = false
+            logDiagnostic("ERROR", "recognition_pipeline_failed", "${error::class.java.name}: ${error.message ?: "no message"}")
             recognitionStatus = "Offline Whisper unavailable: ${error.message ?: "setup or microphone error"}. Tap Retry."
         }
     }
