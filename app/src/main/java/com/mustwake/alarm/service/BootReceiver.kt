@@ -6,6 +6,7 @@ import android.content.Intent
 import android.util.Log
 import com.mustwake.alarm.data.AlarmDatabase
 import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
+import com.mustwake.alarm.spiritual.session.PracticeSessionManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -32,6 +33,7 @@ class BootReceiver : BroadcastReceiver() {
                     }
                 }
                 try {
+                    PracticeSessionManager(context).recoverDeadlines()
                     WakeVerificationStore.reschedule(context)
                     // A reboot can occur while a backup mission is already due.
                     // Restore that persisted stage instead of waiting for a manual app launch.
