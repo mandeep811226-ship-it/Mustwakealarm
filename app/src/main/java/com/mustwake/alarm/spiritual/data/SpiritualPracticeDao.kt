@@ -24,7 +24,7 @@ interface SpiritualPracticeDao {
     @Update
     suspend fun updatePractice(practice: SpiritualPracticeEntity)
 
-    @Query("UPDATE spiritual_practices SET countingMode = 'VOICE', recognitionProfileId = 'custom-phrase', voiceRecognitionValidated = 1, updatedAtMillis = :updatedAt WHERE origin = 'USER_CREATED' AND (countingMode != 'VOICE' OR voiceRecognitionValidated = 0 OR recognitionProfileId IS NULL)")
+    @Query("UPDATE spiritual_practices SET countingMode = 'VOICE', recognitionProfileId = NULL, voiceRecognitionValidated = 0, updatedAtMillis = :updatedAt WHERE origin = 'USER_CREATED' AND (countingMode != 'VOICE' OR voiceRecognitionValidated = 0 OR recognitionProfileId IS NULL)")
     suspend fun migrateCustomPracticesToVoiceOnly(updatedAt: Long): Int
 
     @Query("UPDATE spiritual_practices SET isEnabled = 0, updatedAtMillis = :updatedAt WHERE id = :id AND origin = 'USER_CREATED'")
