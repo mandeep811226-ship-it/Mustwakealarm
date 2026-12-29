@@ -139,6 +139,9 @@ class WhisperMicrophonePipeline(
                 var sumSquares = 0.0
                 var peak = 0
                 var samplesSinceReport = 0L
+                var framesSinceReport = 0L
+                var voicedFramesSinceReport = 0L
+                var maxFrameRmsSinceReport = 0.0
                 var lastReportAt = SystemClock.elapsedRealtime()
 
                 while (currentCoroutineContext().isActive) {
@@ -169,7 +172,20 @@ class WhisperMicrophonePipeline(
 
                     if (filled == frame.size) {
                         completedFrames++
-                        segmenter.acceptFrame(frame)?.let { queue.send(it) }
+                        var frameEnergy = 0.0
+                        for (sample in frame) {
+                            val normalized = sample.toDouble() / Short.MAX_VALUE.toDouble()
+                            frameEnergy += normalized * normalized
+                        }
+                        val frameRms = sqrt(frameEnergy / frame.size)
+                        framesSinceReport++
+                        if (frameRms >= 0.018) voicedFramesSinceReport++
+                        if (frameRms > maxFrameRmsSinceReport) maxFrameRmsSinceReport = frameRms
+                        val utterance = segmenter.acceptFrame(frame)
+                        if (utterance != null) {
+                            diagnostic("INFO", "utterance_emitted", "samples=${utterance.size};duration_ms=${utterance.size * 1000L / rate}")
+                            queue.send(utterance)
+                        }
                         filled = 0
                     }
 
@@ -181,11 +197,14 @@ class WhisperMicrophonePipeline(
                         diagnostic(
                             "INFO",
                             "audio_capture_level",
-                            "interval_ms=${now - lastReportAt};samples=$samplesSinceReport;total_samples=$totalSamples;frames=$completedFrames;zero_reads=$zeroReads;rms=${"%.1f".format(java.util.Locale.ROOT, rms)};peak=$peak;recording_state=${audioRecord.recordingState}"
+                            "interval_ms=${now - lastReportAt};samples=$samplesSinceReport;total_samples=$totalSamples;frames=$completedFrames;window_frames=$framesSinceReport;voiced_frames=$voicedFramesSinceReport;threshold_normalized=0.018;threshold_pcm16_approx=590;max_frame_rms=${"%.4f".format(java.util.Locale.ROOT, maxFrameRmsSinceReport)};zero_reads=$zeroReads;rms=${"%.1f".format(java.util.Locale.ROOT, rms)};peak=$peak;recording_state=${audioRecord.recordingState}"
                         )
                         sumSquares = 0.0
                         peak = 0
                         samplesSinceReport = 0
+                        framesSinceReport = 0
+                        voicedFramesSinceReport = 0
+                        maxFrameRmsSinceReport = 0.0
                         zeroReads = 0
                         lastReportAt = now
                     }
@@ -210,6 +229,8 @@ class WhisperMicrophonePipeline(
 
         try {
             for (utterance in queue) {
+                diagnostic("INFO", "whisper_transcription_started", "samples=${utterance.size};duration_ms=${utterance.size * 1000L / Pcm16UtteranceSegmenter.SAMPLE_RATE}")
+                val transcriptionStartedAt = SystemClock.elapsedRealtime()
                 val transcript = try {
                     withContext(Dispatchers.Default) {
                         native.transcribeNative(
@@ -220,6 +241,7 @@ class WhisperMicrophonePipeline(
                 } finally {
                     utterance.fill(0)
                 }
+                diagnostic("INFO", "whisper_transcription_completed", "duration_ms=${SystemClock.elapsedRealtime() - transcriptionStartedAt};transcript_present=${!transcript.isNullOrBlank()};transcript_length=${transcript?.length ?: 0}")
                 onTranscript(transcript)
             }
         } finally {
