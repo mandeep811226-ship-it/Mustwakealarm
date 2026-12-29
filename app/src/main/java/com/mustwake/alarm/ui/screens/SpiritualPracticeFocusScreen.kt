@@ -53,7 +53,9 @@ import com.mustwake.alarm.spiritual.audio.SpiritualAudioPlayer
 import com.mustwake.alarm.spiritual.data.SpiritualPracticeEntity
 import com.mustwake.alarm.spiritual.data.PracticeSessionEntity
 import com.mustwake.alarm.spiritual.session.PracticeSessionManager
-import com.mustwake.alarm.spiritual.session.SpiritualVoiceActivityService
+import com.mustwake.alarm.spiritual.recognition.OfflinePhraseRecognitionEngine
+import com.mustwake.alarm.spiritual.recognition.PhraseRecognitionProfile
+import com.mustwake.alarm.spiritual.recognition.PhraseRecognitionResult
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -75,6 +77,7 @@ fun SpiritualPracticeFocusScreen(
     var segmentStartedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var accumulatedMillis by remember { mutableLongStateOf(0L) }
     var isPaused by remember { mutableStateOf(false) }
+    var recognitionStatus by remember { mutableStateOf("Checking offline speech recognition…") }
     var voicePermissionGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     val microphonePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> voicePermissionGranted = granted }
     val targetCount = practice.repetitionTarget ?: 0
@@ -132,14 +135,55 @@ fun SpiritualPracticeFocusScreen(
             }
             runCatching { context.startForegroundService(silenceAlarm) }
         }
-        if (voicePermissionGranted) {
-            val monitor = android.content.Intent(context, SpiritualVoiceActivityService::class.java).apply {
-                action = SpiritualVoiceActivityService.ACTION_START_MONITOR
-                putExtra(SpiritualVoiceActivityService.EXTRA_SESSION_ID, active.sessionId)
-                putExtra(SpiritualVoiceActivityService.EXTRA_ALARM_ID, alarm.id)
-                putExtra(SpiritualVoiceActivityService.EXTRA_TIMEOUT_SECONDS, alarm.spiritualNoDetectionTimeoutSeconds)
+    }
+
+    LaunchedEffect(session?.sessionId, practice.id, voicePermissionGranted, complete, isPaused) {
+        val active = session ?: return@LaunchedEffect
+        if (!voicePermissionGranted || complete || isPaused) {
+            recognitionStatus = if (!voicePermissionGranted) "Microphone permission is off. Manual counting is available." else "Voice recognition paused."
+            return@LaunchedEffect
+        }
+        val profile = recognitionProfileFor(practice.id, practice.displayText, practice.name, practice.languageTag)
+        val engine = OfflinePhraseRecognitionEngine(
+            context = context,
+            profile = profile,
+            onVoiceActivity = {
+                scope.launch {
+                    PracticeSessionManager(context).recordVoiceActivity(active.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
+                }
+            },
+            onResult = { result ->
+                when (result) {
+                    is PhraseRecognitionResult.Accepted -> scope.launch {
+                        val accepted = PracticeSessionManager(context).recordValidUtterance(active.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
+                        if (accepted) {
+                            val latest = dao.getSession(active.sessionId)
+                            if (latest != null) {
+                                session = latest
+                                count = latest.acceptedRepetitions
+                                accumulatedMillis = latest.elapsedPracticeMillis
+                            }
+                            recognitionStatus = "Recognized: " + result.normalizedPhrase
+                        }
+                    }
+                    is PhraseRecognitionResult.Uncertain -> recognitionStatus = "Phrase not clear. Repeat the full phrase; count was not changed."
+                    PhraseRecognitionResult.NoMatch -> recognitionStatus = "Listening. Only the selected Jaap phrase will count."
+                    is PhraseRecognitionResult.Failure -> recognitionStatus = "Offline recognition error (" + result.errorCode + "). Manual counting remains available."
+                }
             }
-            runCatching { context.startForegroundService(monitor) }
+        )
+        if (!engine.isAvailable) {
+            recognitionStatus = "Offline speech recognition is not available on this phone. Manual counting is the fallback."
+        } else {
+            recognitionStatus = "Offline speech recognition is ready. Say the complete displayed phrase."
+            try {
+                while (true) {
+                    engine.start()
+                    delay(2_500L)
+                }
+            } finally {
+                engine.release()
+            }
         }
     }
 
@@ -203,10 +247,10 @@ fun SpiritualPracticeFocusScreen(
                 if (!voicePermissionGranted) {
                     Text("Voice activity timeout is off. Enable microphone access to re-ring after 10/15/20 seconds without detected speech.", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(onClick = { microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
-                        Text("Enable voice activity detection")
+                        Text("Enable microphone for voice recognition")
                     }
                 } else {
-                    Text("Voice activity monitoring is on. It does not increase your Jaap count.", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
+                    Text(recognitionStatus, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
                 }
                 OutlinedButton(onClick = {
                     val now = System.currentTimeMillis()
@@ -222,7 +266,6 @@ fun SpiritualPracticeFocusScreen(
                         session?.let { current ->
                             scope.launch {
                                 PracticeSessionManager(context).pause(current.sessionId)
-                                context.stopService(android.content.Intent(context, SpiritualVoiceActivityService::class.java))
                             }
                         }
                     } else {
@@ -250,8 +293,8 @@ fun SpiritualPracticeFocusScreen(
                 }) { Text(if (isPaused) "Resume" else "Pause") }
                 Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                     Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Manual repetition", style = MaterialTheme.typography.titleMedium)
-                        Text("Tap once after completing one full Jaap.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        Text("Manual fallback", style = MaterialTheme.typography.titleMedium)
+                        Text("Use only if offline speech recognition is unavailable or misses a phrase.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         Spacer(Modifier.height(14.dp))
                         FilledTonalButton(
                             onClick = {
@@ -281,8 +324,7 @@ fun SpiritualPracticeFocusScreen(
                         val current = session ?: return@Button
                         scope.launch {
                             PracticeSessionManager(context).pause(current.sessionId)
-                            context.stopService(android.content.Intent(context, SpiritualVoiceActivityService::class.java))
-                            dao.setSessionState(current.sessionId, "AWAITING_AWAKE_CONFIRMATION", System.currentTimeMillis())
+                                                        dao.setSessionState(current.sessionId, "AWAITING_AWAKE_CONFIRMATION", System.currentTimeMillis())
                             onConfirmAwake(current.sessionId)
                         }
                     },
@@ -296,4 +338,33 @@ fun SpiritualPracticeFocusScreen(
             }
         }
     }
+}
+
+private fun recognitionProfileFor(
+    practiceId: String,
+    displayText: String,
+    name: String,
+    languageTag: String
+): PhraseRecognitionProfile {
+    val phrases = when {
+        practiceId.contains("waheguru_simran") -> setOf(
+            "ਵਾਹਿਗੁਰੂ", "ਵਾਹਿਗੁਰੂ ਜੀ", "ਵਾਹੇਗੁਰੂ", "वाहेगुरु", "वाहिगुरु",
+            "waheguru", "wahe guru", "waheguru ji"
+        )
+        practiceId.contains("satnam_waheguru") -> setOf(
+            "ਸਤਿਨਾਮ ਵਾਹਿਗੁਰੂ", "ਸਤ ਨਾਮ ਵਾਹਿਗੁਰੂ", "ਸਤਿਨਾਮ", "ਸਤ ਨਾਮ",
+            "सतनाम वाहेगुरु", "सतनाम", "satnam waheguru", "satnam"
+        )
+        practiceId.contains("mool_mantar") -> setOf(
+            displayText,
+            "ੴ ਸਤਿ ਨਾਮੁ ਕਰਤਾ ਪੁਰਖੁ ਨਿਰਭਉ ਨਿਰਵੈਰੁ ਅਕਾਲ ਮੂਰਤਿ ਅਜੂਨੀ ਸੈਭੰ ਗੁਰ ਪ੍ਰਸਾਦਿ",
+            "ik onkar satnam karta purakh nirbhau nirvair akal moorat ajooni saibhang gurprasad"
+        )
+        else -> setOf(displayText, name)
+    }
+    return PhraseRecognitionProfile(
+        id = "practice:$practiceId",
+        languageTag = if (languageTag.isBlank()) "pa-IN" else languageTag,
+        acceptedPhrases = phrases
+    )
 }
