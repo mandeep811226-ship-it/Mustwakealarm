@@ -164,6 +164,7 @@ fun SpiritualPracticeFocusScreen(
     }
 
     LaunchedEffect(Unit) {
+        logDiagnostic("INFO", "simran_screen_opened", "practiceId=${practice.id}; language=${practice.languageTag}; permission=$voicePermissionGranted")
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
         audioRouteLabel = when {
@@ -171,6 +172,7 @@ fun SpiritualPracticeFocusScreen(
             outputs.any { it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES || it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET } -> "Wired headset"
             else -> "Device audio output"
         }
+        logDiagnostic("INFO", "audio_output_route_detected", audioRouteLabel)
     }
 
     LaunchedEffect(practice.id, alarm.id, occurrenceId, voicePermissionGranted) {
@@ -228,8 +230,10 @@ fun SpiritualPracticeFocusScreen(
         val manager = WhisperModelManager(context)
         try {
             recognitionStatus = "Checking offline Whisper model…"
+            logDiagnostic("INFO", "whisper_model_check_started", "language=${profile.languageTag}")
             val modelPath = withContext(Dispatchers.IO) { manager.modelPathOrNull() } ?: run {
                 recognitionStatus = "Downloading offline Whisper model…"
+                logDiagnostic("INFO", "whisper_model_download_started", "language=${profile.languageTag}")
                 manager.download { downloaded, total ->
                     modelProgress = if (total != null) {
                         "Whisper model: ${(downloaded * 100L / total).coerceIn(0L, 100L)}%"
@@ -276,6 +280,10 @@ fun SpiritualPracticeFocusScreen(
                         recognitionStatus = "Phrase was unclear. Count unchanged. Try once more."
                     }
                 }
+            }, onListening = {
+                isListening = true
+                logDiagnostic("INFO", "microphone_pipeline_listening_callback")
+                recognitionStatus = "Listening • say the complete displayed phrase"
             })
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
@@ -377,6 +385,7 @@ fun SpiritualPracticeFocusScreen(
 
                 OutlinedButton(
                     onClick = {
+                        logDiagnostic("INFO", "practice_count_visibility_toggled", "visible=${!countVisible}")
                         countVisible = !countVisible
                         scope.launch {
                             dao.updatePractice(practice.copy(countVisible = countVisible, updatedAtMillis = System.currentTimeMillis()))
@@ -433,16 +442,23 @@ fun SpiritualPracticeFocusScreen(
                         Text(it, color = Color(0xFFB6B0A2), style = MaterialTheme.typography.labelSmall)
                     }
                     if (recognitionStatus.startsWith("Offline Whisper unavailable")) {
-                        OutlinedButton(onClick = { retryNonce++ }) { Text("Retry") }
+                        OutlinedButton(onClick = {
+                            logDiagnostic("INFO", "recognition_retry_tapped", "previousStatus=${recognitionStatus.take(180)}")
+                            retryNonce++
+                        }) { Text("Retry") }
                     }
                     if (permissionDenied && !voicePermissionGranted) {
                         OutlinedButton(onClick = {
+                            logDiagnostic("INFO", "app_settings_opened_for_microphone_permission")
                             context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
                         }) { Text("Open app settings") }
                     }
                     if (!voicePermissionGranted) {
                         Text("Microphone access is required for voice-verified repetitions.", color = Color(0xFFB6B0A2), style = MaterialTheme.typography.bodySmall)
-                        OutlinedButton(onClick = { microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
+                        OutlinedButton(onClick = {
+                            logDiagnostic("INFO", "microphone_permission_request_tapped")
+                            microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }) {
                             Text("Enable microphone")
                         }
                     }
@@ -451,6 +467,7 @@ fun SpiritualPracticeFocusScreen(
                 OutlinedButton(
                     onClick = {
                         val now = System.currentTimeMillis()
+                        logDiagnostic("INFO", if (!isPaused) "practice_pause_tapped" else "practice_resume_tapped", "count=$count; elapsedMillis=$elapsedMillis")
                         if (!isPaused) {
                             accumulatedMillis = elapsedMillis
                             isPaused = true
