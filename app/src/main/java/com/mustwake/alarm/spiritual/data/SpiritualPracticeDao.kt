@@ -18,6 +18,9 @@ interface SpiritualPracticeDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertPractice(practice: SpiritualPracticeEntity)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertBuiltInIfMissing(practice: SpiritualPracticeEntity): Long
+
     @Update
     suspend fun updatePractice(practice: SpiritualPracticeEntity)
 
