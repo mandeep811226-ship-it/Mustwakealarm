@@ -83,7 +83,12 @@ class OfflinePhraseRecognitionEngine(
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             }
             listening = true
-            recognizer?.startListening(intent)
+            try {
+                recognizer?.startListening(intent)
+            } catch (_: RuntimeException) {
+                listening = false
+                onResult(PhraseRecognitionResult.Failure(SpeechRecognizer.ERROR_CLIENT))
+            }
         }
     }
 
