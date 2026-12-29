@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.mustwake.alarm.data.AlarmDatabase
 import com.mustwake.alarm.data.AlarmEntity
+import com.mustwake.alarm.spiritual.data.AlarmPracticeSettingsEntity
 import com.mustwake.alarm.service.AlarmRingingService
 import com.mustwake.alarm.service.AlarmPreviewStore
 import com.mustwake.alarm.service.AlarmScheduler
@@ -75,7 +76,10 @@ fun MustWakeAppContent(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val dao = remember { AlarmDatabase.getDatabase(context).alarmDao() }
+    val database = remember { AlarmDatabase.getDatabase(context) }
+    val dao = remember { database.alarmDao() }
+    val practiceDao = remember { database.spiritualPracticeDao() }
+    val availablePractices by practiceDao.observePractices().collectAsState(initial = emptyList())
     val alarms by dao.getAllAlarmsFlow().collectAsState(initial = emptyList())
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -149,7 +153,7 @@ fun MustWakeAppContent(
         }
         showSpiritualPractices -> {
             SpiritualPracticesScreen(
-                dao = AlarmDatabase.getDatabase(context).spiritualPracticeDao(),
+                dao = practiceDao,
                 onBack = { showSpiritualPractices = false }
             )
         }
@@ -173,6 +177,25 @@ fun MustWakeAppContent(
                                 savedAlarm.id
                             }
                         }
+                        withContext(Dispatchers.IO) {
+                            if (savedAlarm.wakeMethod == "SPIRITUAL" && !savedAlarm.spiritualPracticeId.isNullOrBlank()) {
+                                val practice = availablePractices.firstOrNull { it.id == savedAlarm.spiritualPracticeId }
+                                practiceDao.saveAlarmSettings(
+                                    AlarmPracticeSettingsEntity(
+                                        alarmId = insertedId,
+                                        practiceId = savedAlarm.spiritualPracticeId,
+                                        targetMode = practice?.targetMode ?: "COUNT",
+                                        repetitionTarget = practice?.repetitionTarget ?: 108,
+                                        durationMillis = practice?.durationMillis,
+                                        countVisible = practice?.countVisible ?: true,
+                                        noDetectionTimeoutSeconds = savedAlarm.spiritualNoDetectionTimeoutSeconds,
+                                        updatedAtMillis = System.currentTimeMillis()
+                                    )
+                                )
+                            } else {
+                                practiceDao.clearAlarmSettings(insertedId)
+                            }
+                        }
                         val schedulingSucceeded = AlarmScheduler.scheduleAlarm(
                             context,
                             savedAlarm.copy(id = insertedId)
@@ -194,6 +217,7 @@ fun MustWakeAppContent(
                     AlarmPreviewStore.save(context, draftAlarm)
                     triggerRingingService(AlarmPreviewStore.PREVIEW_ALARM_ID)
                 },
+                availablePractices = availablePractices,
                 onDelete = { alarmToDelete ->
                     val protectionEnabled = context.getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
                         .getBoolean("alarm_protection_enabled", true)
@@ -206,7 +230,10 @@ fun MustWakeAppContent(
                     } else {
                         scope.launch {
                             AlarmScheduler.cancelAlarm(context, alarmToDelete.id)
-                            withContext(Dispatchers.IO) { dao.deleteAlarm(alarmToDelete) }
+                            withContext(Dispatchers.IO) {
+                                dao.deleteAlarm(alarmToDelete)
+                                practiceDao.clearAlarmSettings(alarmToDelete.id)
+                            }
                             isCreatingNew = false
                             editingAlarm = null
                         }
