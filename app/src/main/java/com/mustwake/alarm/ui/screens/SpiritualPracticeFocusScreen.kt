@@ -8,12 +8,18 @@ import androidx.core.content.ContextCompat
 
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -69,12 +75,13 @@ fun SpiritualPracticeFocusScreen(
     val audioPlayer = remember { SpiritualAudioPlayer(context) }
     var session by remember { mutableStateOf<PracticeSessionEntity?>(null) }
     var count by remember { mutableIntStateOf(0) }
-    var countVisible by remember { mutableStateOf(practice.countVisible) }
+    var countVisible by remember { mutableStateOf(false) }
+    var isListening by remember { mutableStateOf(false) }
     var elapsedMillis by remember { mutableLongStateOf(0L) }
     var segmentStartedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var accumulatedMillis by remember { mutableLongStateOf(0L) }
     var isPaused by remember { mutableStateOf(false) }
-    var recognitionStatus by remember { mutableStateOf("Preparing offline Whisper…") }
+    var recognitionStatus by remember { mutableStateOf("Preparing offline voice engine…") }
     var modelProgress by remember { mutableStateOf<String?>(null) }
     var voicePermissionGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     val microphonePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> voicePermissionGranted = granted }
@@ -121,6 +128,7 @@ fun SpiritualPracticeFocusScreen(
     LaunchedEffect(session?.sessionId, practice.id, voicePermissionGranted, complete, isPaused) {
         val active = session ?: return@LaunchedEffect
         if (!voicePermissionGranted || complete || isPaused) {
+            isListening = false
             recognitionStatus = when {
                 !voicePermissionGranted -> "Microphone permission is required for offline voice counting."
                 else -> "Voice recognition paused."
@@ -148,8 +156,8 @@ fun SpiritualPracticeFocusScreen(
                 }.absolutePath
             }
             modelProgress = null
-            recognitionStatus = "Whisper ready. Say the complete displayed phrase."
-            WhisperMicrophonePipeline(context).listen(modelPath, profile.languageTag) { transcript ->
+            recognitionStatus = "Starting microphone…"
+            WhisperMicrophonePipeline(context).listen(modelPath, profile.languageTag, onTranscript = { transcript ->
                 when (val result = ExactPhraseValidator.validate(transcript, profile)) {
                     is PhraseRecognitionResult.Accepted -> scope.launch {
                         val accepted = PracticeSessionManager(context)
@@ -167,13 +175,17 @@ fun SpiritualPracticeFocusScreen(
                     PhraseRecognitionResult.NoMatch ->
                         recognitionStatus = "Listening. Only the complete selected phrase will count."
                     PhraseRecognitionResult.Uncertain ->
-                        recognitionStatus = "Phrase did not exactly match. Count unchanged."
+                        recognitionStatus = "Phrase was unclear. Count unchanged. Try once more."
                 }
-            }
+            }, onListening = {
+                isListening = true
+                recognitionStatus = "Listening • say the complete displayed phrase"
+            })
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
         } catch (error: Throwable) {
             modelProgress = null
+            isListening = false
             recognitionStatus = "Offline Whisper unavailable: ${error.message ?: "setup or microphone error"}. Reopen practice to retry."
         }
     }
@@ -204,106 +216,171 @@ fun SpiritualPracticeFocusScreen(
         onDispose { audioPlayer.release() }
     }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+    Scaffold(containerColor = Color(0xFF10110F)) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp, vertical = 20.dp),
+            Modifier.fillMaxSize().padding(padding).padding(horizontal = 22.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("SPIRITUAL PRACTICE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                Text(practice.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                Text(practice.displayText, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Medium)
-                if (countVisible) {
-                    Text(count.toString(), style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold)
-                    Text(if (targetCount > 0) "of $targetCount repetitions" else "Repetitions", color = MaterialTheme.colorScheme.secondary)
-                } else {
-                    Text("Focus on your practice", style = MaterialTheme.typography.titleMedium)
+                Text("MUSTWAKE  ·  SIMRAN", color = Color(0xFFD6B36A), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.background(Color(0xFF1C2922), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 7.dp)
+                ) {
+                    Box(Modifier.size(7.dp).background(if (isListening) Color(0xFF70D6A0) else Color(0xFFD6B36A), RoundedCornerShape(50)))
+                    Text(
+                        when {
+                            !voicePermissionGranted -> "MICROPHONE ACCESS NEEDED"
+                            isListening -> "LISTENING"
+                            modelProgress != null -> "PREPARING OFFLINE VOICE"
+                            else -> "GETTING READY"
+                        },
+                        color = Color(0xFFB9D7C5),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = {
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    modifier = Modifier.size(72.dp).background(Color(0xFF242219), RoundedCornerShape(24.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("ੴ", color = Color(0xFFD6B36A), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                }
+                Text(practice.displayText, color = Color(0xFFF5F1E8), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Remember the Naam. Focus on the moment.",
+                    color = Color(0xFFB6B0A2),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+
+                if (countVisible) {
+                    Text(count.toString(), color = Color(0xFFF5F1E8), style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (targetCount > 0) "OF $targetCount REPETITIONS" else "REPETITIONS",
+                        color = Color(0xFFD6B36A),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                } else {
+                    Text("Stay with your Simran", color = Color(0xFFF5F1E8), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
+                    Text("Your progress is being saved privately.", color = Color(0xFF8E938C), style = MaterialTheme.typography.bodySmall)
+                }
+
+                OutlinedButton(
+                    onClick = {
                         countVisible = !countVisible
                         scope.launch {
                             dao.updatePractice(practice.copy(countVisible = countVisible, updatedAtMillis = System.currentTimeMillis()))
                         }
-                    }) {
-                        Icon(if (countVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility, contentDescription = if (countVisible) "Hide count" else "Show count")
-                    }
+                    },
+                    border = BorderStroke(1.dp, Color(0xFF5B5139)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFE0C17B))
+                ) {
+                    Icon(if (countVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
                     Text(if (countVisible) "Hide count" else "Show count")
                 }
-                Text("Practice time: " + (elapsedMillis / 60_000L).toString() + " min", color = MaterialTheme.colorScheme.secondary)
-                if (!voicePermissionGranted) {
-                    Text("Voice activity timeout is off. Enable microphone access to re-ring after 10/15/20 seconds without detected speech.", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick = { microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
-                        Text("Enable microphone for voice recognition")
+
+                Text(
+                    "PRACTICE TIME  ·  " + (elapsedMillis / 60_000L).toString() + " MIN",
+                    color = Color(0xFFD6B36A),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+
+                Column(
+                    modifier = Modifier.fillMaxWidth().background(Color(0xFF1A1B18), RoundedCornerShape(18.dp)).padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        recognitionStatus,
+                        color = if (isListening) Color(0xFF9CD9B2) else Color(0xFFD6C28E),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    modelProgress?.let {
+                        Text(it, color = Color(0xFFB6B0A2), style = MaterialTheme.typography.labelSmall)
                     }
-                } else {
-                    Text(recognitionStatus, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
-                    modelProgress?.let { Text(it, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall) }
+                    if (!voicePermissionGranted) {
+                        Text("Microphone access is required for voice-verified repetitions.", color = Color(0xFFB6B0A2), style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick = { microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
+                            Text("Enable microphone")
+                        }
+                    }
                 }
-                OutlinedButton(onClick = {
-                    val now = System.currentTimeMillis()
-                    if (!isPaused) {
-                        accumulatedMillis = elapsedMillis
-                        isPaused = true
-                        session?.let { current ->
-                            val updated = current.copy(state = "PAUSED", elapsedPracticeMillis = elapsedMillis, updatedAtMillis = now)
-                            session = updated
-                            scope.launch { dao.updateElapsedTimeAndState(current.sessionId, elapsedMillis, "PAUSED", now) }
-                        }
-                        audioPlayer.pause()
-                        session?.let { current ->
-                            scope.launch {
-                                PracticeSessionManager(context).pause(current.sessionId)
+
+                OutlinedButton(
+                    onClick = {
+                        val now = System.currentTimeMillis()
+                        if (!isPaused) {
+                            accumulatedMillis = elapsedMillis
+                            isPaused = true
+                            session?.let { current ->
+                                val updated = current.copy(state = "PAUSED", elapsedPracticeMillis = elapsedMillis, updatedAtMillis = now)
+                                session = updated
+                                scope.launch { dao.updateElapsedTimeAndState(current.sessionId, elapsedMillis, "PAUSED", now) }
+                                scope.launch { PracticeSessionManager(context).pause(current.sessionId) }
                             }
-                        }
-                    } else {
-                        segmentStartedAt = now
-                        isPaused = false
-                        session?.let { current ->
-                            val updated = current.copy(state = "LISTENING", updatedAtMillis = now)
-                            session = updated
-                            scope.launch {
-                                dao.setSessionState(current.sessionId, "LISTENING", now)
-                                if (voicePermissionGranted) {
-                                    PracticeSessionManager(context).resume(current.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
+                            audioPlayer.pause()
+                        } else {
+                            segmentStartedAt = now
+                            isPaused = false
+                            session?.let { current ->
+                                session = current.copy(state = "LISTENING", updatedAtMillis = now)
+                                scope.launch {
+                                    dao.setSessionState(current.sessionId, "LISTENING", now)
+                                    if (voicePermissionGranted) PracticeSessionManager(context).resume(current.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
                                 }
                             }
+                            audioPlayer.resume()
                         }
-                        audioPlayer.resume()
-                    }
-                }) { Text(if (isPaused) "Resume" else "Pause") }
+                    },
+                    modifier = Modifier.width(160.dp).height(52.dp),
+                    border = BorderStroke(1.dp, Color(0xFF6C6C66)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFF0D5A0))
+                ) {
+                    Text(if (isPaused) "RESUME" else "PAUSE", fontWeight = FontWeight.Bold)
+                }
+
                 Text(
-                    "Only a correctly recognized full phrase increases the count. No manual counting is available.",
-                    color = MaterialTheme.colorScheme.secondary,
+                    "Only a correctly recognized full phrase increases the count.",
+                    color = Color(0xFF9B9C94),
                     style = MaterialTheme.typography.bodySmall
                 )
             }
+
             if (complete) {
                 Button(
                     onClick = {
                         val current = session ?: return@Button
                         scope.launch {
-                            val completed = PracticeSessionManager(context)
-                                .completeAwaitingAwakeConfirmation(current.sessionId)
+                            val completed = PracticeSessionManager(context).completeAwaitingAwakeConfirmation(current.sessionId)
                             if (completed) {
-                                session = dao.getSession(current.sessionId) ?: current.copy(
-                                    state = "AWAITING_AWAKE_CONFIRMATION",
-                                    updatedAtMillis = System.currentTimeMillis()
-                                )
+                                session = dao.getSession(current.sessionId) ?: current.copy(state = "AWAITING_AWAKE_CONFIRMATION", updatedAtMillis = System.currentTimeMillis())
                                 onConfirmAwake(current.sessionId)
                             }
                         }
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD6B36A), contentColor = Color(0xFF171710))
                 ) {
                     Icon(Icons.Default.Check, contentDescription = null)
-                    Text(" I'M AWAKE")
+                    Spacer(Modifier.width(8.dp))
+                    Text("I’M AWAKE", fontWeight = FontWeight.Bold)
                 }
             } else {
-                Text("Your progress is saved automatically.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                Text("Your progress is saved automatically.", color = Color(0xFF777A73), style = MaterialTheme.typography.bodySmall)
             }
         }
     }
