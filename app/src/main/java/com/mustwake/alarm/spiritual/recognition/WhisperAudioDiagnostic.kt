@@ -123,6 +123,7 @@ class WhisperAudioDiagnostic(private val context: Context) {
         languageTag: String
     ): Transcription = withContext(Dispatchers.IO) {
         val pcm = readAndValidateWav(file)
+        val whisperLanguage = WhisperLanguageTag.toWhisperCode(languageTag)
         val bridge = WhisperNativeBridge()
         val nativeContext = withContext(Dispatchers.Default) {
             bridge.createContextNative(modelPath)
@@ -134,7 +135,7 @@ class WhisperAudioDiagnostic(private val context: Context) {
                 bridge.transcribeNative(
                     nativeContext,
                     pcm,
-                    languageTag.substringBefore('-').ifBlank { "auto" }
+                    whisperLanguage
                 )
             }
             Transcription(
