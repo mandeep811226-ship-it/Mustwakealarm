@@ -1,0 +1,185 @@
+package com.mustwake.alarm.ui.screens
+
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.mustwake.alarm.data.AlarmEntity
+import com.mustwake.alarm.data.AlarmDatabase
+import com.mustwake.alarm.spiritual.audio.SpiritualAudioPlayer
+import com.mustwake.alarm.spiritual.data.SpiritualPracticeEntity
+import com.mustwake.alarm.spiritual.data.PracticeSessionEntity
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+@Composable
+fun SpiritualPracticeFocusScreen(
+    alarm: AlarmEntity,
+    practice: SpiritualPracticeEntity,
+    onConfirmAwake: (String) -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val dao = remember { AlarmDatabase.getDatabase(context).spiritualPracticeDao() }
+    val scope = rememberCoroutineScope()
+    val audioPlayer = remember { SpiritualAudioPlayer(context) }
+    var session by remember { mutableStateOf<PracticeSessionEntity?>(null) }
+    var count by remember { mutableIntStateOf(0) }
+    var countVisible by remember { mutableStateOf(practice.countVisible) }
+    var elapsedMillis by remember { mutableLongStateOf(0L) }
+    var startedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val targetCount = practice.repetitionTarget ?: 0
+    val targetDuration = practice.durationMillis ?: 0L
+    val complete = when (practice.targetMode) {
+        "COUNT" -> targetCount > 0 && count >= targetCount
+        "DURATION" -> targetDuration > 0L && elapsedMillis >= targetDuration
+        "COUNT_AND_DURATION" -> targetCount > 0 && targetDuration > 0L && count >= targetCount && elapsedMillis >= targetDuration
+        else -> false
+    }
+
+    LaunchedEffect(practice.id, alarm.id) {
+        val existing = dao.getActiveSession(alarm.id)?.takeIf { it.practiceId == practice.id }
+        val active = existing ?: PracticeSessionEntity(
+            sessionId = UUID.randomUUID().toString(),
+            alarmId = alarm.id,
+            occurrenceId = null,
+            practiceId = practice.id,
+            state = "LISTENING",
+            sessionStartedAtMillis = System.currentTimeMillis(),
+            updatedAtMillis = System.currentTimeMillis()
+        )
+        dao.saveSession(active)
+        session = active
+        count = active.acceptedRepetitions
+        startedAt = active.sessionStartedAtMillis
+        elapsedMillis = active.elapsedPracticeMillis
+        if (practice.audioMode == "LOCAL_FILE" && !practice.audioUri.isNullOrBlank()) {
+            runCatching { audioPlayer.play(Uri.parse(practice.audioUri)) }
+        }
+        val stop = android.content.Intent(context, com.mustwake.alarm.service.AlarmRingingService::class.java).apply {
+            action = com.mustwake.alarm.service.AlarmRingingService.ACTION_SPIRITUAL_DETECTION_RESUMED
+            putExtra(com.mustwake.alarm.service.AlarmScheduler.EXTRA_ALARM_ID, alarm.id)
+        }
+        runCatching { context.startForegroundService(stop) }
+    }
+
+    LaunchedEffect(session?.sessionId, complete) {
+        while (session != null && !complete) {
+            delay(1_000L)
+            elapsedMillis = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { audioPlayer.release() }
+    }
+
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("SPIRITUAL PRACTICE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                Text(practice.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                Text(practice.displayText, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Medium)
+                if (countVisible) {
+                    Text(count.toString(), style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold)
+                    Text(if (targetCount > 0) "of $targetCount repetitions" else "Repetitions", color = MaterialTheme.colorScheme.secondary)
+                } else {
+                    Text("Focus on your practice", style = MaterialTheme.typography.titleMedium)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { countVisible = !countVisible }) {
+                        Icon(if (countVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility, contentDescription = if (countVisible) "Hide count" else "Show count")
+                    }
+                    Text(if (countVisible) "Hide count" else "Show count")
+                }
+                Text("Practice time: " + (elapsedMillis / 60_000L).toString() + " min", color = MaterialTheme.colorScheme.secondary)
+                Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                    Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Manual repetition", style = MaterialTheme.typography.titleMedium)
+                        Text("Tap once after completing one full Jaap.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        Spacer(Modifier.height(14.dp))
+                        FilledTonalButton(
+                            onClick = {
+                                val current = session ?: return@FilledTonalButton
+                                val now = System.currentTimeMillis()
+                                val updated = current.copy(
+                                    acceptedRepetitions = count + 1,
+                                    elapsedPracticeMillis = (now - startedAt).coerceAtLeast(0L),
+                                    updatedAtMillis = now
+                                )
+                                count += 1
+                                session = updated
+                                scope.launch { dao.saveSession(updated) }
+                            },
+                            enabled = !complete,
+                            shape = CircleShape
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null)
+                            Text(" Count one")
+                        }
+                    }
+                }
+            }
+            if (complete) {
+                Button(
+                    onClick = {
+                        val current = session ?: return@Button
+                        scope.launch {
+                            dao.setSessionState(current.sessionId, "AWAITING_AWAKE_CONFIRMATION", System.currentTimeMillis())
+                            onConfirmAwake(current.sessionId)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Check, contentDescription = null)
+                    Text(" I'M AWAKE")
+                }
+            } else {
+                Text("Your progress is saved automatically.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            }
+        }
+    }
+}
