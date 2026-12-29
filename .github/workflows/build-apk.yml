@@ -142,8 +142,24 @@ jobs:
           disable-animations: true
           script: |
             mkdir -p build-diagnostics
+            {
+              echo "Runner CPU: $(nproc)"
+              free -h
+              df -h
+              adb devices -l
+              adb shell getprop ro.product.cpu.abi
+              adb shell getprop sys.boot_completed
+            } > build-diagnostics/device-before-tests.txt 2>&1
+            set +e
             ./gradlew connectedDebugAndroidTest --no-daemon --stacktrace --warning-mode all > build-diagnostics/instrumentation.log 2>&1
             test_status=$?
+            adb devices -l > build-diagnostics/adb-devices-after.txt 2>&1
+            adb logcat -b all -d > build-diagnostics/logcat.txt 2>&1
+            adb shell dumpsys dropbox > build-diagnostics/dropbox.txt 2>&1
+            adb shell cat /proc/meminfo > build-diagnostics/emulator-meminfo.txt 2>&1
+            mkdir -p build-diagnostics/test-reports
+            cp -R app/build/reports/androidTests build-diagnostics/test-reports/ 2>/dev/null || true
+            cp -R app/build/outputs/androidTest-results build-diagnostics/test-reports/ 2>/dev/null || true
             cat build-diagnostics/instrumentation.log
             exit "$test_status"
 
