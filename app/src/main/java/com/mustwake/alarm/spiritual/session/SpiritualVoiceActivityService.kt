@@ -77,7 +77,10 @@ class SpiritualVoiceActivityService : Service() {
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT
         )
-        if (minBuffer <= 0) return
+        if (minBuffer <= 0) {
+            markSessionInterrupted(sessionId)
+            return
+        }
         val buffer = ShortArray(maxOf(minBuffer / 2, 1))
         val recorder = AudioRecord(
             MediaRecorder.AudioSource.VOICE_RECOGNITION,
@@ -88,6 +91,7 @@ class SpiritualVoiceActivityService : Service() {
         )
         if (recorder.state != AudioRecord.STATE_INITIALIZED) {
             recorder.release()
+            markSessionInterrupted(sessionId)
             return
         }
         audioRecord = recorder
@@ -123,8 +127,10 @@ class SpiritualVoiceActivityService : Service() {
             }
         } catch (_: SecurityException) {
             // Permission can be revoked while the service is active.
+            markSessionInterrupted(sessionId)
         } catch (_: IllegalStateException) {
             // The microphone can become unavailable after an audio-route or focus change.
+            markSessionInterrupted(sessionId)
         } finally {
             runCatching { recorder.stop() }
             recorder.release()
@@ -141,6 +147,14 @@ class SpiritualVoiceActivityService : Service() {
                     alarmId = alarmId
                 )
             }
+        }
+    }
+
+    private suspend fun markSessionInterrupted(sessionId: String) {
+        runCatching {
+            com.mustwake.alarm.data.AlarmDatabase.getDatabase(applicationContext)
+                .spiritualPracticeDao()
+                .setSessionState(sessionId, "INTERRUPTED", System.currentTimeMillis())
         }
     }
 
