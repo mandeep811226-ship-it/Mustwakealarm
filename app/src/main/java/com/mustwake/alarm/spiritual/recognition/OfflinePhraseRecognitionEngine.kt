@@ -168,7 +168,8 @@ class OfflinePhraseRecognitionEngine(
                         putExtra(RecognizerIntent.EXTRA_LANGUAGE, failedLanguage)
                         putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                     }
-                    SpeechRecognizer.triggerModelDownload(appContext, downloadIntent)
+                    recognizer?.triggerModelDownload(downloadIntent)
+                        ?: error("Speech recognizer instance is unavailable for model download")
                     MustWakeDiagnostics.record(appContext, category = "SPIRITUAL_RECOGNITION", event = "language_model_download_requested", details = "language=$failedLanguage; profile=${profile.id}")
                 }.onFailure { downloadError ->
                     MustWakeDiagnostics.record(appContext, level = "ERROR", category = "SPIRITUAL_RECOGNITION", event = "language_model_download_request_failed", details = "language=$failedLanguage; exception=${downloadError.javaClass.simpleName}; message=${downloadError.message.orEmpty()}")
