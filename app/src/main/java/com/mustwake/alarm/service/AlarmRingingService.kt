@@ -215,7 +215,7 @@ class AlarmRingingService : Service() {
                 val asBackup = intent.action == ACTION_START_BACKUP_ALARM || isDeadlineTrigger
                 if (alarmId != -1) {
                     if (currentRingingAlarmId != -1 && currentRingingAlarmId != alarmId) {
-                        val queuedAction = intent.action ?: ACTION_START_ALARM
+                        val queuedAction = if (isDeadlineTrigger) ACTION_START_BACKUP_ALARM else (intent.action ?: ACTION_START_ALARM)
                         val scheduledAt = intent.getLongExtra(AlarmScheduler.EXTRA_SCHEDULED_AT, System.currentTimeMillis())
                         val queued = PendingAlarmQueue.enqueue(
                             this,
