@@ -124,7 +124,9 @@ class AlarmRingingService : Service() {
                     try {
                         startForegroundService(nextIntent)
                     } catch (error: RuntimeException) {
+                        PendingAlarmQueue.enqueue(this, queued)
                         MustWakeDiagnostics.record(this, level = "ERROR", category = "SERVICE", event = "queued_alarm_start_failed", details = error.toString(), alarmId = queued.alarmId)
+                        stopSelf()
                     }
                 }
                 return START_NOT_STICKY
