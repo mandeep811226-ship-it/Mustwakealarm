@@ -26,6 +26,13 @@ object PendingAlarmQueue {
     }
 
     @Synchronized
+    fun removeAlarm(context: Context, alarmId: Int) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val remaining = read(prefs.getString(KEY, null)).filterNot { it.alarmId == alarmId }
+        prefs.edit().putString(KEY, write(remaining)).commit()
+    }
+
+    @Synchronized
     fun dequeue(context: Context): Item? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val items = read(prefs.getString(KEY, null))
