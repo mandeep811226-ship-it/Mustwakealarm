@@ -53,6 +53,14 @@ import androidx.compose.ui.unit.dp
 import com.mustwake.alarm.data.AlarmEntity
 import com.mustwake.alarm.data.AlarmDatabase
 import com.mustwake.alarm.spiritual.audio.SpiritualAudioPlayer
+import com.mustwake.alarm.spiritual.audio.PracticeAudioState
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.mustwake.alarm.spiritual.data.SpiritualPracticeEntity
 import com.mustwake.alarm.spiritual.data.PracticeSessionEntity
 import com.mustwake.alarm.spiritual.session.PracticeSessionManager
@@ -91,7 +99,23 @@ fun SpiritualPracticeFocusScreen(
     var practiceAudioPlaying by remember { mutableStateOf(false) }
     var audioRouteLabel by remember { mutableStateOf("Checking audio output…") }
     var voicePermissionGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
-    val microphonePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> voicePermissionGranted = granted }
+    val microphonePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> voicePermissionGranted = granted; permissionDenied = !granted }
+    var retryNonce by remember { mutableIntStateOf(0) }
+    var permissionDenied by remember { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var inForeground by remember { mutableStateOf(true) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) inForeground = false
+            if (event == Lifecycle.Event.ON_START) {
+                inForeground = true
+                // Picks up a permission granted from the Settings screen.
+                voicePermissionGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val targetCount = practice.repetitionTarget ?: 0
     val targetDuration = practice.durationMillis ?: 0L
     val complete = when (practice.targetMode) {
@@ -102,12 +126,16 @@ fun SpiritualPracticeFocusScreen(
     }
 
     DisposableEffect(audioPlayer) {
-        audioPlayer.onPlaybackState = { playing, error ->
-            practiceAudioPlaying = playing
-            practiceAudioStatus = when {
-                error != null -> "Practice audio error: $error"
-                playing -> "Practice audio playing"
-                else -> "Practice audio paused or preparing"
+        audioPlayer.onPlaybackState = { state, error ->
+            practiceAudioPlaying = state == PracticeAudioState.PLAYING
+            practiceAudioStatus = when (state) {
+                PracticeAudioState.NONE -> "Practice audio stopped"
+                PracticeAudioState.PREPARING -> "Preparing practice audio…"
+                PracticeAudioState.READY -> "Practice audio ready"
+                PracticeAudioState.PLAYING -> "Practice audio playing"
+                PracticeAudioState.PAUSED -> "Practice audio paused"
+                PracticeAudioState.COMPLETED -> "Practice audio completed"
+                PracticeAudioState.ERROR -> "Practice audio error: ${error ?: "unknown"}"
             }
         }
         onDispose { audioPlayer.onPlaybackState = null }
@@ -131,16 +159,12 @@ fun SpiritualPracticeFocusScreen(
             // voice-only practice cannot progress and must not expose a manual counter.
             manager.startSession(alarm.id, practice.id, occurrenceId, alarm.spiritualNoDetectionTimeoutSeconds)
         } else {
-            if (existing.state != "LISTENING" && voicePermissionGranted) {
+            if (existing.state == "LISTENING") {
+                existing
+            } else {
                 manager.resume(existing.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
                 dao.getSession(existing.sessionId) ?: existing
-            } else if (existing.state != "LISTENING") {
-                dao.setSessionState(existing.sessionId, "LISTENING", System.currentTimeMillis())
-                dao.getSession(existing.sessionId) ?: existing
-            } else if (voicePermissionGranted) {
-                manager.resume(existing.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
-                dao.getSession(existing.sessionId) ?: existing
-            } else existing
+            }
         }
         session = active
         count = active.acceptedRepetitions
@@ -158,12 +182,14 @@ fun SpiritualPracticeFocusScreen(
         // active until the practice reaches its explicit completion hand-off.
     }
 
-    LaunchedEffect(session?.sessionId, practice.id, voicePermissionGranted, complete, isPaused) {
+    LaunchedEffect(session?.sessionId, practice.id, voicePermissionGranted, complete, isPaused, inForeground, retryNonce) {
+        isListening = false
         val active = session ?: return@LaunchedEffect
-        if (!voicePermissionGranted || complete || isPaused) {
+        if (!voicePermissionGranted || complete || isPaused || !inForeground) {
             isListening = false
             recognitionStatus = when {
                 !voicePermissionGranted -> "Microphone permission is required for offline voice counting."
+                complete -> "Practice target reached."
                 else -> "Voice recognition paused."
             }
             modelProgress = null
@@ -219,7 +245,7 @@ fun SpiritualPracticeFocusScreen(
         } catch (error: Throwable) {
             modelProgress = null
             isListening = false
-            recognitionStatus = "Offline Whisper unavailable: ${error.message ?: "setup or microphone error"}. Reopen practice to retry."
+            recognitionStatus = "Offline Whisper unavailable: ${error.message ?: "setup or microphone error"}. Tap Retry."
         }
     }
 
@@ -251,9 +277,9 @@ fun SpiritualPracticeFocusScreen(
 
     Scaffold(containerColor = Color(0xFF10110F)) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).padding(horizontal = 22.dp, vertical = 18.dp),
+            Modifier.fillMaxSize().padding(padding).padding(horizontal = 22.dp, vertical = 18.dp).verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("MUSTWAKE  ·  SIMRAN", color = Color(0xFFD6B36A), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
@@ -266,6 +292,8 @@ fun SpiritualPracticeFocusScreen(
                     Box(Modifier.size(7.dp).background(if (isListening) Color(0xFF70D6A0) else Color(0xFFD6B36A), RoundedCornerShape(50)))
                     Text(
                         when {
+                            complete -> "TARGET COMPLETE"
+                            isPaused -> "PAUSED"
                             !voicePermissionGranted -> "MICROPHONE ACCESS NEEDED"
                             isListening -> "LISTENING"
                             modelProgress != null -> "PREPARING OFFLINE VOICE"
@@ -366,6 +394,14 @@ fun SpiritualPracticeFocusScreen(
                     modelProgress?.let {
                         Text(it, color = Color(0xFFB6B0A2), style = MaterialTheme.typography.labelSmall)
                     }
+                    if (recognitionStatus.startsWith("Offline Whisper unavailable")) {
+                        OutlinedButton(onClick = { retryNonce++ }) { Text("Retry") }
+                    }
+                    if (permissionDenied && !voicePermissionGranted) {
+                        OutlinedButton(onClick = {
+                            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                        }) { Text("Open app settings") }
+                    }
                     if (!voicePermissionGranted) {
                         Text("Microphone access is required for voice-verified repetitions.", color = Color(0xFFB6B0A2), style = MaterialTheme.typography.bodySmall)
                         OutlinedButton(onClick = { microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
@@ -457,6 +493,7 @@ private fun recognitionProfileFor(
         practiceId.contains("mool_mantar") -> setOf(
             displayText,
             "ੴ ਸਤਿ ਨਾਮੁ ਕਰਤਾ ਪੁਰਖੁ ਨਿਰਭਉ ਨਿਰਵੈਰੁ ਅਕਾਲ ਮੂਰਤਿ ਅਜੂਨੀ ਸੈਭੰ ਗੁਰ ਪ੍ਰਸਾਦਿ",
+            "ਇੱਕ ਓਅੰਕਾਰ ਸਤਿ ਨਾਮੁ ਕਰਤਾ ਪੁਰਖੁ ਨਿਰਭਉ ਨਿਰਵੈਰੁ ਅਕਾਲ ਮੂਰਤਿ ਅਜੂਨੀ ਸੈਭੰ ਗੁਰ ਪ੍ਰਸਾਦਿ",
             "ik onkar satnam karta purakh nirbhau nirvair akal moorat ajooni saibhang gurprasad"
         )
         else -> return null
