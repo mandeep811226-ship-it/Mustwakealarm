@@ -5,6 +5,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -33,6 +35,7 @@ class WhisperModelManager(context: Context) {
     suspend fun download(
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit = { _, _ -> }
     ): File = withContext(Dispatchers.IO) {
+        downloadMutex.withLock {
         if (isModelReadyBlocking()) return@withContext modelFile
         modelDirectory.mkdirs()
         partialFile.delete()
@@ -86,6 +89,7 @@ class WhisperModelManager(context: Context) {
         } finally {
             connection?.disconnect()
         }
+        }
     }
 
     private fun isModelReadyBlocking(): Boolean = modelFile.isFile && verifySha256(modelFile)
@@ -106,6 +110,7 @@ class WhisperModelManager(context: Context) {
     private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
 
     companion object {
+        private val downloadMutex = Mutex()
         const val MODEL_FILE_NAME = "ggml-tiny-q8_0.bin"
         const val MODEL_SHA256 = "c2085835d3f50733e2ff6e4b41ae8a2b8d8110461e18821b09a15c40c42d1cca"
         const val MODEL_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/0b364b566045a405be7225ee1e415a073e04da77/ggml-tiny-q8_0.bin"
