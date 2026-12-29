@@ -150,9 +150,9 @@ object MustWakeDiagnostics {
     internal fun normalizeCategory(raw: String): String {
         val value = raw.lowercase(Locale.ROOT)
         return when {
-            "audio" in value || "microphone" in value || "whisper" in value -> "audio_capture"
-            "vad" in value || "segment" in value -> "segmentation"
             "transcri" in value -> "transcription"
+            "vad" in value || "segment" in value -> "segmentation"
+            "audio" in value || "microphone" in value || "whisper" in value -> "audio_capture"
             "phrase" in value || "recognition" in value -> "phrase_validation"
             "verif" in value || "awake" in value -> "verification"
             "alarm" in value || "ring" in value || "schedul" in value -> "alarm"
