@@ -100,9 +100,9 @@ fun SpiritualPracticeFocusScreen(
     var practiceAudioPlaying by remember { mutableStateOf(false) }
     var audioRouteLabel by remember { mutableStateOf("Checking audio output…") }
     var voicePermissionGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
+    var permissionDenied by remember { mutableStateOf(false) }
     val microphonePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> voicePermissionGranted = granted; permissionDenied = !granted }
     var retryNonce by remember { mutableIntStateOf(0) }
-    var permissionDenied by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var inForeground by remember { mutableStateOf(true) }
     DisposableEffect(lifecycleOwner) {
