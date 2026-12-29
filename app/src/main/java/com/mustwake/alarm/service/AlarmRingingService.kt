@@ -113,7 +113,20 @@ class AlarmRingingService : Service() {
                     return START_NOT_STICKY
                 }
                 if (currentRingingAlarmId != -1) MustWakeDiagnostics.record(this, category = "ALARM", event = "ringing_service_stopped", details = "Stop action received; backupActive=$isBackupMissionActive", alarmId = currentRingingAlarmId)
-                stopAlarmAndShutdown()
+                val queued = PendingAlarmQueue.dequeue(this)
+                stopAlarmAndShutdown(stopService = queued == null)
+                if (queued != null) {
+                    val nextIntent = Intent(this, AlarmRingingService::class.java).apply {
+                        action = queued.action
+                        putExtra(AlarmScheduler.EXTRA_ALARM_ID, queued.alarmId)
+                        putExtra(AlarmScheduler.EXTRA_SCHEDULED_AT, queued.scheduledAtMillis)
+                    }
+                    try {
+                        startForegroundService(nextIntent)
+                    } catch (error: RuntimeException) {
+                        MustWakeDiagnostics.record(this, level = "ERROR", category = "SERVICE", event = "queued_alarm_start_failed", details = error.toString(), alarmId = queued.alarmId)
+                    }
+                }
                 return START_NOT_STICKY
             }
             ACTION_PAUSE_FOR_SOLVING -> {
@@ -202,20 +215,20 @@ class AlarmRingingService : Service() {
                 val asBackup = intent.action == ACTION_START_BACKUP_ALARM || isDeadlineTrigger
                 if (alarmId != -1) {
                     if (currentRingingAlarmId != -1 && currentRingingAlarmId != alarmId) {
+                        val queuedAction = intent.action ?: ACTION_START_ALARM
+                        val scheduledAt = intent.getLongExtra(AlarmScheduler.EXTRA_SCHEDULED_AT, System.currentTimeMillis())
+                        val queued = PendingAlarmQueue.enqueue(
+                            this,
+                            PendingAlarmQueue.Item(alarmId, scheduledAt, queuedAction)
+                        )
                         MustWakeDiagnostics.record(
                             this,
-                            level = "ERROR",
+                            level = if (queued) "WARN" else "ERROR",
                             category = "SERVICE",
-                            event = "overlapping_alarm_delivery_rejected",
-                            details = "Single-player service already owns alarm $currentRingingAlarmId; alarm $alarmId was not allowed to replace it.",
+                            event = if (queued) "overlapping_alarm_queued" else "overlapping_alarm_queue_failed",
+                            details = "Active alarm $currentRingingAlarmId retains playback; incoming alarm $alarmId was " + (if (queued) "queued." else "not queued."),
                             alarmId = alarmId
                         )
-                        // Never replace an active alarm's audio, wake lock, notification,
-                        // or volume ownership with a second alarm in this single-player
-                        // service. The missed overlap is explicit in diagnostics.
-                        // Do not stop the service: this startId belongs to the
-                        // rejected delivery, but the service is still responsible for
-                        // the already-ringing alarm.
                         return START_NOT_STICKY
                     }
                     currentRingingAlarmId = alarmId
@@ -483,7 +496,7 @@ class AlarmRingingService : Service() {
         }
     }
 
-    private fun stopAlarmAndShutdown() {
+    private fun stopAlarmAndShutdown(stopService: Boolean = true) {
         if (currentRingingAlarmId == AlarmPreviewStore.PREVIEW_ALARM_ID) {
             AlarmPreviewStore.clear(applicationContext)
         }
@@ -498,7 +511,7 @@ class AlarmRingingService : Service() {
             wakeLock?.release()
         }
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        if (stopService) stopSelf()
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
