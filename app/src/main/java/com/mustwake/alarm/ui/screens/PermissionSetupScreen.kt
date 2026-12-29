@@ -33,12 +33,14 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import com.mustwake.alarm.ui.theme.*
 
 data class PermissionStatusSnapshot(
     val notificationsGranted: Boolean,
     val exactAlarmGranted: Boolean,
-    val fullScreenIntentGranted: Boolean
+    val fullScreenIntentGranted: Boolean,
+    val microphoneGranted: Boolean
 ) {
     val allCriticalGranted: Boolean
         get() = notificationsGranted && exactAlarmGranted
@@ -61,6 +63,8 @@ fun checkAllAlarmPermissions(context: Context): PermissionStatusSnapshot {
         true
     }
 
+    val microphoneGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
     val fullScreenIntentGranted = if (Build.VERSION.SDK_INT >= 34) {
         val notificationManager = context.getSystemService(android.app.NotificationManager::class.java)
         notificationManager.canUseFullScreenIntent()
@@ -71,7 +75,8 @@ fun checkAllAlarmPermissions(context: Context): PermissionStatusSnapshot {
     return PermissionStatusSnapshot(
         notificationsGranted = notificationsGranted,
         exactAlarmGranted = exactAlarmGranted,
-        fullScreenIntentGranted = fullScreenIntentGranted
+        fullScreenIntentGranted = fullScreenIntentGranted,
+        microphoneGranted = microphoneGranted
     )
 }
 
@@ -96,6 +101,19 @@ fun PermissionSetupScreen(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
+    }
+
+    val microphoneLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        status = checkAllAlarmPermissions(context)
+        MustWakeDiagnostics.record(
+            context = context,
+            level = if (granted) "INFO" else "WARN",
+            category = "PERMISSIONS",
+            event = "startup_microphone_permission_result",
+            details = "granted=$granted"
+        )
     }
 
     val notifLauncher = rememberLauncherForActivityResult(
@@ -176,6 +194,24 @@ fun PermissionSetupScreen(
                     }
                 }
             }
+
+            // Microphone access enables Simran voice recognition; it does not block ordinary alarm setup.
+            PermissionItemCard(
+                icon = Icons.Default.Mic,
+                title = "Microphone Access for Simran",
+                description = "Allows MustWake to listen during an active Simran practice session and recognize the complete spoken phrase. Alarm setup remains available if you decline.",
+                isGranted = status.microphoneGranted,
+                buttonText = "Allow Microphone",
+                onActionClick = {
+                    MustWakeDiagnostics.record(
+                        context = context,
+                        category = "PERMISSIONS",
+                        event = "startup_microphone_permission_requested",
+                        details = "source=permission_setup_screen"
+                    )
+                    microphoneLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            )
 
             // 1. Notifications
             PermissionItemCard(
