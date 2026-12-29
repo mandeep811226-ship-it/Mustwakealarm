@@ -129,7 +129,7 @@ class OfflinePhraseRecognitionEngine(
             }
             val exact = candidates.firstOrNull { (transcript, score) ->
                 PhraseNormalizer.normalize(transcript) in normalizedAllowed &&
-                    (score == null || score >= profile.minimumConfidence)
+                    score != null && score >= profile.minimumConfidence
             }
             if (exact != null) {
                 val now = System.currentTimeMillis()
