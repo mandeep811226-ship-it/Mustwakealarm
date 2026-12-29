@@ -64,6 +64,11 @@ object DirectBootScheduleStore {
                 return@forEach
             }
             val next = prefs.getLong(key(id, "next"), 0L)
+            val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !manager.canScheduleExactAlarms()) {
+                cancelDirectBootAlarm(context, id)
+                return@forEach
+            }
             if (next > 0L) {
                 val intent = Intent(context, DirectBootAlarmReceiver::class.java).apply {
                     action = ACTION_FIRE
@@ -73,13 +78,8 @@ object DirectBootScheduleStore {
                     context, REQUEST_BASE + id, intent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
-                val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
                 runCatching {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !manager.canScheduleExactAlarms()) {
-                        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pending)
-                    } else {
-                        manager.setAlarmClock(AlarmManager.AlarmClockInfo(next, null), pending)
-                    }
+                    manager.setAlarmClock(AlarmManager.AlarmClockInfo(next, null), pending)
                 }
             }
         }
