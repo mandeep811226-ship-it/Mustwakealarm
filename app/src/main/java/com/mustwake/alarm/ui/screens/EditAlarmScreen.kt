@@ -1,12 +1,15 @@
 package com.mustwake.alarm.ui.screens
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.media.MediaPlayer
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -35,6 +38,7 @@ import com.mustwake.alarm.data.Difficulty
 import com.mustwake.alarm.data.MissionType
 import com.mustwake.alarm.data.QuizBank
 import com.mustwake.alarm.spiritual.data.SpiritualPracticeEntity
+import com.mustwake.alarm.spiritual.recognition.WhisperModelManager
 import com.mustwake.alarm.ui.theme.*
 import java.util.Calendar
 import kotlin.math.roundToInt
@@ -51,6 +55,51 @@ fun EditAlarmScreen(
 ) {
     val context = LocalContext.current
     val initialCal = remember { Calendar.getInstance() }
+    var microphoneGranted by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+    }
+    var whisperReady by remember { mutableStateOf(false) }
+    var whisperSetupStatus by remember { mutableStateOf("Prepare offline voice recognition before saving this alarm.") }
+    var whisperDownloadProgress by remember { mutableStateOf<String?>(null) }
+    val microphonePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        microphoneGranted = granted
+        whisperSetupStatus = if (granted) "Microphone permission granted." else "Microphone permission is required for voice-verified practice."
+    }
+    LaunchedEffect(wakeMethod) {
+        if (wakeMethod == "SPIRITUAL") {
+            val manager = WhisperModelManager(context)
+            try {
+                whisperSetupStatus = "Checking offline Whisper model…"
+                val existingPath = withContext(kotlinx.coroutines.Dispatchers.IO) { manager.modelPathOrNull() }
+                if (existingPath != null) {
+                    whisperReady = true
+                    whisperSetupStatus = "Offline Whisper model verified and ready."
+                } else {
+                    whisperSetupStatus = "Downloading offline Whisper model…"
+                    withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        manager.download { downloaded, total ->
+                            whisperDownloadProgress = if (total != null && total > 0L) {
+                                "Model download: " + (downloaded * 100L / total).coerceIn(0L, 100L) + "%"
+                            } else {
+                                "Downloaded " + downloaded / (1024L * 1024L) + " MB"
+                            }
+                        }
+                    }
+                    whisperReady = true
+                    whisperDownloadProgress = null
+                    whisperSetupStatus = "Offline Whisper model downloaded and verified."
+                }
+            } catch (error: Throwable) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                whisperReady = false
+                whisperSetupStatus = "Whisper setup failed: " + (error.message ?: "download error")
+            }
+        } else {
+            whisperReady = false
+            whisperDownloadProgress = null
+        }
+    }
+
 
     val timePickerState = rememberTimePickerState(
         initialHour = existingAlarm?.hour ?: initialCal.get(Calendar.HOUR_OF_DAY),
@@ -204,7 +253,7 @@ fun EditAlarmScreen(
                         )
                     }
                     TextButton(
-                        enabled = wakeMethod != "SPIRITUAL" || availablePractices.any { it.id == spiritualPracticeId },
+                        enabled = wakeMethod != "SPIRITUAL" || (availablePractices.any { it.id == spiritualPracticeId } && microphoneGranted && whisperReady),
                         onClick = { onSave(buildDraftAlarm()) }
                     ) {
                         Text(
@@ -236,7 +285,7 @@ fun EditAlarmScreen(
                     Text("WAKE-UP METHOD", color = WarmAmber, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = wakeMethod == "MISSION", onClick = { wakeMethod = "MISSION" }, label = { Text("Mission") })
-                        FilterChip(selected = wakeMethod == "SPIRITUAL", onClick = { wakeMethod = "SPIRITUAL" }, label = { Text("Spiritual Practice") })
+                        FilterChip(selected = wakeMethod == "SPIRITUAL", onClick = { wakeMethod = "SPIRITUAL"; if (!microphoneGranted) microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }, label = { Text("Spiritual Practice") })
                     }
                     if (wakeMethod == "SPIRITUAL") {
                         val selectedPractice = availablePractices.firstOrNull { it.id == spiritualPracticeId }
@@ -256,7 +305,14 @@ fun EditAlarmScreen(
                                 }
                             }
                         }
-                        Text("If voice detection is enabled in a validated profile, re-ring after no valid Jaap is detected.", color = TextSecondary, fontSize = 12.sp)
+                        Text("Voice-verified Simran requires microphone access and the offline Whisper model. Complete setup before saving this alarm.", color = TextSecondary, fontSize = 12.sp)
+                        Text(whisperSetupStatus, color = if (whisperReady && microphoneGranted) MintSuccess else WarmAmber, fontSize = 12.sp)
+                        whisperDownloadProgress?.let { Text(it, color = TextSecondary, fontSize = 11.sp) }
+                        if (!microphoneGranted) {
+                            OutlinedButton(onClick = { microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
+                                Text("Allow microphone")
+                            }
+                        }
                         Text("No-detection timeout", color = TextPrimary, fontWeight = FontWeight.SemiBold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(10, 15, 20).forEach { seconds ->
