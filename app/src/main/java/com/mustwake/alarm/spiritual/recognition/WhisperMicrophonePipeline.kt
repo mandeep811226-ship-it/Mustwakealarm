@@ -274,10 +274,20 @@ class WhisperMicrophonePipeline(
                 diagnostic("INFO", "whisper_transcription_started", "samples=${utterance.size};duration_ms=${utterance.size * 1000L / Pcm16UtteranceSegmenter.SAMPLE_RATE}")
                 onRecognitionState("Transcribing captured speech offline…")
                 val startedAt = SystemClock.elapsedRealtime()
-                val transcript = withContext(NonCancellable + Dispatchers.Default) {
-                    native.transcribeNative(nativeContext, utterance, whisperLanguage)
+                val (transcript, metrics) = withContext(NonCancellable + Dispatchers.Default) {
+                    val text = native.transcribeNative(nativeContext, utterance, whisperLanguage)
+                    // Read metrics immediately after inference, before this context can be reused.
+                    text to native.getLastMetricsNative(nativeContext)
                 }
-                diagnostic("INFO", "whisper_transcription_completed", "duration_ms=${SystemClock.elapsedRealtime() - startedAt};transcript_present=${!transcript.isNullOrBlank()};transcript_length=${transcript?.length ?: 0}")
+                val segmentCount = metrics?.getOrNull(0)?.toInt() ?: -1
+                val meanNoSpeech = metrics?.getOrNull(1) ?: -1f
+                val meanTokenProbability = metrics?.getOrNull(2) ?: -1f
+                val minTokenProbability = metrics?.getOrNull(3) ?: -1f
+                diagnostic(
+                    "INFO",
+                    "whisper_transcription_completed",
+                    "duration_ms=${SystemClock.elapsedRealtime() - startedAt};transcript_present=${!transcript.isNullOrBlank()};transcript_length=${transcript?.length ?: 0};segments=$segmentCount;mean_no_speech_prob=${"%.3f".format(java.util.Locale.ROOT, meanNoSpeech)};mean_token_prob=${"%.3f".format(java.util.Locale.ROOT, meanTokenProbability)};min_token_prob=${"%.3f".format(java.util.Locale.ROOT, minTokenProbability)}"
+                )
                 withContext(NonCancellable) {
                     onRecognitionState(if (transcript.isNullOrBlank()) "Transcription finished · no speech text returned" else "Transcription received · checking the complete phrase")
                     onTranscript(transcript)
