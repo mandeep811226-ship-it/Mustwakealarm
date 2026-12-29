@@ -4,11 +4,13 @@
 #include <algorithm>
 #include <cstdint>
 #include <cmath>
+#include <chrono>
 #include <string>
 #include <thread>
 #include <vector>
 #define LOG_TAG "MustWakeWhisper"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 
 static whisper_context *fromHandle(jlong handle) {
     return reinterpret_cast<whisper_context *>(static_cast<intptr_t>(handle));
@@ -50,6 +52,7 @@ Java_com_mustwake_alarm_spiritual_recognition_WhisperNativeBridge_transcribeNati
     whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     const unsigned int hw = std::thread::hardware_concurrency();
     params.n_threads = std::max(1, std::min(4, static_cast<int>(hw == 0 ? 2 : hw)));
+    LOGI("inference_config samples=%d audio_ms=%d hardware_threads=%u selected_threads=%d language=%s", static_cast<int>(n), static_cast<int>(n * 1000 / 16000), hw, params.n_threads, language.c_str());
     params.translate = false;
     params.no_context = true;
     params.no_timestamps = true;
@@ -59,7 +62,10 @@ Java_com_mustwake_alarm_spiritual_recognition_WhisperNativeBridge_transcribeNati
     params.print_timestamps = false;
     params.print_special = false;
     params.language = language.empty() ? "auto" : language.c_str();
+    const auto inferenceStarted = std::chrono::steady_clock::now();
     const int rc = whisper_full(ctx, params, samples.data(), static_cast<int>(samples.size()));
+    const auto inferenceElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - inferenceStarted).count();
+    LOGI("inference_finished audio_ms=%d inference_ms=%lld return_code=%d", static_cast<int>(n * 1000 / 16000), static_cast<long long>(inferenceElapsed), rc);
     if (rc != 0) {
         LOGE("whisper_full failed: %d", rc);
         return nullptr;
