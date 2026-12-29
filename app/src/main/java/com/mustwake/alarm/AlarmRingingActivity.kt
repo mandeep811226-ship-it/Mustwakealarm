@@ -177,6 +177,7 @@ class AlarmRingingActivity : ComponentActivity() {
                                         }
                                         startService(Intent(this@AlarmRingingActivity, AlarmRingingService::class.java).apply {
                                             action = AlarmRingingService.ACTION_STOP_ALARM
+                                            putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
                                         })
                                         finishAndRemoveTask()
                                     }
