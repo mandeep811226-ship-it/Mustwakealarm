@@ -357,7 +357,11 @@ private fun recognitionProfileFor(
     }
     return PhraseRecognitionProfile(
         id = "practice:$practiceId",
-        languageTag = if (languageTag.isBlank()) "pa-IN" else languageTag,
+        languageTag = when (languageTag.lowercase()) {
+            "pa", "pa-in" -> "pa-IN"
+            "hi", "hi-in" -> "hi-IN"
+            else -> languageTag.ifBlank { "pa-IN" }
+        },
         acceptedPhrases = phrases
     )
 }
