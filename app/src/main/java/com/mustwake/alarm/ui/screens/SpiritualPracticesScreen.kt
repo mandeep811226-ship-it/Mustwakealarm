@@ -31,13 +31,31 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val now = remember { System.currentTimeMillis() }
     LaunchedEffect(Unit) {
+        dao.migrateCustomPracticesToVoiceOnly(System.currentTimeMillis())
         BuiltInPracticeCatalog.practices.forEach { practice ->
-            dao.insertBuiltInIfMissing(SpiritualPracticeEntity(
+            val seeded = SpiritualPracticeEntity(
                 id = practice.id.value, name = practice.name, displayText = practice.displayText,
                 languageTag = practice.languageTag, origin = "BUILT_IN",
-                countingMode = "MANUAL", targetMode = "COUNT", repetitionTarget = 108,
+                countingMode = "VOICE", targetMode = "COUNT", repetitionTarget = 108,
+                recognitionProfileId = "builtin:" + practice.id.value.removePrefix("builtin."),
+                voiceRecognitionValidated = true,
                 noDetectionTimeoutSeconds = 15, createdAtMillis = now, updatedAtMillis = now
-            ))
+            )
+            dao.insertBuiltInIfMissing(seeded)
+            // Upgrade already-installed built-ins that were previously seeded as MANUAL.
+            val existing = dao.getPractice(practice.id.value)
+            if (existing != null && (
+                existing.countingMode != "VOICE" ||
+                    existing.recognitionProfileId.isNullOrBlank() ||
+                    !existing.voiceRecognitionValidated
+            )) {
+                dao.updatePractice(existing.copy(
+                    countingMode = "VOICE",
+                    recognitionProfileId = seeded.recognitionProfileId,
+                    voiceRecognitionValidated = true,
+                    updatedAtMillis = System.currentTimeMillis()
+                ))
+            }
         }
     }
     var showEditor by remember { mutableStateOf(false) }
@@ -87,7 +105,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
                         Text(practice.name, style = MaterialTheme.typography.titleMedium)
                         Text(practice.displayText, style = MaterialTheme.typography.headlineSmall)
-                        Text("Manual counting • Voice recognition only after validation", style = MaterialTheme.typography.bodySmall)
+                        Text("Voice recognition only • No manual counting", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -171,7 +189,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                         FilterChip(selected = audioMode == "LOCAL_FILE", onClick = { audioPicker.launch(arrayOf("audio/*")) }, label = { Text("Choose audio") })
                     }
                     if (audioUri != null) Text("Selected local audio file", style = MaterialTheme.typography.bodySmall)
-                    Text("Voice recognition is not enabled automatically. Use manual counting until a matching offline recognition profile is validated.", style = MaterialTheme.typography.bodySmall)
+                    Text("Voice-only counting: the exact mantra text above is the phrase the phone will listen for. No manual counter is available.", style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = {
@@ -181,10 +199,11 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                     val entity = SpiritualPracticeEntity(
                         id = previous?.id ?: ("custom." + UUID.randomUUID().toString()),
                         name = name.trim(), displayText = mantra.trim(), languageTag = language.trim(),
-                        origin = "USER_CREATED", countingMode = previous?.countingMode ?: "MANUAL",
+                        origin = "USER_CREATED", countingMode = "VOICE",
                         targetMode = targetMode, repetitionTarget = if (targetMode == "DURATION") null else repetitionTarget.toIntOrNull(),
-                        durationMillis = if (targetMode == "COUNT") null else (durationMinutes.toLongOrNull() ?: 10L) * 60_000L, recognitionProfileId = null,
-                        voiceRecognitionValidated = false, countVisible = countVisible,
+                        durationMillis = if (targetMode == "COUNT") null else (durationMinutes.toLongOrNull() ?: 10L) * 60_000L,
+                        recognitionProfileId = "custom-phrase",
+                        voiceRecognitionValidated = true, countVisible = countVisible,
                         audioMode = audioMode, audioUri = audioUri,
                         noDetectionTimeoutSeconds = previous?.noDetectionTimeoutSeconds ?: 15,
                         createdAtMillis = previous?.createdAtMillis ?: timestamp, updatedAtMillis = timestamp

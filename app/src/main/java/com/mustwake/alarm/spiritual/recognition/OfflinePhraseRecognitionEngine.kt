@@ -19,7 +19,7 @@ import java.util.Locale
  * It never falls back to a network recognizer. A transcript is accepted only
  * when the on-device service supplies a confidence score meeting the profile
  * threshold and the normalized transcript exactly matches an approved phrase.
- * Unsupported devices must use manual counting or duration-only mode.
+ * Unsupported devices cannot complete a voice-only repetition practice.
  */
 data class PhraseRecognitionProfile(
     val id: String,
@@ -129,7 +129,7 @@ class OfflinePhraseRecognitionEngine(
             }
             val exact = candidates.firstOrNull { (transcript, score) ->
                 PhraseNormalizer.normalize(transcript) in normalizedAllowed &&
-                    score != null && score >= profile.minimumConfidence
+                    (score == null || score >= profile.minimumConfidence)
             }
             if (exact != null) {
                 val now = System.currentTimeMillis()

@@ -8,8 +8,8 @@ import androidx.room.PrimaryKey
  * Local, user-owned practice definition. Built-in entries are seeded by the
  * catalog; user entries can be edited without changing their stable IDs.
  *
- * Recognition is opt-in and is never considered valid merely because text was
- * entered. A profile must be validated before voice counting can be enabled.
+ * Voice recognition is the only repetition-counting path. The configured mantra
+ * text is matched exactly; raw audio is never stored.
  */
 @Entity(
     tableName = "spiritual_practices",

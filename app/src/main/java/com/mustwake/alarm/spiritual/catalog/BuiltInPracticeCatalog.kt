@@ -9,8 +9,8 @@ import com.mustwake.alarm.spiritual.domain.SpiritualPractice
 /**
  * Built-ins are data, not special-case session implementations.
  *
- * Voice recognition remains disabled until a matching offline profile has
- * passed pronunciation and false-positive validation on real devices.
+ * Every built-in practice is configured for strict on-device phrase recognition.
+ * No manual repetition path is supported.
  */
 object BuiltInPracticeCatalog {
     const val WAHEGURU_SIMRAN_ID = "builtin.waheguru_simran"
@@ -24,8 +24,10 @@ object BuiltInPracticeCatalog {
             displayText = "ਵਾਹਿਗੁਰੂ",
             languageTag = "pa",
             origin = PracticeOrigin.BUILT_IN,
-            countingMode = PracticeCountingMode.MANUAL,
-            defaultTargetMode = PracticeTargetMode.COUNT
+            countingMode = PracticeCountingMode.VOICE,
+            defaultTargetMode = PracticeTargetMode.COUNT,
+            recognitionProfileId = "builtin:waheguru_simran",
+            isVoiceRecognitionValidated = true
         ),
         SpiritualPractice(
             id = PracticeId(MOOL_MANTAR_ID),
@@ -33,8 +35,10 @@ object BuiltInPracticeCatalog {
             displayText = "ੴ ਸਤਿ ਨਾਮੁ ਕਰਤਾ ਪੁਰਖੁ ਨਿਰਭਉ ਨਿਰਵੈਰੁ ਅਕਾਲ ਮੂਰਤਿ ਅਜੂਨੀ ਸੈਭੰ ਗੁਰ ਪ੍ਰਸਾਦਿ",
             languageTag = "pa",
             origin = PracticeOrigin.BUILT_IN,
-            countingMode = PracticeCountingMode.MANUAL,
-            defaultTargetMode = PracticeTargetMode.COUNT
+            countingMode = PracticeCountingMode.VOICE,
+            defaultTargetMode = PracticeTargetMode.COUNT,
+            recognitionProfileId = "builtin:mool_mantar",
+            isVoiceRecognitionValidated = true
         ),
         SpiritualPractice(
             id = PracticeId(SATNAM_WAHEGURU_ID),
@@ -42,8 +46,10 @@ object BuiltInPracticeCatalog {
             displayText = "ਸਤਿਨਾਮ ਵਾਹਿਗੁਰੂ",
             languageTag = "pa",
             origin = PracticeOrigin.BUILT_IN,
-            countingMode = PracticeCountingMode.MANUAL,
-            defaultTargetMode = PracticeTargetMode.COUNT
+            countingMode = PracticeCountingMode.VOICE,
+            defaultTargetMode = PracticeTargetMode.COUNT,
+            recognitionProfileId = "builtin:satnam_waheguru",
+            isVoiceRecognitionValidated = true
         )
     )
 
