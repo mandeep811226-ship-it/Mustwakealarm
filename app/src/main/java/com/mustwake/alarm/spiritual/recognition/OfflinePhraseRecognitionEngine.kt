@@ -10,6 +10,8 @@ import android.annotation.TargetApi
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognitionListener
+import android.speech.RecognitionSupport
+import android.speech.RecognitionSupportCallback
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import java.text.Normalizer
@@ -62,6 +64,7 @@ class OfflinePhraseRecognitionEngine(
     private val mainHandler = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
     private var listening = false
+    private var checkingSupport = false
     private var lastAcceptedAtMillis = 0L
     private val languageCandidates = run {
         val baseLanguage = profile.languageTag.substringBefore('-').lowercase(Locale.ROOT)
@@ -84,7 +87,7 @@ class OfflinePhraseRecognitionEngine(
     @TargetApi(Build.VERSION_CODES.S)
     fun start() {
         mainHandler.post {
-            if (!isAvailable || listening) {
+            if (!isAvailable || listening || checkingSupport) {
                 if (!isAvailable) MustWakeDiagnostics.record(appContext, level = "ERROR", category = "SPIRITUAL_RECOGNITION", event = "on_device_recognition_unavailable", details = "sdk=${Build.VERSION.SDK_INT}; profile=${profile.id}; requestedLanguage=${profile.languageTag}; onDeviceAvailable=false")
                 return@post
             }
@@ -100,15 +103,143 @@ class OfflinePhraseRecognitionEngine(
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             }
-            listening = true
-            MustWakeDiagnostics.record(appContext, category = "SPIRITUAL_RECOGNITION", event = "recognition_start_requested", details = "profile=${profile.id}; requestedLanguage=${profile.languageTag}; activeLanguage=$activeLanguageTag; onDeviceAvailable=true")
-            try {
-                recognizer?.startListening(intent)
-            } catch (error: RuntimeException) {
-                listening = false
-                MustWakeDiagnostics.record(appContext, level = "ERROR", category = "SPIRITUAL_RECOGNITION", event = "recognition_start_exception", details = "profile=${profile.id}; language=$activeLanguageTag; exception=${error.javaClass.simpleName}; message=${error.message.orEmpty()}")
-                onResult(PhraseRecognitionResult.Failure(SpeechRecognizer.ERROR_CLIENT))
+            val speechServices = runCatching {
+                appContext.packageManager.queryIntentServices(
+                    Intent("android.speech.RecognitionService"),
+                    0
+                ).map { it.serviceInfo.packageName }.distinct()
+            }.getOrDefault(emptyList())
+            MustWakeDiagnostics.record(
+                appContext,
+                category = "SPIRITUAL_RECOGNITION",
+                event = "recognition_provider_detected",
+                details = "providerPackages=${speechServices.joinToString(",")}; profile=${profile.id}"
+            )
+            if (Build.VERSION.SDK_INT >= VERSION_CODES.TIRAMISU) {
+                checkingSupport = true
+                try {
+                    recognizer?.checkRecognitionSupport(
+                        intent,
+                        appContext.mainExecutor,
+                        object : RecognitionSupportCallback {
+                            override fun onSupportResult(support: RecognitionSupport) {
+                                checkingSupport = false
+                                val installed = support.installedOnDeviceLanguages
+                                val downloadable = support.supportedOnDeviceLanguages
+                                val pending = support.pendingOnDeviceLanguages
+                                val online = support.onlineLanguages
+                                MustWakeDiagnostics.record(
+                                    appContext,
+                                    category = "SPIRITUAL_RECOGNITION",
+                                    event = "recognition_language_support",
+                                    details = "requested=$activeLanguageTag; installed=$installed; downloadable=$downloadable; pending=$pending; online=$online; providerPackages=${speechServices.joinToString(",")}"
+                                )
+                                val language = activeLanguageTag.lowercase(Locale.ROOT)
+                                val base = language.substringBefore('-')
+                                val isInstalled = installed.any {
+                                    it.equals(language, ignoreCase = true) ||
+                                        it.substringBefore('-').equals(base, ignoreCase = true)
+                                }
+                                val canDownload = downloadable.any {
+                                    it.equals(language, ignoreCase = true) ||
+                                        it.substringBefore('-').equals(base, ignoreCase = true)
+                                }
+                                if (isInstalled) {
+                                    startListening(intent)
+                                } else if (canDownload && !modelDownloadRequested) {
+                                    modelDownloadRequested = true
+                                    runCatching {
+                                        recognizer?.triggerModelDownload(intent)
+                                            ?: error("Speech recognizer instance is unavailable")
+                                        MustWakeDiagnostics.record(
+                                            appContext,
+                                            category = "SPIRITUAL_RECOGNITION",
+                                            event = "language_model_download_requested",
+                                            details = "language=$activeLanguageTag; profile=${profile.id}; userMayNeedNetworkForInitialDownload=true"
+                                        )
+                                    }.onFailure { error ->
+                                        MustWakeDiagnostics.record(
+                                            appContext,
+                                            level = "ERROR",
+                                            category = "SPIRITUAL_RECOGNITION",
+                                            event = "language_model_download_request_failed",
+                                            details = "language=$activeLanguageTag; exception=${error.javaClass.simpleName}; message=${error.message.orEmpty()}"
+                                        )
+                                    }
+                                    onResult(PhraseRecognitionResult.Failure(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE))
+                                } else {
+                                    MustWakeDiagnostics.record(
+                                        appContext,
+                                        level = "ERROR",
+                                        category = "SPIRITUAL_RECOGNITION",
+                                        event = "language_not_supported_on_device",
+                                        details = "language=$activeLanguageTag; installed=$installed; downloadable=$downloadable; pending=$pending; online=$online"
+                                    )
+                                    if (languageCandidateIndex < languageCandidates.lastIndex) {
+                                        languageCandidateIndex += 1
+                                        MustWakeDiagnostics.record(
+                                            appContext,
+                                            level = "WARN",
+                                            category = "SPIRITUAL_RECOGNITION",
+                                            event = "recognition_language_fallback",
+                                            details = "to=$activeLanguageTag; profile=${profile.id}"
+                                        )
+                                    }
+                                    onResult(PhraseRecognitionResult.Failure(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED))
+                                }
+                            }
+
+                            override fun onError(error: Int) {
+                                checkingSupport = false
+                                MustWakeDiagnostics.record(
+                                    appContext,
+                                    level = "WARN",
+                                    category = "SPIRITUAL_RECOGNITION",
+                                    event = "recognition_support_check_error",
+                                    details = "code=$error; language=$activeLanguageTag; fallingBackToStartListening=true"
+                                )
+                                startListening(intent)
+                            }
+                        }
+                    )
+                } catch (error: RuntimeException) {
+                    checkingSupport = false
+                    MustWakeDiagnostics.record(
+                        appContext,
+                        level = "ERROR",
+                        category = "SPIRITUAL_RECOGNITION",
+                        event = "recognition_support_check_exception",
+                        details = "language=$activeLanguageTag; exception=${error.javaClass.simpleName}; message=${error.message.orEmpty()}"
+                    )
+                    startListening(intent)
+                }
+            } else {
+                startListening(intent)
             }
+        }
+    }
+
+    private fun startListening(intent: Intent) {
+        if (listening) return
+        listening = true
+        MustWakeDiagnostics.record(
+            appContext,
+            category = "SPIRITUAL_RECOGNITION",
+            event = "recognition_start_requested",
+            details = "profile=${profile.id}; requestedLanguage=${profile.languageTag}; activeLanguage=$activeLanguageTag; onDeviceAvailable=true"
+        )
+        try {
+            recognizer?.startListening(intent)
+        } catch (error: RuntimeException) {
+            listening = false
+            MustWakeDiagnostics.record(
+                appContext,
+                level = "ERROR",
+                category = "SPIRITUAL_RECOGNITION",
+                event = "recognition_start_exception",
+                details = "profile=${profile.id}; language=$activeLanguageTag; exception=${error.javaClass.simpleName}; message=${error.message.orEmpty()}"
+            )
+            onResult(PhraseRecognitionResult.Failure(SpeechRecognizer.ERROR_CLIENT))
         }
     }
 
@@ -160,21 +291,6 @@ class OfflinePhraseRecognitionEngine(
                 event = "recognition_error",
                 details = "code=$error; name=$errorName; profile=${profile.id}; failedLanguage=$failedLanguage; candidateIndex=$languageCandidateIndex; candidateCount=${languageCandidates.size}; onDeviceAvailable=$isAvailable"
             )
-            if (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED && Build.VERSION.SDK_INT >= VERSION_CODES.TIRAMISU && !modelDownloadRequested) {
-                modelDownloadRequested = true
-                runCatching {
-                    val downloadIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, failedLanguage)
-                        putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-                    }
-                    recognizer?.triggerModelDownload(downloadIntent)
-                        ?: error("Speech recognizer instance is unavailable for model download")
-                    MustWakeDiagnostics.record(appContext, category = "SPIRITUAL_RECOGNITION", event = "language_model_download_requested", details = "language=$failedLanguage; profile=${profile.id}")
-                }.onFailure { downloadError ->
-                    MustWakeDiagnostics.record(appContext, level = "ERROR", category = "SPIRITUAL_RECOGNITION", event = "language_model_download_request_failed", details = "language=$failedLanguage; exception=${downloadError.javaClass.simpleName}; message=${downloadError.message.orEmpty()}")
-                }
-            }
             if (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED && languageCandidateIndex < languageCandidates.lastIndex) {
                 languageCandidateIndex += 1
                 MustWakeDiagnostics.record(appContext, level = "WARN", category = "SPIRITUAL_RECOGNITION", event = "recognition_language_fallback", details = "from=$failedLanguage; to=$activeLanguageTag; profile=${profile.id}")
