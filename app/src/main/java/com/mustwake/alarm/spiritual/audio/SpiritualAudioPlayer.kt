@@ -47,7 +47,7 @@ class SpiritualAudioPlayer(context: Context) {
         }
         onPlaybackState?.invoke(state, error?.errorCodeName)
     }
-
+ 
     fun play(uri: Uri, loop: Boolean = true, volume: Float = 0.35f) {
         player.stop()
         player.clearMediaItems()
