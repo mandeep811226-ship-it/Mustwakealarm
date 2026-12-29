@@ -2,7 +2,8 @@
 #include <android/log.h>
 #include <whisper.h>
 #include <algorithm>
-#include <cstdint>\n#include <cmath>
+#include <cstdint>
+#include <cmath>
 #include <string>
 #include <thread>
 #include <vector>
