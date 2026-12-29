@@ -147,7 +147,7 @@ object MustWakeDiagnostics {
         }
     }
 
-    private fun normalizeCategory(raw: String): String {
+    internal fun normalizeCategory(raw: String): String {
         val value = raw.lowercase(Locale.ROOT)
         return when {
             "audio" in value || "microphone" in value || "whisper" in value -> "audio_capture"
