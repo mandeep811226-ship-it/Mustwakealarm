@@ -8,7 +8,10 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
+import android.os.SystemClock
+import android.util.Log
 import androidx.core.content.ContextCompat
+import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
@@ -18,78 +21,189 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.sqrt
 
 /** Holds one native Whisper model context for the full microphone listening session. */
 class WhisperMicrophonePipeline(
     private val context: Context,
     private val native: WhisperNativeBridge = WhisperNativeBridge()
 ) {
+    private fun diagnostic(level: String = "INFO", event: String, details: String = "") {
+        MustWakeDiagnostics.record(
+            context = context.applicationContext,
+            level = level,
+            category = "simran_audio_capture",
+            event = event,
+            details = details
+        )
+    }
+
     suspend fun listen(
         modelPath: String,
         languageTag: String,
         onTranscript: (String?) -> Unit,
         onListening: () -> Unit = {}
     ): Nothing = coroutineScope {
-        check(
+        val permissionGranted =
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
                 PackageManager.PERMISSION_GRANTED
-        ) { "Microphone permission is required." }
+        diagnostic("INFO", "permission_checked", "granted=$permissionGranted")
+        check(permissionGranted) { "Microphone permission is required." }
 
         val nativeContext = withContext(Dispatchers.Default) {
             native.createContextNative(modelPath)
         }
-        check(nativeContext != 0L) { "Whisper model could not be initialized." }
+        check(nativeContext != 0L) {
+            diagnostic("ERROR", "whisper_context_initialization_failed")
+            "Whisper model could not be initialized."
+        }
+        diagnostic("INFO", "whisper_context_initialized")
 
         val queue = Channel<ShortArray>(capacity = 4)
         val capture = launch(Dispatchers.IO) {
-            val rate = Pcm16UtteranceSegmenter.SAMPLE_RATE
-            val min = AudioRecord.getMinBufferSize(
-                rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
-            )
-            check(min > 0) { "Microphone configuration unavailable." }
-            val record = AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION, rate,
-                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
-                maxOf(min, rate)
-            )
-            check(record.state == AudioRecord.STATE_INITIALIZED) {
-                record.release()
-                "Microphone initialization failed."
-            }
-            val echoCanceler = if (AcousticEchoCanceler.isAvailable()) {
-                runCatching { AcousticEchoCanceler.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull()
-            } else null
-            val noiseSuppressor = if (NoiseSuppressor.isAvailable()) {
-                runCatching { NoiseSuppressor.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull()
-            } else null
+            var record: AudioRecord? = null
+            var echoCanceler: AcousticEchoCanceler? = null
+            var noiseSuppressor: NoiseSuppressor? = null
             val segmenter = Pcm16UtteranceSegmenter()
             try {
-                record.startRecording()
-                check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                val rate = Pcm16UtteranceSegmenter.SAMPLE_RATE
+                val channelConfig = AudioFormat.CHANNEL_IN_MONO
+                val encoding = AudioFormat.ENCODING_PCM_16BIT
+                val minBufferBytes = AudioRecord.getMinBufferSize(rate, channelConfig, encoding)
+                diagnostic(
+                    "INFO",
+                    "audio_record_configuration",
+                    "source=VOICE_RECOGNITION;sample_rate=$rate;channels=1;encoding=PCM_16BIT;min_buffer_bytes=$minBufferBytes"
+                )
+                check(minBufferBytes > 0) {
+                    diagnostic("ERROR", "audio_record_min_buffer_invalid", "result=$minBufferBytes")
+                    "Microphone configuration unavailable (min buffer=$minBufferBytes)."
+                }
+
+                val bufferBytes = maxOf(minBufferBytes, rate * 2)
+                val audioRecord = AudioRecord(
+                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                    rate,
+                    channelConfig,
+                    encoding,
+                    bufferBytes
+                )
+                record = audioRecord
+                diagnostic(
+                    "INFO",
+                    "audio_record_created",
+                    "state=${audioRecord.state};session_id=${audioRecord.audioSessionId};buffer_bytes=$bufferBytes"
+                )
+                check(audioRecord.state == AudioRecord.STATE_INITIALIZED) {
+                    diagnostic("ERROR", "audio_record_initialization_failed", "state=${audioRecord.state}")
+                    "Microphone initialization failed."
+                }
+
+                if (AcousticEchoCanceler.isAvailable()) {
+                    echoCanceler = runCatching {
+                        AcousticEchoCanceler.create(audioRecord.audioSessionId)?.apply { enabled = true }
+                    }.onFailure {
+                        diagnostic("WARN", "echo_canceler_setup_failed", "error=${it.javaClass.simpleName}")
+                    }.getOrNull()
+                }
+                if (NoiseSuppressor.isAvailable()) {
+                    noiseSuppressor = runCatching {
+                        NoiseSuppressor.create(audioRecord.audioSessionId)?.apply { enabled = true }
+                    }.onFailure {
+                        diagnostic("WARN", "noise_suppressor_setup_failed", "error=${it.javaClass.simpleName}")
+                    }.getOrNull()
+                }
+                diagnostic(
+                    "INFO",
+                    "audio_effects_configured",
+                    "aec_available=${AcousticEchoCanceler.isAvailable()};aec_enabled=${echoCanceler?.enabled == true};ns_available=${NoiseSuppressor.isAvailable()};ns_enabled=${noiseSuppressor?.enabled == true}"
+                )
+
+                audioRecord.startRecording()
+                diagnostic(
+                    "INFO",
+                    "audio_record_start_called",
+                    "recording_state=${audioRecord.recordingState}"
+                )
+                check(audioRecord.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                     "Microphone did not enter recording state."
                 }
                 onListening()
+                diagnostic("INFO", "audio_capture_started")
+
                 val frame = ShortArray(Pcm16UtteranceSegmenter.SAMPLES_PER_FRAME)
                 var filled = 0
+                var totalSamples = 0L
+                var completedFrames = 0L
+                var zeroReads = 0L
+                var sumSquares = 0.0
+                var peak = 0
+                var samplesSinceReport = 0L
+                var lastReportAt = SystemClock.elapsedRealtime()
+
                 while (currentCoroutineContext().isActive) {
-                    val got = record.read(frame, filled, frame.size - filled)
-                    if (got < 0) error("Microphone read failed: $got")
+                    val got = audioRecord.read(frame, filled, frame.size - filled)
+                    if (got < 0) {
+                        diagnostic(
+                            "ERROR",
+                            "audio_record_read_error",
+                            "code=$got;total_samples=$totalSamples;completed_frames=$completedFrames"
+                        )
+                        error("Microphone read failed: $got")
+                    }
                     if (got == 0) {
+                        zeroReads++
                         delay(5)
                         continue
                     }
+
+                    for (index in filled until filled + got) {
+                        val sample = frame[index].toInt()
+                        val magnitude = kotlin.math.abs(sample)
+                        if (magnitude > peak) peak = magnitude
+                        sumSquares += sample.toDouble() * sample.toDouble()
+                    }
                     filled += got
+                    totalSamples += got
+                    samplesSinceReport += got
+
                     if (filled == frame.size) {
+                        completedFrames++
                         segmenter.acceptFrame(frame)?.let { queue.send(it) }
                         filled = 0
                     }
+
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastReportAt >= 2_000L) {
+                        val rms = if (samplesSinceReport > 0) {
+                            sqrt(sumSquares / samplesSinceReport)
+                        } else 0.0
+                        diagnostic(
+                            "INFO",
+                            "audio_capture_level",
+                            "interval_ms=${now - lastReportAt};samples=$samplesSinceReport;total_samples=$totalSamples;frames=$completedFrames;zero_reads=$zeroReads;rms=${"%.1f".format(java.util.Locale.ROOT, rms)};peak=$peak;recording_state=${audioRecord.recordingState}"
+                        )
+                        sumSquares = 0.0
+                        peak = 0
+                        samplesSinceReport = 0
+                        zeroReads = 0
+                        lastReportAt = now
+                    }
                 }
+            } catch (error: Throwable) {
+                diagnostic(
+                    "ERROR",
+                    "audio_capture_failed",
+                    "type=${error.javaClass.simpleName};message=${error.message ?: "none"}"
+                )
+                throw error
             } finally {
                 segmenter.reset()
-                runCatching { record.stop() }
+                runCatching { record?.stop() }
                 runCatching { echoCanceler?.release() }
                 runCatching { noiseSuppressor?.release() }
-                record.release()
+                runCatching { record?.release() }
+                diagnostic("INFO", "audio_capture_resources_released")
                 queue.close()
             }
         }
@@ -114,6 +228,7 @@ class WhisperMicrophonePipeline(
             withContext(NonCancellable + Dispatchers.Default) {
                 native.releaseContextNative(nativeContext)
             }
+            diagnostic("INFO", "whisper_context_released")
         }
         error("Microphone capture stopped.")
     }
