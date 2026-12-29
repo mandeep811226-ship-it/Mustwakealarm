@@ -18,6 +18,22 @@ class Pcm16UtteranceSegmenterTest {
     }
 
     @Test
+    fun capturesShortQuietWordInsteadOfDiscardingIt() {
+        val quietSegmenter = Pcm16UtteranceSegmenter()
+        repeat(10) { assertNull(quietSegmenter.acceptFrame(silence())) }
+        repeat(3) { assertNull(quietSegmenter.acceptFrame(quietVoice())) }
+        repeat(24) { assertNull(quietSegmenter.acceptFrame(silence())) }
+
+        val utterance = quietSegmenter.acceptFrame(silence())
+
+        assertTrue("A 60 ms quiet speech fragment should be retained", utterance != null)
+        assertEquals(
+            (10 + 3 + 25) * Pcm16UtteranceSegmenter.SAMPLES_PER_FRAME,
+            utterance!!.size
+        )
+    }
+
+    @Test
     fun shortNoiseBurstIsNotEmittedAsAnUtterance() {
         repeat(2) { segmenter.acceptFrame(voice()) }
         repeat(30) { assertNull(segmenter.acceptFrame(silence())) }
