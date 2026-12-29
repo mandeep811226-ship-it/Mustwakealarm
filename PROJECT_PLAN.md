@@ -579,3 +579,21 @@ This is an approved product expansion, not a separate app. Keep the existing ala
 - 2026-12-29: Fixed spiritual completion handoff so the original ringing service is stopped immediately when the user confirms I'M AWAKE, while the independent post-wake verification schedule remains active. Commit: `e124071`.
 - 2026-12-29: Connected the existing on-device SpeechRecognizer adapter to the Spiritual Practice focus screen. Added phrase allowlists for built-in Waheguru Simran, Satnam Waheguru and Mool Mantar in Gurmukhi/Hindi/Roman forms; only exact normalized matches call the repetition-acceptance path. Speech onset resets the no-detection deadline but does not increment count. Removed the competing AudioRecord monitor from the active recognition path; unsupported on-device recognizer devices retain manual fallback. Commits: `c8e7d60`, `03f9063`, `fa860bb`, `83b1bb9`, `f54376d`.
 - Validation still pending: CI run #392 and real-device offline Punjabi recognition, false-positive/missed-phrase testing, alarm stop/verification handoff timing, and full Stage 10 regression. Do not describe voice recognition as validated until these pass.
+
+
+### Engineering audit implementation log — 2026-12-29
+
+Source: *MustWake engineering and AI audit* (13 pages), scoped by the report to commit `33e4cdc`. The report is a static code review; its findings are not device-reproduced failures. The current branch was re-inspected before applying changes.
+
+- Created isolated branch `audit/p0-p5-reliability-hardening`; main was not modified.
+- Fixed the practice-screen entry path so opening the Spiritual Practice screen no longer sends the service command that silences the alarm. A new practice session now always uses `PracticeSessionManager.startSession`, including when microphone permission is denied, so the no-detection deadline is persisted and scheduled instead of creating an untimed manual session.
+- Tightened offline phrase acceptance: a transcript now requires an explicit confidence score meeting the configured threshold. Missing confidence is not treated as a pass.
+- Disabled voice-based repetition counting unless the practice is explicitly configured as VOICE and `voiceRecognitionValidated` is true. Removed partial aliases such as “satnam” that could count as the full “Satnam Waheguru” practice; custom practice names are not accepted as recognition phrases.
+- Removed the unused microphone foreground service declaration and its foreground-service microphone permission. The runtime RECORD_AUDIO permission remains because the visible practice screen can request microphone access.
+- Added startup reconciliation of every enabled alarm using the existing idempotent `AlarmScheduler.scheduleAlarm` path. Failures are logged as permission/recovery diagnostics rather than silently presented as successful schedules.
+
+**Not yet implemented / deliberately not claimed complete:** Direct Boot with device-protected alarm data (requires a designed storage split, not just a manifest flag); bounded pause/re-ring policy; occurrence-ID commands and a persisted single alarm controller; full overlap-safe alarm queue; backup-round progress reset; migration fixtures for each genuine historical schema; separate audible wake-verification notification channel; Android 15-safe boot recovery of already-due backup stages; exact-alarm permission eligibility/UX review; transactional practice elapsed-time writes; per-occurrence practice sessions; protection against editing or disabling wake protection mid-session; tap-to-silence cap; preview isolation; volume restoration/polling redesign; uninstall matcher scoping; settings wiring; bounded diagnostics export; Gradle wrapper/release build/signing and complete CI hardening.
+
+AI direction retained from the audit: no chatbot or cloud speech in the alarm path. Recognition remains a replaceable local input; deterministic app rules own counting, deadlines, re-ring and dismissal. Punjabi offline accuracy remains unmeasured and must not be represented as validated.
+
+**Verification status:** Per user instruction, CI has not been run during implementation. No build, unit test, instrumentation test, emulator test, or physical-device test has been run for this branch. The final consolidated CI/build step remains pending after implementation work.
