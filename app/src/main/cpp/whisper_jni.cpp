@@ -2,7 +2,7 @@
 #include <android/log.h>
 #include <whisper.h>
 #include <algorithm>
-#include <cstdint>
+#include <cstdint>\n#include <cmath>
 #include <string>
 #include <thread>
 #include <vector>
@@ -70,6 +70,44 @@ Java_com_mustwake_alarm_spiritual_recognition_WhisperNativeBridge_transcribeNati
         if (part != nullptr) output += part;
     }
     return output.empty() ? nullptr : env->NewStringUTF(output.c_str());
+}
+
+extern "C" JNIEXPORT jfloatArray JNICALL
+Java_com_mustwake_alarm_spiritual_recognition_WhisperNativeBridge_getLastMetricsNative(
+        JNIEnv *env, jobject, jlong contextHandle) {
+    whisper_context *ctx = fromHandle(contextHandle);
+    if (ctx == nullptr) return nullptr;
+
+    const int count = whisper_full_n_segments(ctx);
+    double noSpeechTotal = 0.0;
+    double tokenTotal = 0.0;
+    float minTokenProbability = 1.0f;
+    int tokenCount = 0;
+
+    for (int i = 0; i < count; ++i) {
+        const float noSpeech = whisper_full_get_segment_no_speech_prob(ctx, i);
+        if (std::isfinite(noSpeech)) noSpeechTotal += noSpeech;
+
+        const int tokens = whisper_full_n_tokens(ctx, i);
+        for (int j = 0; j < tokens; ++j) {
+            const float probability = whisper_full_get_token_p(ctx, i, j);
+            if (std::isfinite(probability)) {
+                tokenTotal += probability;
+                minTokenProbability = std::min(minTokenProbability, probability);
+                ++tokenCount;
+            }
+        }
+    }
+
+    const jfloat values[] = {
+        static_cast<jfloat>(count),
+        count > 0 ? static_cast<jfloat>(noSpeechTotal / count) : -1.0f,
+        tokenCount > 0 ? static_cast<jfloat>(tokenTotal / tokenCount) : -1.0f,
+        tokenCount > 0 ? minTokenProbability : -1.0f
+    };
+    jfloatArray result = env->NewFloatArray(4);
+    if (result != nullptr) env->SetFloatArrayRegion(result, 0, 4, values);
+    return result;
 }
 
 extern "C" JNIEXPORT void JNICALL
