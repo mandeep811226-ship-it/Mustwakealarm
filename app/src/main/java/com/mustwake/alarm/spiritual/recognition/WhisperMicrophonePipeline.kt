@@ -148,6 +148,12 @@ class WhisperMicrophonePipeline(
                 check(audioRecord.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                     "Microphone did not enter recording state."
                 }
+                val routedDevice = audioRecord.routedDevice
+                diagnostic(
+                    "INFO",
+                    "audio_capture_route",
+                    "device_type=${routedDevice?.type ?: -1};device_name=${routedDevice?.productName?.toString()?.take(48) ?: "unknown"};sample_rate=$rate;channels=1;encoding=PCM16"
+                )
                 onListening()
                 diagnostic("INFO", "audio_capture_started")
 
@@ -199,7 +205,7 @@ class WhisperMicrophonePipeline(
                         }
                         val frameRms = sqrt(frameEnergy / frame.size)
                         framesSinceReport++
-                        if (frameRms >= 0.008) voicedFramesSinceReport++
+                        if (frameRms >= Pcm16UtteranceSegmenter.DEFAULT_RMS_THRESHOLD) voicedFramesSinceReport++
                         if (frameRms > maxFrameRmsSinceReport) maxFrameRmsSinceReport = frameRms
                         val utterance = segmenter.acceptFrame(frame)
                         if (utterance != null) {
@@ -228,7 +234,7 @@ class WhisperMicrophonePipeline(
                         diagnostic(
                             "INFO",
                             "audio_capture_level",
-                            "interval_ms=${now - lastReportAt};samples=$samplesSinceReport;total_samples=$totalSamples;frames=$completedFrames;window_frames=$framesSinceReport;voiced_frames=$voicedFramesSinceReport;absolute_vad_floor_normalized=0.008;absolute_vad_floor_pcm16_approx=262;adaptive_noise_multiplier=2.5;max_frame_rms=${"%.4f".format(java.util.Locale.ROOT, maxFrameRmsSinceReport)};zero_reads=$zeroReads;rms=${"%.1f".format(java.util.Locale.ROOT, rms)};peak=$peak;recording_state=${audioRecord.recordingState}"
+                            "interval_ms=${now - lastReportAt};samples=$samplesSinceReport;total_samples=$totalSamples;frames=$completedFrames;window_frames=$framesSinceReport;voiced_frames=$voicedFramesSinceReport;absolute_vad_floor_normalized=${Pcm16UtteranceSegmenter.DEFAULT_RMS_THRESHOLD};absolute_vad_floor_pcm16_approx=${(Pcm16UtteranceSegmenter.DEFAULT_RMS_THRESHOLD * Short.MAX_VALUE).toInt()};adaptive_noise_multiplier=2.0;max_frame_rms=${"%.4f".format(java.util.Locale.ROOT, maxFrameRmsSinceReport)};zero_reads=$zeroReads;rms=${"%.1f".format(java.util.Locale.ROOT, rms)};peak=$peak;recording_state=${audioRecord.recordingState}"
                         )
                         sumSquares = 0.0
                         peak = 0
