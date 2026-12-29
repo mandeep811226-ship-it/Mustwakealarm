@@ -5,6 +5,10 @@ import androidx.room.*
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.migration.Migration
 import kotlinx.coroutines.flow.Flow
+import com.mustwake.alarm.spiritual.data.SpiritualPracticeDao
+import com.mustwake.alarm.spiritual.data.SpiritualPracticeEntity
+import com.mustwake.alarm.spiritual.data.AlarmPracticeSettingsEntity
+import com.mustwake.alarm.spiritual.data.PracticeSessionEntity
 
 class Converters {
     @TypeConverter
@@ -123,8 +127,8 @@ interface DiagnosticEventDao {
 }
 
 @Database(
-    entities = [AlarmEntity::class, AlarmOccurrenceEntity::class, DiagnosticEventEntity::class],
-    version = 5,
+    entities = [AlarmEntity::class, AlarmOccurrenceEntity::class, DiagnosticEventEntity::class, SpiritualPracticeEntity::class, AlarmPracticeSettingsEntity::class, PracticeSessionEntity::class],
+    version = 6,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -132,6 +136,7 @@ abstract class AlarmDatabase : RoomDatabase() {
     abstract fun alarmDao(): AlarmDao
     abstract fun occurrenceDao(): AlarmOccurrenceDao
     abstract fun diagnosticEventDao(): DiagnosticEventDao
+    abstract fun spiritualPracticeDao(): SpiritualPracticeDao
 
     companion object {
         @Volatile
@@ -199,6 +204,66 @@ abstract class AlarmDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS spiritual_practices (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        displayText TEXT NOT NULL,
+                        languageTag TEXT NOT NULL,
+                        origin TEXT NOT NULL,
+                        countingMode TEXT NOT NULL,
+                        targetMode TEXT NOT NULL,
+                        repetitionTarget INTEGER,
+                        durationMillis INTEGER,
+                        recognitionProfileId TEXT,
+                        voiceRecognitionValidated INTEGER NOT NULL,
+                        countVisible INTEGER NOT NULL,
+                        audioMode TEXT NOT NULL,
+                        audioUri TEXT,
+                        noDetectionTimeoutSeconds INTEGER NOT NULL,
+                        createdAtMillis INTEGER NOT NULL,
+                        updatedAtMillis INTEGER NOT NULL,
+                        isEnabled INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_spiritual_practices_origin ON spiritual_practices(origin)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_spiritual_practices_updatedAtMillis ON spiritual_practices(updatedAtMillis)")
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS alarm_practice_settings (
+                        alarmId INTEGER NOT NULL PRIMARY KEY,
+                        practiceId TEXT NOT NULL,
+                        targetMode TEXT NOT NULL,
+                        repetitionTarget INTEGER,
+                        durationMillis INTEGER,
+                        countVisible INTEGER NOT NULL,
+                        noDetectionTimeoutSeconds INTEGER NOT NULL,
+                        updatedAtMillis INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_alarm_practice_settings_practiceId ON alarm_practice_settings(practiceId)")
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS practice_sessions (
+                        sessionId TEXT NOT NULL PRIMARY KEY,
+                        alarmId INTEGER NOT NULL,
+                        occurrenceId TEXT,
+                        practiceId TEXT NOT NULL,
+                        state TEXT NOT NULL,
+                        acceptedRepetitions INTEGER NOT NULL,
+                        elapsedPracticeMillis INTEGER NOT NULL,
+                        sessionStartedAtMillis INTEGER NOT NULL,
+                        lastValidDetectionAtMillis INTEGER,
+                        noDetectionDeadlineAtMillis INTEGER,
+                        alarmRingingForNoDetection INTEGER NOT NULL,
+                        updatedAtMillis INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_practice_sessions_alarmId_state ON practice_sessions(alarmId, state)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_practice_sessions_updatedAtMillis ON practice_sessions(updatedAtMillis)")
+            }
+        }
+
         fun getDatabase(context: Context): AlarmDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -206,7 +271,7 @@ abstract class AlarmDatabase : RoomDatabase() {
                     AlarmDatabase::class.java,
                     "alarms.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                 INSTANCE = instance
                 instance
