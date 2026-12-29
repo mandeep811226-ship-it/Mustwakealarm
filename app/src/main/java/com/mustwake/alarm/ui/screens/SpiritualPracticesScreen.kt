@@ -1,5 +1,10 @@
 package com.mustwake.alarm.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -43,6 +48,8 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
     var repetitionTarget by remember { mutableStateOf("108") }
     var durationMinutes by remember { mutableStateOf("10") }
     var countVisible by remember { mutableStateOf(true) }
+    var audioUri by remember { mutableStateOf<String?>(null) }
+    var audioMode by remember { mutableStateOf("NONE") }
     fun openEditor(item: SpiritualPracticeEntity? = null) {
         editing = item
         name = item?.name.orEmpty()
@@ -52,8 +59,19 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
         repetitionTarget = (item?.repetitionTarget ?: 108).toString()
         durationMinutes = ((item?.durationMillis ?: 600_000L) / 60_000L).toString()
         countVisible = item?.countVisible ?: true
+        audioUri = item?.audioUri
+        audioMode = item?.audioMode ?: "NONE"
         showEditor = true
     }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            audioUri = uri.toString()
+            audioMode = "LOCAL_FILE"
+        }
+    }
+
     Scaffold(topBar = {
         TopAppBar(title = { Text("Spiritual Practices") }, navigationIcon = {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
@@ -126,6 +144,12 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                         Text("Show repetition count")
                         Switch(checked = countVisible, onCheckedChange = { countVisible = it })
                     }
+                    Text("Background audio", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = audioMode == "NONE", onClick = { audioMode = "NONE"; audioUri = null }, label = { Text("Off") })
+                        FilterChip(selected = audioMode == "LOCAL_FILE", onClick = { audioPicker.launch(arrayOf("audio/*")) }, label = { Text("Choose audio") })
+                    }
+                    if (audioUri != null) Text("Selected local audio file", style = MaterialTheme.typography.bodySmall)
                     Text("Voice recognition is not enabled automatically. Use manual counting until a matching offline recognition profile is validated.", style = MaterialTheme.typography.bodySmall)
                 }
             },
@@ -140,7 +164,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                         targetMode = targetMode, repetitionTarget = if (targetMode == "DURATION") null else repetitionTarget.toIntOrNull(),
                         durationMillis = if (targetMode == "COUNT") null else (durationMinutes.toLongOrNull() ?: 10L) * 60_000L, recognitionProfileId = null,
                         voiceRecognitionValidated = false, countVisible = countVisible,
-                        audioMode = previous?.audioMode ?: "NONE", audioUri = previous?.audioUri,
+                        audioMode = audioMode, audioUri = audioUri,
                         noDetectionTimeoutSeconds = previous?.noDetectionTimeoutSeconds ?: 15,
                         createdAtMillis = previous?.createdAtMillis ?: timestamp, updatedAtMillis = timestamp
                     )
