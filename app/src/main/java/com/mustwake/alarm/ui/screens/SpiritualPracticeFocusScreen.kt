@@ -86,18 +86,29 @@ fun SpiritualPracticeFocusScreen(
         else -> false
     }
 
-    LaunchedEffect(practice.id, alarm.id) {
+    LaunchedEffect(practice.id, alarm.id, voicePermissionGranted) {
+        val manager = PracticeSessionManager(context)
         val existing = dao.getActiveSession(alarm.id)?.takeIf { it.practiceId == practice.id }
-        val active = existing ?: PracticeSessionEntity(
-            sessionId = UUID.randomUUID().toString(),
-            alarmId = alarm.id,
-            occurrenceId = null,
-            practiceId = practice.id,
-            state = "LISTENING",
-            sessionStartedAtMillis = System.currentTimeMillis(),
-            updatedAtMillis = System.currentTimeMillis()
-        )
-        dao.saveSession(active)
+        val active = if (existing == null) {
+            if (voicePermissionGranted) {
+                manager.startSession(alarm.id, practice.id, null, alarm.spiritualNoDetectionTimeoutSeconds)
+            } else {
+                PracticeSessionEntity(
+                    sessionId = UUID.randomUUID().toString(),
+                    alarmId = alarm.id,
+                    occurrenceId = null,
+                    practiceId = practice.id,
+                    state = "LISTENING",
+                    sessionStartedAtMillis = System.currentTimeMillis(),
+                    updatedAtMillis = System.currentTimeMillis()
+                ).also { dao.saveSession(it) }
+            }
+        } else {
+            if (voicePermissionGranted && existing.state == "LISTENING" && existing.noDetectionDeadlineAtMillis == null) {
+                manager.resume(existing.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
+                dao.getSession(existing.sessionId) ?: existing
+            } else existing
+        }
         session = active
         count = active.acceptedRepetitions
         accumulatedMillis = active.elapsedPracticeMillis
@@ -106,11 +117,20 @@ fun SpiritualPracticeFocusScreen(
         if (practice.audioMode == "LOCAL_FILE" && !practice.audioUri.isNullOrBlank()) {
             runCatching { audioPlayer.play(Uri.parse(practice.audioUri)) }
         }
-        val stop = android.content.Intent(context, com.mustwake.alarm.service.AlarmRingingService::class.java).apply {
+        val silenceAlarm = android.content.Intent(context, com.mustwake.alarm.service.AlarmRingingService::class.java).apply {
             action = com.mustwake.alarm.service.AlarmRingingService.ACTION_SPIRITUAL_DETECTION_RESUMED
             putExtra(com.mustwake.alarm.service.AlarmScheduler.EXTRA_ALARM_ID, alarm.id)
         }
-        runCatching { context.startForegroundService(stop) }
+        runCatching { context.startForegroundService(silenceAlarm) }
+        if (voicePermissionGranted) {
+            val monitor = android.content.Intent(context, SpiritualVoiceActivityService::class.java).apply {
+                action = SpiritualVoiceActivityService.ACTION_START_MONITOR
+                putExtra(SpiritualVoiceActivityService.EXTRA_SESSION_ID, active.sessionId)
+                putExtra(SpiritualVoiceActivityService.EXTRA_ALARM_ID, alarm.id)
+                putExtra(SpiritualVoiceActivityService.EXTRA_TIMEOUT_SECONDS, alarm.spiritualNoDetectionTimeoutSeconds)
+            }
+            runCatching { context.startForegroundService(monitor) }
+        }
     }
 
     LaunchedEffect(session?.sessionId, complete, isPaused) {
