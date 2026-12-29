@@ -8,6 +8,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -95,7 +96,7 @@ class WhisperMicrophonePipeline(
         } finally {
             capture.cancel()
             queue.cancel()
-            withContext(Dispatchers.Default) {
+            withContext(NonCancellable + Dispatchers.Default) {
                 native.releaseContextNative(nativeContext)
             }
         }
