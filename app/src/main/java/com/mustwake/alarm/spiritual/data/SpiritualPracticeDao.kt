@@ -1,0 +1,62 @@
+package com.mustwake.alarm.spiritual.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface SpiritualPracticeDao {
+    @Query("SELECT * FROM spiritual_practices WHERE isEnabled = 1 ORDER BY origin ASC, name COLLATE NOCASE ASC")
+    fun observePractices(): Flow<List<SpiritualPracticeEntity>>
+
+    @Query("SELECT * FROM spiritual_practices WHERE id = :id LIMIT 1")
+    suspend fun getPractice(id: String): SpiritualPracticeEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertPractice(practice: SpiritualPracticeEntity)
+
+    @Update
+    suspend fun updatePractice(practice: SpiritualPracticeEntity)
+
+    @Query("UPDATE spiritual_practices SET isEnabled = 0, updatedAtMillis = :updatedAt WHERE id = :id AND origin = 'USER_CREATED'")
+    suspend fun disableCustomPractice(id: String, updatedAt: Long): Int
+
+    @Query("DELETE FROM spiritual_practices WHERE id = :id AND origin = 'USER_CREATED'")
+    suspend fun deleteCustomPractice(id: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveAlarmSettings(settings: AlarmPracticeSettingsEntity)
+
+    @Query("SELECT * FROM alarm_practice_settings WHERE alarmId = :alarmId LIMIT 1")
+    suspend fun getAlarmSettings(alarmId: Int): AlarmPracticeSettingsEntity?
+
+    @Query("DELETE FROM alarm_practice_settings WHERE alarmId = :alarmId")
+    suspend fun clearAlarmSettings(alarmId: Int)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveSession(session: PracticeSessionEntity)
+
+    @Query("SELECT * FROM practice_sessions WHERE sessionId = :sessionId LIMIT 1")
+    suspend fun getSession(sessionId: String): PracticeSessionEntity?
+
+    @Query("SELECT * FROM practice_sessions WHERE alarmId = :alarmId AND state IN ('CREATED','LISTENING','PAUSED','INTERRUPTED','TARGET_COMPLETED','AWAITING_AWAKE_CONFIRMATION') ORDER BY updatedAtMillis DESC LIMIT 1")
+    suspend fun getActiveSession(alarmId: Int): PracticeSessionEntity?
+
+    @Query("UPDATE practice_sessions SET acceptedRepetitions = acceptedRepetitions + 1, lastValidDetectionAtMillis = :detectedAtMillis, noDetectionDeadlineAtMillis = :nextDeadlineAtMillis, alarmRingingForNoDetection = 0, state = 'LISTENING', updatedAtMillis = :detectedAtMillis WHERE sessionId = :sessionId AND state IN ('CREATED','LISTENING','PAUSED','INTERRUPTED')")
+    suspend fun acceptDetectedRepetition(sessionId: String, detectedAtMillis: Long, nextDeadlineAtMillis: Long): Int
+
+    @Query("UPDATE practice_sessions SET alarmRingingForNoDetection = 1, updatedAtMillis = :nowMillis WHERE sessionId = :sessionId AND noDetectionDeadlineAtMillis <= :nowMillis AND state = 'LISTENING' AND alarmRingingForNoDetection = 0")
+    suspend fun claimNoDetectionRering(sessionId: String, nowMillis: Long): Int
+
+    @Query("UPDATE practice_sessions SET alarmRingingForNoDetection = 0, noDetectionDeadlineAtMillis = :nextDeadlineAtMillis, updatedAtMillis = :nowMillis WHERE sessionId = :sessionId AND state = 'LISTENING'")
+    suspend fun silenceNoDetectionRering(sessionId: String, nowMillis: Long, nextDeadlineAtMillis: Long): Int
+
+    @Query("UPDATE practice_sessions SET state = :state, updatedAtMillis = :nowMillis WHERE sessionId = :sessionId")
+    suspend fun setSessionState(sessionId: String, state: String, nowMillis: Long): Int
+
+    @Query("SELECT * FROM practice_sessions WHERE state IN ('CREATED','LISTENING','PAUSED','INTERRUPTED','TARGET_COMPLETED','AWAITING_AWAKE_CONFIRMATION') ORDER BY updatedAtMillis DESC")
+    suspend fun getRecoverableSessions(): List<PracticeSessionEntity>
+}
