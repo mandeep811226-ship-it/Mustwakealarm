@@ -106,10 +106,20 @@ class PracticeSessionManager(private val context: Context) {
     private fun scheduleDeadline(sessionId: String, alarmId: Int, deadline: Long) {
         val manager = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pending = deadlineIntent(sessionId, alarmId)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, deadline, pending)
-        } else {
-            manager.setExact(AlarmManager.RTC_WAKEUP, deadline, pending)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, deadline, pending)
+            } else {
+                manager.setExact(AlarmManager.RTC_WAKEUP, deadline, pending)
+            }
+        } catch (_: SecurityException) {
+            // Preserve the timeout even if exact-alarm access is unavailable.
+            // Android may deliver this fallback later than the selected interval.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, deadline, pending)
+            } else {
+                manager.set(AlarmManager.RTC_WAKEUP, deadline, pending)
+            }
         }
     }
 
