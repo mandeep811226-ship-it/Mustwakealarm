@@ -160,6 +160,7 @@ fun EditAlarmScreen(
 
     var previewPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var isPreviewPlaying by remember { mutableStateOf(false) }
+    var previewAudioStatus by remember { mutableStateOf("Choose an audio file to test playback.") }
 
     fun buildDraftAlarm(): AlarmEntity {
         return AlarmEntity(
@@ -781,6 +782,7 @@ fun EditAlarmScreen(
                                 color = TextSecondary,
                                 fontSize = 11.sp
                             )
+                            Text(previewAudioStatus, color = if (isPreviewPlaying) MintSuccess else TextSecondary, fontSize = 11.sp)
                         }
                         Row {
                             if (customAudioUri != null) {
@@ -795,16 +797,27 @@ fun EditAlarmScreen(
                                             try {
                                                 previewPlayer?.release()
                                                 previewPlayer = MediaPlayer().apply {
-                                                    setDataSource(context, Uri.parse(customAudioUri))
-                                                    prepare()
-                                                    start()
+                                                    setOnPreparedListener { player ->
+                                                        player.start()
+                                                        isPreviewPlaying = true
+                                                        previewAudioStatus = "Audio preview is playing. Check your speaker or connected output."
+                                                    }
                                                     setOnCompletionListener {
                                                         isPreviewPlaying = false
+                                                        previewAudioStatus = "Audio preview completed."
                                                     }
+                                                    setOnErrorListener { _, what, extra ->
+                                                        isPreviewPlaying = false
+                                                        previewAudioStatus = "Audio preview failed (error $what/$extra). Try another file."
+                                                        true
+                                                    }
+                                                    setDataSource(context, Uri.parse(customAudioUri))
+                                                    prepareAsync()
                                                 }
-                                                isPreviewPlaying = true
-                                            } catch (_: Exception) {
+                                                previewAudioStatus = "Preparing audio preview…"
+                                            } catch (error: Exception) {
                                                 isPreviewPlaying = false
+                                                previewAudioStatus = "Audio preview failed: ${error.message ?: "cannot open file"}"
                                             }
                                         }
                                     }
