@@ -140,7 +140,7 @@ object MustWakeDiagnostics {
                     .put("privacy", JSONObject()
                         .put("contains_audio", false)
                         .put("contains_transcript", false)
-                        .put("contains_personal_data", false)
+                        .put("contains_personal_data", row.alarmId != null || row.occurrenceId != null)
                         .put("upload_allowed", false))
                 appendLine(event.toString())
             }
