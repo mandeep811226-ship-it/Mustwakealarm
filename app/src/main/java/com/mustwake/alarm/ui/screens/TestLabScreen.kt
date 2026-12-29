@@ -171,6 +171,10 @@ fun TestLabScreen(onBack: () -> Unit) {
                         mainHandler.post { status = "Listening — speak the phrase now." }
                         log("audio_capture_listening")
                     },
+                    onRecognitionState = { recognitionState ->
+                        mainHandler.post { status = recognitionState }
+                        log("recognition_state", "state=$recognitionState")
+                    },
                     onAudioLevel = { rms, peak, voicedFrames, totalFrames ->
                         mainHandler.post {
                             liveLevel = "RMS ${"%.0f".format(java.util.Locale.ROOT, rms)} · Peak $peak · Speech-like frames $voicedFrames/$totalFrames"
