@@ -19,6 +19,8 @@ import androidx.compose.ui.platform.LocalContext
 import com.mustwake.alarm.data.AlarmDatabase
 import com.mustwake.alarm.data.AlarmEntity
 import com.mustwake.alarm.spiritual.data.AlarmPracticeSettingsEntity
+import com.mustwake.alarm.spiritual.catalog.BuiltInPracticeCatalog
+import com.mustwake.alarm.spiritual.data.SpiritualPracticeEntity
 import com.mustwake.alarm.service.AlarmRingingService
 import com.mustwake.alarm.service.AlarmPreviewStore
 import com.mustwake.alarm.service.AlarmScheduler
@@ -105,6 +107,24 @@ fun MustWakeAppContent(
     // notification may be hidden from the notification drawer). Gating audio
     // recovery on notification permission could strand a due backup mission.
     LaunchedEffect(Unit) {
+        val seedTime = System.currentTimeMillis()
+        BuiltInPracticeCatalog.practices.forEach { practice ->
+            practiceDao.insertBuiltInIfMissing(
+                SpiritualPracticeEntity(
+                    id = practice.id.value,
+                    name = practice.name,
+                    displayText = practice.displayText,
+                    languageTag = practice.languageTag,
+                    origin = "BUILT_IN",
+                    countingMode = "MANUAL",
+                    targetMode = "COUNT",
+                    repetitionTarget = 108,
+                    noDetectionTimeoutSeconds = 15,
+                    createdAtMillis = seedTime,
+                    updatedAtMillis = seedTime
+                )
+            )
+        }
         WakeVerificationStore.pendingBackupAlarmId(context)?.let { alarmId ->
             val backupIntent = Intent(context, AlarmRingingService::class.java).apply {
                 action = AlarmRingingService.ACTION_START_BACKUP_ALARM
