@@ -46,9 +46,13 @@ import com.mustwake.alarm.spiritual.audio.SpiritualAudioPlayer
 import com.mustwake.alarm.spiritual.data.SpiritualPracticeEntity
 import com.mustwake.alarm.spiritual.data.PracticeSessionEntity
 import com.mustwake.alarm.spiritual.session.PracticeSessionManager
-import com.mustwake.alarm.spiritual.recognition.OfflinePhraseRecognitionEngine
+import com.mustwake.alarm.spiritual.recognition.WhisperModelManager
+import com.mustwake.alarm.spiritual.recognition.WhisperMicrophonePipeline
+import com.mustwake.alarm.spiritual.recognition.ExactPhraseValidator
 import com.mustwake.alarm.spiritual.recognition.PhraseRecognitionProfile
 import com.mustwake.alarm.spiritual.recognition.PhraseRecognitionResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -70,7 +74,8 @@ fun SpiritualPracticeFocusScreen(
     var segmentStartedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var accumulatedMillis by remember { mutableLongStateOf(0L) }
     var isPaused by remember { mutableStateOf(false) }
-    var recognitionStatus by remember { mutableStateOf("Checking offline speech recognition…") }
+    var recognitionStatus by remember { mutableStateOf("Preparing offline Whisper…") }
+    var modelProgress by remember { mutableStateOf<String?>(null) }
     var voicePermissionGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     val microphonePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> voicePermissionGranted = granted }
     val targetCount = practice.repetitionTarget ?: 0
@@ -117,19 +122,33 @@ fun SpiritualPracticeFocusScreen(
         val active = session ?: return@LaunchedEffect
         if (!voicePermissionGranted || complete || isPaused) {
             recognitionStatus = when {
-                !voicePermissionGranted -> "Microphone permission is required. Enable it to start voice recognition."
+                !voicePermissionGranted -> "Microphone permission is required for offline voice counting."
                 else -> "Voice recognition paused."
             }
+            modelProgress = null
             return@LaunchedEffect
         }
         val profile = recognitionProfileFor(practice.id, practice.displayText, practice.name, practice.languageTag)
-        val engine = OfflinePhraseRecognitionEngine(
-            context = context,
-            profile = profile,
-            onResult = { result ->
-                when (result) {
+        val manager = WhisperModelManager(context)
+        try {
+            recognitionStatus = "Checking offline Whisper model…"
+            val modelPath = withContext(Dispatchers.IO) { manager.modelPathOrNull() } ?: run {
+                recognitionStatus = "Downloading offline Whisper model…"
+                manager.download { downloaded, total ->
+                    modelProgress = if (total != null) {
+                        "Whisper model: ${(downloaded * 100L / total).coerceIn(0L, 100L)}%"
+                    } else {
+                        "Whisper model: ${downloaded / (1024L * 1024L)} MB downloaded"
+                    }
+                }.absolutePath
+            }
+            modelProgress = null
+            recognitionStatus = "Whisper ready. Say the complete displayed phrase."
+            WhisperMicrophonePipeline(context).listen(modelPath, profile.languageTag) { transcript ->
+                when (val result = ExactPhraseValidator.validate(transcript, profile)) {
                     is PhraseRecognitionResult.Accepted -> scope.launch {
-                        val accepted = PracticeSessionManager(context).recordValidUtterance(active.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
+                        val accepted = PracticeSessionManager(context)
+                            .recordValidUtterance(active.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
                         if (accepted) {
                             val latest = dao.getSession(active.sessionId)
                             if (latest != null) {
@@ -137,27 +156,20 @@ fun SpiritualPracticeFocusScreen(
                                 count = latest.acceptedRepetitions
                                 accumulatedMillis = latest.elapsedPracticeMillis
                             }
-                            recognitionStatus = "Practice phrase detected. Repetition count updated."
+                            recognitionStatus = "Full practice phrase detected. Repetition count updated."
                         }
                     }
-                    is PhraseRecognitionResult.Uncertain -> recognitionStatus = "Phrase not clear. Repeat the full phrase; count was not changed."
-                    PhraseRecognitionResult.NoMatch -> recognitionStatus = "Listening. Only the selected Jaap phrase will count."
-                    is PhraseRecognitionResult.Failure -> recognitionStatus = "Offline recognition error (" + result.errorCode + "). Voice counting is paused until recognition is available."
+                    PhraseRecognitionResult.NoMatch ->
+                        recognitionStatus = "Listening. Only the complete selected phrase will count."
+                    PhraseRecognitionResult.Uncertain ->
+                        recognitionStatus = "Phrase did not exactly match. Count unchanged."
                 }
             }
-        )
-        if (!engine.isAvailable) {
-            recognitionStatus = "On-device speech recognition is not available on this phone. Voice-only practice cannot continue on this device."
-        } else {
-            recognitionStatus = "Voice recognition is ready. Say the complete displayed phrase."
-            try {
-                while (true) {
-                    engine.start()
-                    delay(2_500L)
-                }
-            } finally {
-                engine.release()
-            }
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            modelProgress = null
+            recognitionStatus = "Offline Whisper unavailable: ${error.message ?: "setup or microphone error"}. Reopen practice to retry."
         }
     }
 
@@ -224,6 +236,7 @@ fun SpiritualPracticeFocusScreen(
                     }
                 } else {
                     Text(recognitionStatus, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
+                    modelProgress?.let { Text(it, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall) }
                 }
                 OutlinedButton(onClick = {
                     val now = System.currentTimeMillis()
