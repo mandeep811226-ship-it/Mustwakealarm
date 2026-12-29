@@ -49,11 +49,12 @@ class PracticeSessionManager(private val context: Context) {
         val session = dao.getSession(sessionId) ?: return false
         if (session.state != "LISTENING") return false
         val deadline = nowMillis + timeoutSeconds * 1_000L
+        val wasRingingForNoDetection = session.alarmRingingForNoDetection
         val updated = dao.acceptDetectedRepetition(sessionId, nowMillis, deadline)
         if (updated == 1) {
             cancelDeadline(sessionId, session.alarmId)
             scheduleDeadline(sessionId, session.alarmId, deadline)
-            notifyReringSilenced(session.alarmId)
+            if (wasRingingForNoDetection) notifyReringSilenced(session.alarmId)
             return true
         }
         return false
@@ -64,11 +65,12 @@ class PracticeSessionManager(private val context: Context) {
         val session = dao.getSession(sessionId) ?: return false
         if (session.state != "LISTENING") return false
         val deadline = nowMillis + timeoutSeconds * 1_000L
+        val wasRingingForNoDetection = session.alarmRingingForNoDetection
         val updated = dao.recordVoiceActivity(sessionId, nowMillis, deadline)
         if (updated == 1) {
             cancelDeadline(sessionId, session.alarmId)
             scheduleDeadline(sessionId, session.alarmId, deadline)
-            notifyReringSilenced(session.alarmId)
+            if (wasRingingForNoDetection) notifyReringSilenced(session.alarmId)
             return true
         }
         return false
