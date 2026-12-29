@@ -30,6 +30,7 @@ object AlarmScheduler {
         }
 
         val triggerTimeMillis = calculateNextTriggerTime(alarm)
+        DirectBootScheduleStore.save(context, alarm, triggerTimeMillis)
         val alarmIntent = Intent(context, AlarmReceiver::class.java).apply {
             putExtra(EXTRA_ALARM_ID, alarm.id)
             putExtra(EXTRA_SCHEDULED_AT, triggerTimeMillis)
@@ -58,6 +59,7 @@ object AlarmScheduler {
     }
 
     fun cancelAlarm(context: Context, alarmId: Int) {
+        DirectBootScheduleStore.remove(context, alarmId)
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, AlarmReceiver::class.java)
         val pendingIntent = PendingIntent.getBroadcast(
