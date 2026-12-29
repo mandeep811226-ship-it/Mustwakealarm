@@ -50,7 +50,12 @@ class PracticeSessionManager(private val context: Context) {
         if (session.state != "LISTENING") return false
         val deadline = nowMillis + timeoutSeconds * 1_000L
         val wasRingingForNoDetection = session.alarmRingingForNoDetection
-        val updated = dao.acceptDetectedRepetition(sessionId, nowMillis, deadline)
+        // A single segmented utterance must never be accepted twice because of a
+        // duplicated callback or a rapid duplicate event. Normal repeated Jaap
+        // utterances are naturally spaced beyond this short guard window.
+        val updated = dao.acceptDetectedRepetition(
+            sessionId, nowMillis, deadline, nowMillis - MIN_ACCEPTED_UTTERANCE_GAP_MILLIS
+        )
         if (updated == 1) {
             cancelDeadline(sessionId, session.alarmId)
             scheduleDeadline(sessionId, session.alarmId, deadline)
@@ -175,6 +180,7 @@ class PracticeSessionManager(private val context: Context) {
 
     companion object {
         private const val MAX_PAUSE_MILLIS = 60_000L
+        private const val MIN_ACCEPTED_UTTERANCE_GAP_MILLIS = 250L
         const val ACTION_NO_DETECTION_DEADLINE = "com.mustwake.alarm.spiritual.NO_DETECTION_DEADLINE"
         const val EXTRA_SESSION_ID = "spiritual_session_id"
     }

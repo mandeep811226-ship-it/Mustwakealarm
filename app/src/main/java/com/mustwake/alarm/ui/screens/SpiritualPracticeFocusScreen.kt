@@ -128,7 +128,12 @@ fun SpiritualPracticeFocusScreen(
             modelProgress = null
             return@LaunchedEffect
         }
-        val profile = recognitionProfileFor(practice.id, practice.displayText, practice.name, practice.languageTag)
+        val profile = recognitionProfileFor(practice.id, practice.displayText, practice.languageTag)
+        if (!practice.voiceRecognitionValidated || profile == null) {
+            recognitionStatus = "This practice does not have a validated offline voice profile. Voice counting is disabled."
+            modelProgress = null
+            return@LaunchedEffect
+        }
         val manager = WhisperModelManager(context)
         try {
             recognitionStatus = "Checking offline Whisper model…"
@@ -307,9 +312,8 @@ fun SpiritualPracticeFocusScreen(
 private fun recognitionProfileFor(
     practiceId: String,
     displayText: String,
-    name: String,
     languageTag: String
-): PhraseRecognitionProfile {
+): PhraseRecognitionProfile? {
     val phrases = when {
         practiceId.contains("waheguru_simran") -> setOf(
             "ਵਾਹਿਗੁਰੂ", "ਵਾਹਿਗੁਰੂ ਜੀ", "ਵਾਹੇਗੁਰੂ", "वाहेगुरु", "वाहिगुरु",
@@ -324,7 +328,7 @@ private fun recognitionProfileFor(
             "ੴ ਸਤਿ ਨਾਮੁ ਕਰਤਾ ਪੁਰਖੁ ਨਿਰਭਉ ਨਿਰਵੈਰੁ ਅਕਾਲ ਮੂਰਤਿ ਅਜੂਨੀ ਸੈਭੰ ਗੁਰ ਪ੍ਰਸਾਦਿ",
             "ik onkar satnam karta purakh nirbhau nirvair akal moorat ajooni saibhang gurprasad"
         )
-        else -> setOf(displayText)
+        else -> return null
     }
     return PhraseRecognitionProfile(
         id = "practice:$practiceId",
