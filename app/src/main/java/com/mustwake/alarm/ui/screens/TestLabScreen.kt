@@ -58,6 +58,8 @@ import com.mustwake.alarm.spiritual.recognition.WhisperModelManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.io.File
+import com.mustwake.alarm.spiritual.recognition.WhisperAudioDiagnostic
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,6 +82,11 @@ fun TestLabScreen(onBack: () -> Unit) {
     var languageTag by remember { mutableStateOf("pa-IN") }
     var errorText by remember { mutableStateOf<String?>(null) }
     var testJob by remember { mutableStateOf<Job?>(null) }
+    var diagnosticBusy by remember { mutableStateOf(false) }
+    var recordingFile by remember { mutableStateOf<File?>(null) }
+    var recordingSummary by remember { mutableStateOf("No WAV recording yet.") }
+    var diagnosticStatus by remember { mutableStateOf("Record a clean 10-second sample, then transcribe that exact WAV file.") }
+    val audioDiagnostic = remember { WhisperAudioDiagnostic(context) }
 
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
@@ -202,6 +209,93 @@ fun TestLabScreen(onBack: () -> Unit) {
         }
     }
 
+    fun recordDiagnosticAudio() {
+        if (!microphoneGranted) {
+            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        if (isRunning || diagnosticBusy) return
+        diagnosticBusy = true
+        errorText = null
+        diagnosticStatus = "Recording for 10 seconds. Speak the expected phrase clearly."
+        log("wav_recording_started", "duration_ms=10000;sample_rate=16000;channels=1;format=PCM16")
+        scope.launch {
+            try {
+                val recording = audioDiagnostic.recordToWav(10_000L)
+                recordingFile = recording.file
+                recordingSummary = "WAV verified · ${recording.durationMs} ms · ${recording.sampleCount} samples · RMS ${"%.4f".format(java.util.Locale.ROOT, recording.rms)} · peak ${recording.peak}"
+                diagnosticStatus = "Recording saved locally. Now transcribe this exact WAV."
+                log(
+                    "wav_recording_completed",
+                    "duration_ms=${recording.durationMs};samples=${recording.sampleCount};sample_rate=${recording.sampleRate};channels=1;bits=16;rms=${"%.5f".format(java.util.Locale.ROOT, recording.rms)};peak=${recording.peak};file_bytes=${recording.file.length()}"
+                )
+            } catch (error: Throwable) {
+                errorText = error.message ?: error.javaClass.simpleName
+                diagnosticStatus = "WAV recording failed."
+                log("wav_recording_failed", "type=${error.javaClass.simpleName};message=${error.message ?: "none"}", "ERROR")
+            } finally {
+                diagnosticBusy = false
+            }
+        }
+    }
+
+    fun transcribeDiagnosticAudio() {
+        val file = recordingFile ?: File(context.filesDir, "test-lab/audio/latest-recording.wav")
+        if (!file.isFile) {
+            errorText = "Record a WAV sample first."
+            return
+        }
+        if (isRunning || diagnosticBusy) return
+        diagnosticBusy = true
+        errorText = null
+        diagnosticStatus = "Validating WAV header and running offline Whisper inference…"
+        log("wav_replay_transcription_started", "language=$languageTag;file_bytes=${file.length()}")
+        scope.launch {
+            try {
+                val modelPath = modelManager.modelPathOrNull() ?: run {
+                    modelProgress = "Downloading and verifying Whisper model…"
+                    modelManager.download { downloaded, total ->
+                        val progress = if (total != null && total > 0L) {
+                            "${downloaded / (1024 * 1024)} / ${total / (1024 * 1024)} MB"
+                        } else {
+                            "${downloaded / (1024 * 1024)} MB downloaded"
+                        }
+                        mainHandler.post { modelProgress = progress }
+                    }.absolutePath
+                }
+                modelReady = true
+                val result = audioDiagnostic.transcribeWav(file, modelPath, languageTag)
+                val text = result.text
+                transcript = text?.takeIf { it.isNotBlank() } ?: "(No transcript returned)"
+                val profile = PhraseRecognitionProfile(
+                    id = "test-lab-custom",
+                    languageTag = languageTag,
+                    acceptedPhrases = setOf(expectedPhrase)
+                )
+                val validation = text?.takeIf { it.isNotBlank() }?.let {
+                    ExactPhraseValidator.validate(it, profile)
+                }
+                matchResult = when (validation) {
+                    is PhraseRecognitionResult.Accepted -> "PASS · Exact phrase recognized"
+                    PhraseRecognitionResult.NoMatch -> "NO MATCH · Transcript did not match"
+                    PhraseRecognitionResult.Uncertain -> "UNCERTAIN · Phrase could not be verified"
+                    null -> "NO TRANSCRIPT · Whisper returned empty output"
+                }
+                diagnosticStatus = "WAV replay completed in ${result.inferenceDurationMs} ms for ${result.audioDurationMs} ms of audio."
+                log(
+                    "wav_replay_transcription_completed",
+                    "audio_duration_ms=${result.audioDurationMs};samples=${result.sampleCount};inference_duration_ms=${result.inferenceDurationMs};transcript_present=${!text.isNullOrBlank()};transcript_length=${text?.length ?: 0};validation=${validation?.javaClass?.simpleName ?: "empty"}"
+                )
+            } catch (error: Throwable) {
+                errorText = error.message ?: error.javaClass.simpleName
+                diagnosticStatus = "WAV replay or Whisper inference failed."
+                log("wav_replay_transcription_failed", "type=${error.javaClass.simpleName};message=${error.message ?: "none"}", "ERROR")
+            } finally {
+                diagnosticBusy = false
+            }
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -274,6 +368,34 @@ fun TestLabScreen(onBack: () -> Unit) {
                     OutlinedButton(onClick = { languageTag = tag }) {
                         Text(if (languageTag == tag) "✓ $label" else label)
                     }
+                }
+            }
+
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("RECORD & REPLAY DIAGNOSTIC", fontWeight = FontWeight.Bold)
+                    Text(
+                        "This bypasses live segmentation. It records a 10-second WAV locally, validates its PCM format, then sends the same samples directly to Whisper.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(recordingSummary, style = MaterialTheme.typography.bodySmall)
+                    Text(diagnosticStatus, style = MaterialTheme.typography.bodyMedium)
+                    Button(
+                        onClick = { recordDiagnosticAudio() },
+                        enabled = !diagnosticBusy && !isRunning && microphoneGranted,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Mic, contentDescription = null)
+                        Text("Record 10-second WAV")
+                    }
+                    OutlinedButton(
+                        onClick = { transcribeDiagnosticAudio() },
+                        enabled = !diagnosticBusy && !isRunning && (recordingFile?.isFile == true || File(context.filesDir, "test-lab/audio/latest-recording.wav").isFile),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Transcribe saved WAV with Whisper")
+                    }
+                    if (diagnosticBusy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
             }
 
