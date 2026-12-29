@@ -48,7 +48,7 @@ interface SpiritualPracticeDao {
     @Query("SELECT * FROM practice_sessions WHERE sessionId = :sessionId LIMIT 1")
     suspend fun getSession(sessionId: String): PracticeSessionEntity?
 
-    @Query("SELECT * FROM practice_sessions WHERE alarmId = :alarmId AND state IN ('CREATED','LISTENING','PAUSED','INTERRUPTED') ORDER BY updatedAtMillis DESC LIMIT 1")
+    @Query("SELECT * FROM practice_sessions WHERE alarmId = :alarmId AND state IN ('CREATED','LISTENING','PAUSED','INTERRUPTED','TARGET_COMPLETED') ORDER BY updatedAtMillis DESC LIMIT 1")
     suspend fun getActiveSession(alarmId: Int): PracticeSessionEntity?
 
     @Query("UPDATE practice_sessions SET acceptedRepetitions = acceptedRepetitions + 1, lastValidDetectionAtMillis = :detectedAtMillis, noDetectionDeadlineAtMillis = :nextDeadlineAtMillis, alarmRingingForNoDetection = 0, state = 'LISTENING', updatedAtMillis = :detectedAtMillis WHERE sessionId = :sessionId AND state IN ('CREATED','LISTENING','PAUSED','INTERRUPTED')")
@@ -70,5 +70,8 @@ interface SpiritualPracticeDao {
     suspend fun setSessionState(sessionId: String, state: String, nowMillis: Long): Int
 
     @Query("SELECT * FROM practice_sessions WHERE state IN ('CREATED','LISTENING','PAUSED','INTERRUPTED','TARGET_COMPLETED','AWAITING_AWAKE_CONFIRMATION') ORDER BY updatedAtMillis DESC")
+    @Query("SELECT * FROM practice_sessions WHERE alarmId = :alarmId AND state = 'AWAITING_AWAKE_CONFIRMATION' ORDER BY updatedAtMillis DESC LIMIT 1")
+    suspend fun getAwaitingAwakeSession(alarmId: Int): PracticeSessionEntity?
+
     suspend fun getRecoverableSessions(): List<PracticeSessionEntity>
 }
