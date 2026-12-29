@@ -29,6 +29,7 @@ object AlarmScheduler {
             return false
         }
 
+        DirectBootScheduleStore.cancelPendingDelivery(context, alarm.id)
         val triggerTimeMillis = calculateNextTriggerTime(alarm)
         DirectBootScheduleStore.save(context, alarm, triggerTimeMillis)
         val alarmIntent = Intent(context, AlarmReceiver::class.java).apply {
