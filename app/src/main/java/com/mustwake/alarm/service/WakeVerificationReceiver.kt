@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.mustwake.alarm.AlarmRingingActivity
+import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 
 /**
  * Delivers post-wake verification deadlines even when the ringing Activity is gone.
@@ -21,7 +22,31 @@ class WakeVerificationReceiver : BroadcastReceiver() {
         val alarmId = intent.getIntExtra(WakeVerificationStore.EXTRA_ALARM_ID, -1)
         if (alarmId < 0) return
 
-        val next = WakeVerificationStore.advanceIfDue(context, alarmId) ?: return
+        MustWakeDiagnostics.record(
+            context,
+            category = "verification",
+            event = "verification_deadline_delivered",
+            details = "source=exact_alarm_receiver",
+            alarmId = alarmId
+        )
+        val next = WakeVerificationStore.advanceIfDue(context, alarmId)
+        if (next == null) {
+            MustWakeDiagnostics.record(
+                context,
+                category = "verification",
+                event = "verification_deadline_ignored",
+                details = "reason=not_due_or_already_claimed",
+                alarmId = alarmId
+            )
+            return
+        }
+        MustWakeDiagnostics.record(
+            context,
+            category = "verification",
+            event = "verification_deadline_transitioned",
+            details = "next_stage=${next.stage}",
+            alarmId = alarmId
+        )
         when (next.stage) {
             WakeVerificationStore.STAGE_CONFIRM -> {
                 // The Activity may have been left or destroyed. Notify the user at the
@@ -35,7 +60,15 @@ class WakeVerificationReceiver : BroadcastReceiver() {
                 }
                 try {
                     context.startForegroundService(serviceIntent)
-                } catch (_: RuntimeException) {
+                } catch (error: RuntimeException) {
+                    MustWakeDiagnostics.record(
+                        context,
+                        level = "ERROR",
+                        category = "verification",
+                        event = "backup_foreground_service_start_failed",
+                        details = "type=${error.javaClass.simpleName}",
+                        alarmId = alarmId
+                    )
                     // Keep a visible recovery path if Android/OEM policy blocks the FGS start.
                     showVerificationNotification(context, alarmId, isBackup = true)
                 }
