@@ -290,9 +290,11 @@ fun SpiritualPracticeFocusScreen(
                     }
                 }
             }, onListening = {
-                isListening = true
+                scope.launch(Dispatchers.Main.immediate) {
+                    isListening = true
+                    recognitionStatus = "Listening • say the complete displayed phrase"
+                }
                 logDiagnostic("INFO", "microphone_pipeline_listening_callback")
-                recognitionStatus = "Listening • say the complete displayed phrase"
             })
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
