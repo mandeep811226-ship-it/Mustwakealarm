@@ -627,3 +627,8 @@ AI direction retained from the audit: no chatbot or cloud speech in the alarm pa
 
 
 - 2026-12-29: Alarm editing now uses the same active-verification protection policy as disable/delete. While protection is enabled and a persisted verification session is active, saving edits to that alarm is blocked; this prevents changing its wake method or mission configuration mid-verification. Commits: `12cf9ff`, `6bbd3ac`.
+
+
+- 2026-12-29: Diagnostic event details are now sanitized before persistence and again during export: common Bearer credentials, API/access/refresh tokens, passwords, and content URIs are redacted, and detail length remains capped at 1,200 characters. Added unit tests for redaction and bounds. Commits: `e35567e`, `1304916`.
+- 2026-12-29: CI now triggers only for `main`, pull requests into `main`, and manual dispatch; obsolete feature-branch push triggers were removed. Artifact retention is bounded (7 days for reports/logs, 14 days for debug APK). Commit: `b0db5f0`.
+- Validation status: these latest changes have not been built or tested yet. Direct Boot, overlapping-alarm controller/occurrence routing, per-occurrence spiritual session migration, release signing, and device-level Android 15 verification remain open. Do not mark production-ready until the consolidated CI and device regression pass.
