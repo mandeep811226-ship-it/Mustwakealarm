@@ -159,6 +159,7 @@ class AlarmRingingActivity : ComponentActivity() {
                                         // separate reminder and must never leave the alarm audio running.
                                         startService(Intent(this@AlarmRingingActivity, AlarmRingingService::class.java).apply {
                                             action = AlarmRingingService.ACTION_STOP_ALARM
+                                            putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
                                         })
                                         showPostWakeVerification = true
                                     } else {
@@ -216,6 +217,7 @@ class AlarmRingingActivity : ComponentActivity() {
                                     }
                                     val stopIntent = Intent(this@AlarmRingingActivity, AlarmRingingService::class.java).apply {
                                         action = AlarmRingingService.ACTION_STOP_ALARM
+                                        putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
                                     }
                                     startService(stopIntent)
                                     finishAndRemoveTask()
