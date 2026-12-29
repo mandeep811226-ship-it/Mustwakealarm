@@ -19,6 +19,8 @@ android {
     namespace = "com.mustwake.alarm"
     compileSdk = 36
 
+    ndkVersion = "27.2.12479018"
+
     defaultConfig {
         applicationId = "com.mustwake.alarm"
         minSdk = 26
@@ -67,6 +69,11 @@ android {
         compose = true
     }
 
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
+    defaultConfig {
+        externalNativeBuild { cmake { cppFlags += listOf("-std=c++17", "-O2") } }
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+    }
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
