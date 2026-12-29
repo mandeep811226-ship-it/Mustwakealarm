@@ -165,9 +165,9 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
             title = { Text(if (editing == null) "Create your practice" else "Edit practice") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(name, { name = it }, label = { Text("Practice name") }, singleLine = true)
-                    OutlinedTextField(mantra, { mantra = it }, label = { Text("Mantra / Jaap text") }, minLines = 2)
-                    OutlinedTextField(language, { language = it }, label = { Text("Language tag (pa, hi, sa, en)") }, singleLine = true)
+                    OutlinedTextField(name, { name = it }, label = { Text("Practice name") }, singleLine = true, enabled = editing?.origin != "BUILT_IN")
+                    OutlinedTextField(mantra, { mantra = it }, label = { Text("Mantra / Jaap text") }, minLines = 2, enabled = editing?.origin != "BUILT_IN")
+                    OutlinedTextField(language, { language = it }, label = { Text("Language tag (pa, hi, sa, en)") }, singleLine = true, enabled = editing?.origin != "BUILT_IN")
                     Text("Progress target", style = MaterialTheme.typography.titleSmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(selected = targetMode == "COUNT", onClick = { targetMode = "COUNT" }, label = { Text("Count") })
@@ -203,8 +203,8 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                         origin = previous?.origin ?: "USER_CREATED", countingMode = "VOICE",
                         targetMode = targetMode, repetitionTarget = if (targetMode == "DURATION") null else repetitionTarget.toIntOrNull(),
                         durationMillis = if (targetMode == "COUNT") null else (durationMinutes.toLongOrNull() ?: 10L) * 60_000L,
-                        recognitionProfileId = "custom-phrase",
-                        voiceRecognitionValidated = true, countVisible = countVisible,
+                        recognitionProfileId = previous?.recognitionProfileId ?: "custom-phrase",
+                        voiceRecognitionValidated = previous?.voiceRecognitionValidated ?: true, countVisible = countVisible,
                         audioMode = audioMode, audioUri = audioUri,
                         noDetectionTimeoutSeconds = previous?.noDetectionTimeoutSeconds ?: 15,
                         createdAtMillis = previous?.createdAtMillis ?: timestamp, updatedAtMillis = timestamp
