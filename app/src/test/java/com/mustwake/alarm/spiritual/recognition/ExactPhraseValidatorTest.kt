@@ -35,6 +35,42 @@ class ExactPhraseValidatorTest {
     }
 
     @Test
+    fun acceptsConfiguredPunjabiAndHindiScriptsIndependently() {
+        assertEquals(
+            PhraseRecognitionResult.Accepted(PhraseNormalizer.normalize("ਵਾਹਿਗੁਰੂ")),
+            ExactPhraseValidator.validate("ਵਾਹਿ ਗੁਰੂ ਜੀ".removeSuffix(" ਜੀ"), profile)
+        )
+        assertEquals(
+            PhraseRecognitionResult.Accepted(PhraseNormalizer.normalize("वाहेगुरु")),
+            ExactPhraseValidator.validate("वाहेगुरु।", profile)
+        )
+    }
+
+    @Test
+    fun doesNotTransliterateOrAcceptMixedScripts() {
+        assertEquals(
+            PhraseRecognitionResult.Uncertain,
+            ExactPhraseValidator.validate("वाहिगुरु", profile)
+        )
+        assertEquals(
+            PhraseRecognitionResult.Uncertain,
+            ExactPhraseValidator.validate("ਵਾਹिगुरु", profile)
+        )
+    }
+
+    @Test
+    fun acceptsUpToFourSeparatedRepetitionsButRejectsFive() {
+        assertEquals(
+            PhraseRecognitionResult.Accepted("waheguru"),
+            ExactPhraseValidator.validate("Wahe Guru, Wahe Guru, Wahe Guru, Wahe Guru", profile)
+        )
+        assertEquals(
+            PhraseRecognitionResult.Uncertain,
+            ExactPhraseValidator.validate("Waheguru ".repeat(5), profile)
+        )
+    }
+
+    @Test
     fun doesNotTreatEmptyOrNullTranscriptAsARepetition() {
         assertEquals(PhraseRecognitionResult.NoMatch, ExactPhraseValidator.validate(null, profile))
         assertEquals(PhraseRecognitionResult.NoMatch, ExactPhraseValidator.validate("   ", profile))
