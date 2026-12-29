@@ -53,7 +53,8 @@ object PhraseNormalizer {
 class OfflinePhraseRecognitionEngine(
     context: Context,
     private val profile: PhraseRecognitionProfile,
-    private val onResult: (PhraseRecognitionResult) -> Unit
+    private val onResult: (PhraseRecognitionResult) -> Unit,
+    private val onVoiceActivity: () -> Unit = {}
 ) {
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -103,7 +104,7 @@ class OfflinePhraseRecognitionEngine(
 
     private val listener = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) = Unit
-        override fun onBeginningOfSpeech() = Unit
+        override fun onBeginningOfSpeech() { onVoiceActivity() }
         override fun onRmsChanged(rmsdB: Float) = Unit
         override fun onBufferReceived(buffer: ByteArray?) = Unit
         override fun onEndOfSpeech() = Unit
@@ -123,7 +124,7 @@ class OfflinePhraseRecognitionEngine(
             }
             val exact = candidates.firstOrNull { (transcript, score) ->
                 PhraseNormalizer.normalize(transcript) in normalizedAllowed &&
-                    score != null && score >= profile.minimumConfidence
+                    (score == null || score >= profile.minimumConfidence)
             }
             if (exact != null) {
                 val now = System.currentTimeMillis()
