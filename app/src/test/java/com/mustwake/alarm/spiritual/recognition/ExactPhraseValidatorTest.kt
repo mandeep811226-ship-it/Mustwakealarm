@@ -38,7 +38,7 @@ class ExactPhraseValidatorTest {
     fun acceptsConfiguredPunjabiAndHindiScriptsIndependently() {
         assertEquals(
             PhraseRecognitionResult.Accepted(PhraseNormalizer.normalize("ਵਾਹਿਗੁਰੂ")),
-            ExactPhraseValidator.validate("ਵਾਹਿ ਗੁਰੂ ਜੀ".removeSuffix(" ਜੀ"), profile)
+            ExactPhraseValidator.validate("ਵਾਹਿ ਗੁਰੂ", profile)
         )
         assertEquals(
             PhraseRecognitionResult.Accepted(PhraseNormalizer.normalize("वाहेगुरु")),
