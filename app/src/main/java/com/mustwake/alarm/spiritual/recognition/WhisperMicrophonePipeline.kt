@@ -43,6 +43,7 @@ class WhisperMicrophonePipeline(
         languageTag: String,
         onTranscript: (String?) -> Unit,
         onListening: () -> Unit = {},
+        onRecognitionState: (String) -> Unit = {},
         onAudioLevel: (rms: Double, peak: Int, voicedFrames: Int, totalFrames: Int) -> Unit = { _, _, _, _ -> }
     ): Nothing = coroutineScope {
         val permissionGranted =
@@ -185,6 +186,7 @@ class WhisperMicrophonePipeline(
                         val utterance = segmenter.acceptFrame(frame)
                         if (utterance != null) {
                             diagnostic("INFO", "utterance_emitted", "samples=${utterance.size};duration_ms=${utterance.size * 1000L / rate}")
+                            onRecognitionState("Speech captured · waiting for offline transcription")
                             queue.send(utterance)
                         }
                         filled = 0
@@ -232,6 +234,7 @@ class WhisperMicrophonePipeline(
         try {
             for (utterance in queue) {
                 diagnostic("INFO", "whisper_transcription_started", "samples=${utterance.size};duration_ms=${utterance.size * 1000L / Pcm16UtteranceSegmenter.SAMPLE_RATE}")
+                onRecognitionState("Transcribing captured speech offline…")
                 val transcriptionStartedAt = SystemClock.elapsedRealtime()
                 val transcript = try {
                     withContext(Dispatchers.Default) {
@@ -247,6 +250,10 @@ class WhisperMicrophonePipeline(
                     utterance.fill(0)
                 }
                 diagnostic("INFO", "whisper_transcription_completed", "duration_ms=${SystemClock.elapsedRealtime() - transcriptionStartedAt};transcript_present=${!transcript.isNullOrBlank()};transcript_length=${transcript?.length ?: 0}")
+                onRecognitionState(
+                    if (transcript.isNullOrBlank()) "Transcription finished · no speech text returned"
+                    else "Transcription received · checking the complete phrase"
+                )
                 onTranscript(transcript)
             }
         } finally {
