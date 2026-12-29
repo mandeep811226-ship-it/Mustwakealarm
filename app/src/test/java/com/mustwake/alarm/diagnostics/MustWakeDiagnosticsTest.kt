@@ -29,7 +29,7 @@ class MustWakeDiagnosticsTest {
     @Test
     fun mapsExistingDiagnosticCategoriesToStableSchemaCategories() {
         assertTrue(MustWakeDiagnostics.normalizeCategory("simran_audio_capture") == "audio_capture")
-        assertTrue(MustWakeDiagnostics.normalizeCategory("whisper_transcription") == "audio_capture")
+        assertTrue(MustWakeDiagnostics.normalizeCategory("whisper_transcription") == "transcription")
         assertTrue(MustWakeDiagnostics.normalizeCategory("ALARM") == "alarm")
         assertTrue(MustWakeDiagnostics.normalizeCategory("wake_verification") == "verification")
         assertTrue(MustWakeDiagnostics.normalizeCategory("unknown_subsystem") == "lifecycle")
