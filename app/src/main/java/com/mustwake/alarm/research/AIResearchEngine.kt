@@ -1,0 +1,201 @@
+package com.mustwake.alarm.research
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.os.Build
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import androidx.core.app.NotificationCompat
+import androidx.work.CoroutineWorker
+import androidx.work.ForegroundInfo
+import androidx.work.WorkerParameters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Date
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+object ResearchSecrets {
+    private const val ALIAS = "mustwake_research_secrets_v2"
+    private fun secret(): SecretKey {
+        val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        gen.init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+        return gen.generateKey()
+    }
+    fun put(c: Context, name: String, value: String) {
+        val prefs = c.getSharedPreferences("mustwake_research_secrets", Context.MODE_PRIVATE)
+        if (value.isBlank()) { prefs.edit().remove(name).apply(); return }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE, secret())
+        prefs.edit().putString(name, Base64.encodeToString(cipher.iv + cipher.doFinal(value.toByteArray()), Base64.NO_WRAP)).apply()
+    }
+    fun get(c: Context, name: String): String {
+        val raw = c.getSharedPreferences("mustwake_research_secrets", Context.MODE_PRIVATE).getString(name, null) ?: return ""
+        return runCatching {
+            val bytes = Base64.decode(raw, Base64.NO_WRAP)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, secret(), GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
+            String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)))
+        }.getOrDefault("")
+    }
+}
+
+object ResearchFiles {
+    fun root(c: Context) = File(c.filesDir, "ai-research").apply { mkdirs() }
+    fun status(c: Context, value: String) { File(root(c), "status.txt").writeText(value) }
+    fun status(c: Context): String = runCatching { File(root(c), "status.txt").readText() }.getOrDefault("Idle")
+    fun save(c: Context, markdown: String): File = File(root(c), "audit_" + System.currentTimeMillis() + ".md").apply { writeText(markdown) }
+    fun reports(c: Context): List<File> = root(c).listFiles()?.filter { it.extension == "md" }?.sortedByDescending { it.lastModified() } ?: emptyList()
+}
+
+private object ResearchHttp {
+    fun call(url: String, key: String = "", method: String = "GET", body: String? = null, header: String = "Authorization", github: Boolean = false): String {
+        val c = URL(url).openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = method; c.connectTimeout = 25000; c.readTimeout = 100000
+            c.setRequestProperty("Accept", "application/json")
+            if (github) c.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+            if (key.isNotBlank()) c.setRequestProperty(header, if (header == "Authorization") "Bearer " + key else key)
+            if (body != null) { c.doOutput = true; c.setRequestProperty("Content-Type", "application/json"); c.outputStream.use { it.write(body.toByteArray()) } }
+            val code = c.responseCode
+            val response = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) error("HTTP " + code + ": " + response.take(700))
+            return response
+        } finally { c.disconnect() }
+    }
+    fun openAiModels(key: String): List<String> {
+        val a = JSONObject(call("https://api.openai.com/v1/models", key)).optJSONArray("data") ?: JSONArray()
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("id")?.takeIf { id -> id.isNotBlank() } }.sorted()
+    }
+    fun geminiModels(key: String): List<String> {
+        val a = JSONObject(call("https://generativelanguage.googleapis.com/v1beta/models", key, header = "x-goog-api-key")).optJSONArray("models") ?: JSONArray()
+        return (0 until a.length()).mapNotNull { i ->
+            val m = a.optJSONObject(i) ?: return@mapNotNull null
+            val methods = m.optJSONArray("supportedGenerationMethods") ?: JSONArray()
+            if ((0 until methods.length()).any { methods.optString(it) == "generateContent" }) m.optString("name").removePrefix("models/") else null
+        }.sorted()
+    }
+    fun openAi(key: String, model: String, prompt: String): String {
+        val req = JSONObject().put("model", model).put("input", prompt)
+        val out = JSONObject(call("https://api.openai.com/v1/responses", key, "POST", req.toString()))
+        val items = out.optJSONArray("output") ?: JSONArray()
+        val texts = mutableListOf<String>()
+        for (i in 0 until items.length()) {
+            val parts = items.optJSONObject(i)?.optJSONArray("content") ?: continue
+            for (j in 0 until parts.length()) parts.optJSONObject(j)?.optString("text")?.takeIf { it.isNotBlank() }?.let(texts::add)
+        }
+        return texts.joinToString("\n").ifBlank { error("OpenAI returned no output text.") }
+    }
+    fun gemini(key: String, model: String, prompt: String): String {
+        val req = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
+        val out = JSONObject(call("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", key, "POST", req.toString(), "x-goog-api-key"))
+        val parts = out.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
+        return (0 until parts.length()).mapNotNull { parts.optJSONObject(it)?.optString("text") }.joinToString("\n").ifBlank { error("Gemini returned no generation text.") }
+    }
+}
+
+private object GitHubEvidence {
+    fun collect(owner: String, repo: String, token: String, progress: (String) -> Unit): String {
+        val base = "https://api.github.com/repos/" + owner + "/" + repo
+        val info = JSONObject(ResearchHttp.call(base, token, github = true))
+        val branch = info.optString("default_branch").ifBlank { "main" }
+        progress("Collecting repository tree…")
+        val branchJson = JSONObject(ResearchHttp.call(base + "/branches/" + branch, token, github = true))
+        val treeSha = branchJson.getJSONObject("commit").getJSONObject("commit").getJSONObject("tree").getString("sha")
+        val tree = JSONObject(ResearchHttp.call(base + "/git/trees/" + treeSha + "?recursive=1", token, github = true)).optJSONArray("tree") ?: JSONArray()
+        val commits = ResearchHttp.call(base + "/commits?per_page=20", token, github = true)
+        val runs = ResearchHttp.call(base + "/actions/runs?per_page=10", token, github = true)
+        val out = StringBuilder("REPOSITORY: " + owner + "/" + repo + "\nBRANCH: " + branch + "\nTREE ITEMS: " + tree.length() + "\n\nRECENT COMMITS:\n" + commits.take(14000) + "\n\nRECENT ACTION RUNS:\n" + runs.take(14000))
+        val paths = mutableListOf<String>()
+        for (i in 0 until tree.length()) {
+            val item = tree.optJSONObject(i) ?: continue
+            val path = item.optString("path")
+            if (item.optString("type") == "blob" && (path.endsWith(".kt") || path.endsWith(".kts") || path.endsWith(".xml") || path.endsWith(".md") || path.endsWith(".yml") || path.endsWith(".yaml")) && !path.contains("/build/")) paths.add(path)
+        }
+        val ordered = paths.sortedBy { path ->
+            when {
+                path.contains("AlarmScheduler") || path.contains("AlarmReceiver") || path.contains("RingingService") -> 0
+                path.contains("WakeVerification") || path.contains("PracticeSession") -> 1
+                path.contains("AndroidManifest") || path.contains("build.gradle") -> 2
+                path.contains("test") -> 3
+                else -> 4
+            }
+        }.take(65)
+        ordered.forEachIndexed { index, path ->
+            progress("Reading source " + (index + 1) + "/" + ordered.size + ": " + path)
+            runCatching {
+                val file = JSONObject(ResearchHttp.call(base + "/contents/" + path + "?ref=" + branch, token, github = true))
+                val bytes = Base64.decode(file.getString("content").replace("\n", ""), Base64.DEFAULT)
+                out.append("\n--- FILE: ").append(path).append(" ---\n").append(String(bytes).take(7000)).append("\n")
+            }.onFailure { out.append("\n--- FILE FAILED: ").append(path).append(" : ").append(it.message).append(" ---\n") }
+        }
+        return out.toString().take(170000)
+    }
+}
+
+class AIResearchWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun getForegroundInfo(): ForegroundInfo {
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel("ai_research", "AI Research", NotificationManager.IMPORTANCE_LOW))
+        val notification = NotificationCompat.Builder(applicationContext, "ai_research")
+            .setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle("MustWake AI Research")
+            .setContentText("Auditing repository in background").setOngoing(true).build()
+        return ForegroundInfo(7301, notification)
+    }
+    override suspend fun doWork(): Result = try {
+        setForeground(getForegroundInfo())
+        val c = applicationContext
+        val owner = inputData.getString("owner") ?: return Result.failure()
+        val repo = inputData.getString("repo") ?: return Result.failure()
+        val request = inputData.getString("prompt") ?: "Audit this repository."
+        val gptKey = ResearchSecrets.get(c, "openai")
+        val gemKey = ResearchSecrets.get(c, "gemini")
+        val ghKey = ResearchSecrets.get(c, "github")
+        val gptModel = inputData.getString("openai_model") ?: "gpt-6.2-sol"
+        val gemModel = inputData.getString("gemini_model") ?: "gemini-2.5-flash"
+        ResearchFiles.status(c, "Collecting GitHub repository evidence…")
+        val evidence = withContext(Dispatchers.IO) { GitHubEvidence.collect(owner, repo, ghKey) { ResearchFiles.status(c, it) } }
+        val contextPrompt = "Audit actual repository " + owner + "/" + repo + ". Use only supplied evidence for implementation claims. Cite exact paths, commit SHAs and workflow run IDs. Separate verified facts, assumptions and unknowns. Do not recommend risky alarm changes without validating Android API contracts.\n\nUSER REQUEST:\n" + request + "\n\nUSER'S INITIAL RESEARCH (hypotheses to verify, not facts):\n" + inputData.getString("seed_report").orEmpty() + "\n\nREPOSITORY EVIDENCE:\n" + evidence
+        val reviews = mutableListOf<Pair<String, String>>()
+        if (gptKey.isNotBlank()) {
+            ResearchFiles.status(c, "OpenAI GPT independent review…")
+            reviews.add("OpenAI GPT" to withContext(Dispatchers.IO) { ResearchHttp.openAi(gptKey, gptModel, contextPrompt + "\n\nPerform an independent deep audit with severity, evidence references and prioritized fixes.") })
+        }
+        if (gemKey.isNotBlank()) {
+            ResearchFiles.status(c, "Gemini independent review…")
+            reviews.add("Google Gemini" to withContext(Dispatchers.IO) { ResearchHttp.gemini(gemKey, gemModel, contextPrompt + "\n\nPerform an independent deep audit with severity, evidence references and prioritized fixes.") })
+        }
+        if (reviews.isEmpty()) error("Configure at least one AI provider.")
+        var cross = ""
+        if (reviews.size == 2) {
+            ResearchFiles.status(c, "Cross-checking independent findings…")
+            val compare = "Compare these reviews. Identify agreement, disagreement, unsupported assertions, contradictions and tests needed. Do not conceal uncertainty.\nGPT:\n" + reviews[0].second + "\nGEMINI:\n" + reviews[1].second + "\nEVIDENCE:\n" + evidence.take(40000)
+            cross = withContext(Dispatchers.IO) { ResearchHttp.openAi(gptKey, gptModel, compare) }
+        }
+        val report = buildString {
+            append("# MustWake Repository Research Audit\n\n")
+            append("- Repository: ").append(owner).append("/").append(repo).append("\n- Date: ").append(Date()).append("\n")
+            append("- Evidence: bounded sample of up to 65 source files, latest 20 commits and 10 workflow runs.\n\n")
+            reviews.forEach { append("## Independent review: ").append(it.first).append("\n\n").append(it.second).append("\n\n") }
+            if (cross.isNotBlank()) append("## Cross-check and disagreements\n\n").append(cross).append("\n\n")
+            append("## Collection limitations\n\nNot every file, historical workflow log, or artifact was downloaded. Verify cited references in GitHub before changing production alarm behavior.\n")
+        }
+        ResearchFiles.save(c, report)
+        ResearchFiles.status(c, "Completed. Reports saved locally.")
+        Result.success()
+    } catch (e: Exception) {
+        ResearchFiles.status(applicationContext, "Failed: " + (e.message ?: e.javaClass.simpleName))
+        if (runAttemptCount < 2) Result.retry() else Result.failure()
+    }
+}
