@@ -2,6 +2,8 @@ package com.mustwake.alarm.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -78,6 +80,8 @@ fun TestLabScreen(onBack: () -> Unit) {
     var errorText by remember { mutableStateOf<String?>(null) }
     var testJob by remember { mutableStateOf<Job?>(null) }
 
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+
     fun log(event: String, details: String = "", level: String = "INFO") {
         MustWakeDiagnostics.record(
             context = context.applicationContext,
@@ -136,11 +140,12 @@ fun TestLabScreen(onBack: () -> Unit) {
                     status = "Downloading and verifying Whisper model…"
                     modelProgress = "Starting download"
                     modelManager.download { downloaded, total ->
-                        modelProgress = if (total != null && total > 0L) {
+                        val progress = if (total != null && total > 0L) {
                             "${downloaded / (1024 * 1024)} / ${total / (1024 * 1024)} MB"
                         } else {
                             "${downloaded / (1024 * 1024)} MB downloaded"
                         }
+                        mainHandler.post { modelProgress = progress }
                     }.absolutePath
                 }
                 modelReady = true
@@ -155,7 +160,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                     modelPath = modelPath,
                     languageTag = languageTag,
                     onListening = {
-                        status = "Listening — speak the phrase now."
+                        mainHandler.post { status = "Listening — speak the phrase now." }
                         log("audio_capture_listening")
                     },
                     onTranscript = { result ->
