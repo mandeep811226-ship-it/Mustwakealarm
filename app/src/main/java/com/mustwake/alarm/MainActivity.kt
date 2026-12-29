@@ -32,6 +32,7 @@ import com.mustwake.alarm.ui.screens.EditAlarmScreen
 import com.mustwake.alarm.ui.screens.HomeScreen
 import com.mustwake.alarm.ui.screens.PermissionSetupScreen
 import com.mustwake.alarm.ui.screens.SpiritualPracticesScreen
+import com.mustwake.alarm.ui.screens.AIResearchScreen
 import com.mustwake.alarm.ui.screens.checkAllAlarmPermissions
 import com.mustwake.alarm.ui.theme.MustWakeAlarmTheme
 import com.mustwake.alarm.ui.theme.MustWakeThemeMode
@@ -166,6 +167,7 @@ fun MustWakeAppContent(
     var showDiagnostics by remember { mutableStateOf(false) }
     var showTestLab by remember { mutableStateOf(false) }
     var showSpiritualPractices by remember { mutableStateOf(false) }
+    var showAIResearch by remember { mutableStateOf(false) }
     var editingAlarm by remember { mutableStateOf<AlarmEntity?>(null) }
     var isCreatingNew by remember { mutableStateOf(false) }
 
@@ -190,6 +192,9 @@ fun MustWakeAppContent(
                     isFirstLaunchOnboarding = false
                 }
             )
+        }
+        showAIResearch -> {
+            AIResearchScreen(onBack = { showAIResearch = false })
         }
         showSpiritualPractices -> {
             SpiritualPracticesScreen(
@@ -304,6 +309,7 @@ fun MustWakeAppContent(
                 onOpenDiagnosticsClick = { showDiagnostics = true },
                 onOpenTestLabClick = { showTestLab = true },
                 onOpenSpiritualPracticesClick = { showSpiritualPractices = true },
+                onOpenAIResearchClick = { showAIResearch = true },
                 onOpenPermissionsClick = {
                     isFirstLaunchOnboarding = false
                     showPermissionScreen = true
