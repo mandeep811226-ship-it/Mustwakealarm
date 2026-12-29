@@ -172,6 +172,6 @@ class SpiritualVoiceActivityService : Service() {
         private const val CHANNEL_ID = "mustwake_spiritual_listening"
         private const val NOTIFICATION_ID = 9012
         private const val VOICE_RMS_THRESHOLD = 0.018
-        private const val CALLBACK_DEBOUNCE_MS = 1_200L
+        private const val CALLBACK_DEBOUNCE_MS = 5_000L
     }
 }
