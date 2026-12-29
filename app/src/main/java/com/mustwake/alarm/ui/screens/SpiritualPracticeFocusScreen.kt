@@ -11,22 +11,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -93,9 +86,8 @@ fun SpiritualPracticeFocusScreen(
         val manager = PracticeSessionManager(context)
         val existing = dao.getActiveSession(alarm.id, occurrenceId)?.takeIf { it.practiceId == practice.id && (occurrenceId == null || it.occurrenceId == null || it.occurrenceId == occurrenceId) }
         val active = if (existing == null) {
-            // Always persist and schedule the no-detection deadline, even when
-            // microphone permission is denied. Manual counting must not strand
-            // the alarm in a permanently silent state.
+            // Always persist the deadline. Without microphone permission the
+            // voice-only practice cannot progress and must not expose a manual counter.
             manager.startSession(alarm.id, practice.id, occurrenceId, alarm.spiritualNoDetectionTimeoutSeconds)
         } else {
             if (existing.state != "LISTENING" && voicePermissionGranted) {
@@ -127,9 +119,9 @@ fun SpiritualPracticeFocusScreen(
             !practice.voiceRecognitionValidated || practice.countingMode != "VOICE"
         ) {
             recognitionStatus = when {
-                !voicePermissionGranted -> "Microphone permission is off. Manual counting is available."
+                !voicePermissionGranted -> "Microphone permission is required. Enable it to start voice recognition."
                 complete || isPaused -> "Voice recognition paused."
-                else -> "Voice counting is not validated for this practice. Manual counting remains active."
+                else -> "Voice recognition is not configured for this practice."
             }
             return@LaunchedEffect
         }
@@ -137,11 +129,6 @@ fun SpiritualPracticeFocusScreen(
         val engine = OfflinePhraseRecognitionEngine(
             context = context,
             profile = profile,
-            onVoiceActivity = {
-                scope.launch {
-                    PracticeSessionManager(context).recordVoiceActivity(active.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
-                }
-            },
             onResult = { result ->
                 when (result) {
                     is PhraseRecognitionResult.Accepted -> scope.launch {
@@ -158,14 +145,14 @@ fun SpiritualPracticeFocusScreen(
                     }
                     is PhraseRecognitionResult.Uncertain -> recognitionStatus = "Phrase not clear. Repeat the full phrase; count was not changed."
                     PhraseRecognitionResult.NoMatch -> recognitionStatus = "Listening. Only the selected Jaap phrase will count."
-                    is PhraseRecognitionResult.Failure -> recognitionStatus = "Offline recognition error (" + result.errorCode + "). Manual counting remains available."
+                    is PhraseRecognitionResult.Failure -> recognitionStatus = "Offline recognition error (" + result.errorCode + "). Voice counting is paused until recognition is available."
                 }
             }
         )
         if (!engine.isAvailable) {
-            recognitionStatus = "Offline speech recognition is not available on this phone. Manual counting is the fallback."
+            recognitionStatus = "On-device speech recognition is not available on this phone. Voice-only practice cannot continue on this device."
         } else {
-            recognitionStatus = "Offline speech recognition is ready. Say the complete displayed phrase."
+            recognitionStatus = "Voice recognition is ready. Say the complete displayed phrase."
             try {
                 while (true) {
                     engine.start()
@@ -273,32 +260,11 @@ fun SpiritualPracticeFocusScreen(
                         audioPlayer.resume()
                     }
                 }) { Text(if (isPaused) "Resume" else "Pause") }
-                Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                    Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Manual fallback", style = MaterialTheme.typography.titleMedium)
-                        Text("Use only if offline speech recognition is unavailable or misses a phrase.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                        Spacer(Modifier.height(14.dp))
-                        FilledTonalButton(
-                            onClick = {
-                                val current = session ?: return@FilledTonalButton
-                                val now = System.currentTimeMillis()
-                                val updated = current.copy(
-                                    acceptedRepetitions = count + 1,
-                                    elapsedPracticeMillis = elapsedMillis,
-                                    updatedAtMillis = now
-                                )
-                                count += 1
-                                session = updated
-                                scope.launch { dao.saveSession(updated) }
-                            },
-                            enabled = !complete,
-                            shape = CircleShape
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null)
-                            Text(" Count one")
-                        }
-                    }
-                }
+                Text(
+                    "Only a correctly recognized full phrase increases the count. No manual counting is available.",
+                    color = MaterialTheme.colorScheme.secondary,
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
             if (complete) {
                 Button(
@@ -342,7 +308,7 @@ private fun recognitionProfileFor(
             "ੴ ਸਤਿ ਨਾਮੁ ਕਰਤਾ ਪੁਰਖੁ ਨਿਰਭਉ ਨਿਰਵੈਰੁ ਅਕਾਲ ਮੂਰਤਿ ਅਜੂਨੀ ਸੈਭੰ ਗੁਰ ਪ੍ਰਸਾਦਿ",
             "ik onkar satnam karta purakh nirbhau nirvair akal moorat ajooni saibhang gurprasad"
         )
-        else -> emptySet()
+        else -> setOf(displayText)
     }
     return PhraseRecognitionProfile(
         id = "practice:$practiceId",
