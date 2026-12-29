@@ -618,3 +618,6 @@ AI direction retained from the audit: no chatbot or cloud speech in the alarm pa
 - 2026-12-29 review: `PracticeSessionManager` persists session rows and deadlines, but some DAO lookup paths remain alarm-ID scoped and elapsed-time updates need a transaction boundary. Per-occurrence isolation is not complete.
 - 2026-12-29 review: Gradle wrapper scripts/properties/JAR are absent from the repository tree. Release currently has minification disabled and no configured signing pipeline. Do not call the project production-ready until wrapper, reproducible release signing, artifact validation and regression checks are in place.
 - 2026-12-29: Consolidated test/CI pass remains deferred. GitHub automatically queued run #397 from the first normal push commit; later implementation commits use `[skip ci]`. No final build or APK validation is claimed.
+
+
+- 2026-12-29: Scoped uninstall-protection accessibility matching to package-installer, OEM app-manager, and launcher surfaces, while explicitly excluding System UI, Settings, and MustWake itself. Added regression cases for unrelated app content and Settings help text. This reduces false triggers; OEM package coverage still needs device testing. Commits: `49d0022`, `81fcc4a`.
