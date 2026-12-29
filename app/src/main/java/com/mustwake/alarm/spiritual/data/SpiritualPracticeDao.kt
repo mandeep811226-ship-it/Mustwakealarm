@@ -57,6 +57,9 @@ interface SpiritualPracticeDao {
     @Query("UPDATE practice_sessions SET alarmRingingForNoDetection = 0, noDetectionDeadlineAtMillis = :nextDeadlineAtMillis, updatedAtMillis = :nowMillis WHERE sessionId = :sessionId AND state = 'LISTENING'")
     suspend fun silenceNoDetectionRering(sessionId: String, nowMillis: Long, nextDeadlineAtMillis: Long): Int
 
+    @Query("UPDATE practice_sessions SET state = :state, noDetectionDeadlineAtMillis = :deadlineAtMillis, updatedAtMillis = :nowMillis WHERE sessionId = :sessionId")
+    suspend fun resumeSession(sessionId: String, state: String, deadlineAtMillis: Long, nowMillis: Long): Int
+
     @Query("UPDATE practice_sessions SET state = :state, updatedAtMillis = :nowMillis WHERE sessionId = :sessionId")
     suspend fun setSessionState(sessionId: String, state: String, nowMillis: Long): Int
 
