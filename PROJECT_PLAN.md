@@ -661,3 +661,5 @@ AI direction retained from the audit: no chatbot or cloud speech in the alarm pa
 - 2026-12-29 release signing pipeline: added optional secret-backed signing configuration. When all four GitHub Actions secrets are present (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`), CI decodes the keystore into runner temp storage with owner-only permissions and Gradle signs the release APK. Without these secrets, release build remains unsigned and CI uploads the unsigned APK. No keystore or credentials are committed. Commits: 44aab61, be73beb, 6243902.
 
 - 2026-12-29 CI concurrency: changed the main verification workflow to cancel stale in-progress runs when a newer main commit arrives, preventing an old emulator job from blocking the final consolidated run. Commit: 9f93db6.
+
+- 2026-12-29 release-signing DSL hardening: nullable signing secret values are explicitly asserted only inside the all-secrets-present branch; no credential is required for unsigned debug/release builds. Commit: 0e730fe.
