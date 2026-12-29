@@ -122,7 +122,7 @@ class AlarmRingingActivity : ComponentActivity() {
                         isLoaded = true
                     }
 
-                    if (isLoaded && alarm?.wakeMethod == "SPIRITUAL" && !isBackupMission && !showPostWakeVerification && spiritualPractice != null) {
+                    if (isLoaded && alarmId != AlarmPreviewStore.PREVIEW_ALARM_ID && alarm?.wakeMethod == "SPIRITUAL" && !isBackupMission && !showPostWakeVerification && spiritualPractice != null) {
                         SpiritualPracticeFocusScreen(
                             alarm = alarm!!,
                             practice = spiritualPractice!!,
