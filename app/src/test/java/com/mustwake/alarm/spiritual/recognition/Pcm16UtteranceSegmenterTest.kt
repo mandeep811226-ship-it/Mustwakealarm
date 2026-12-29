@@ -24,6 +24,26 @@ class Pcm16UtteranceSegmenterTest {
     }
 
     @Test
+    fun finishPendingFlushesValidSpeechWithoutWaitingForTrailingSilence() {
+        repeat(10) { segmenter.acceptFrame(silence()) }
+        repeat(12) { segmenter.acceptFrame(voice()) }
+
+        val utterance = segmenter.finishPending()
+
+        assertEquals(22 * Pcm16UtteranceSegmenter.SAMPLES_PER_FRAME, utterance?.size)
+        assertNull(segmenter.finishPending())
+    }
+
+    @Test
+    fun finishPendingDiscardsNoiseAndTooShortSpeech() {
+        repeat(5) { segmenter.acceptFrame(silence()) }
+        assertNull(segmenter.finishPending())
+
+        repeat(2) { segmenter.acceptFrame(voice()) }
+        assertNull(segmenter.finishPending())
+    }
+
+    @Test
     fun longSpeechIsBoundedByMaximumUtteranceDuration() {
         var emitted: ShortArray? = null
         repeat(600) {
