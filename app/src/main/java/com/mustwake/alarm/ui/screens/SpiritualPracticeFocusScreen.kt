@@ -68,6 +68,7 @@ import com.mustwake.alarm.spiritual.recognition.WhisperModelManager
 import com.mustwake.alarm.spiritual.recognition.WhisperMicrophonePipeline
 import com.mustwake.alarm.spiritual.recognition.ExactPhraseValidator
 import com.mustwake.alarm.spiritual.recognition.PhraseRecognitionProfile
+import com.mustwake.alarm.spiritual.recognition.PhraseNormalizer
 import com.mustwake.alarm.spiritual.recognition.PhraseRecognitionResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -196,7 +197,7 @@ fun SpiritualPracticeFocusScreen(
             return@LaunchedEffect
         }
         val profile = recognitionProfileFor(practice.id, practice.displayText, practice.languageTag)
-        if (!practice.voiceRecognitionValidated || profile == null) {
+        if ((!practice.voiceRecognitionValidated && !practice.id.startsWith("custom.")) || profile == null) {
             recognitionStatus = "This practice does not have a validated offline voice profile. Voice counting is disabled."
             modelProgress = null
             return@LaunchedEffect
@@ -496,6 +497,8 @@ private fun recognitionProfileFor(
             "ਇੱਕ ਓਅੰਕਾਰ ਸਤਿ ਨਾਮੁ ਕਰਤਾ ਪੁਰਖੁ ਨਿਰਭਉ ਨਿਰਵੈਰੁ ਅਕਾਲ ਮੂਰਤਿ ਅਜੂਨੀ ਸੈਭੰ ਗੁਰ ਪ੍ਰਸਾਦਿ",
             "ik onkar satnam karta purakh nirbhau nirvair akal moorat ajooni saibhang gurprasad"
         )
+        // A custom practice accepts exactly the phrase the user typed.
+        practiceId.startsWith("custom.") && PhraseNormalizer.normalize(displayText).isNotBlank() -> setOf(displayText)
         else -> return null
     }
     return PhraseRecognitionProfile(
