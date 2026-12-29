@@ -60,6 +60,7 @@ object AlarmScheduler {
     }
 
     fun cancelAlarm(context: Context, alarmId: Int) {
+        PendingAlarmQueue.removeAlarm(context, alarmId)
         DirectBootScheduleStore.remove(context, alarmId)
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, AlarmReceiver::class.java)
