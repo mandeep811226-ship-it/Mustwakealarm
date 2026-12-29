@@ -176,6 +176,14 @@ fun SpiritualPracticeFocusScreen(
                     Text(if (countVisible) "Hide count" else "Show count")
                 }
                 Text("Practice time: " + (elapsedMillis / 60_000L).toString() + " min", color = MaterialTheme.colorScheme.secondary)
+                if (!voicePermissionGranted) {
+                    Text("Voice activity timeout is off. Enable microphone access to re-ring after 10/15/20 seconds without detected speech.", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = { microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
+                        Text("Enable voice activity detection")
+                    }
+                } else {
+                    Text("Voice activity monitoring is on. It does not increase your Jaap count.", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
+                }
                 OutlinedButton(onClick = {
                     val now = System.currentTimeMillis()
                     if (!isPaused) {
