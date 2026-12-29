@@ -100,6 +100,18 @@ class AlarmRingingService : Service() {
         }
         when (intent.action) {
             ACTION_STOP_ALARM -> {
+                val requestedAlarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
+                if (requestedAlarmId >= 0 && requestedAlarmId != currentRingingAlarmId) {
+                    MustWakeDiagnostics.record(
+                        this,
+                        level = "WARN",
+                        category = "SERVICE",
+                        event = "stale_alarm_stop_ignored",
+                        details = "Stop for alarm $requestedAlarmId ignored; active alarm is $currentRingingAlarmId",
+                        alarmId = requestedAlarmId
+                    )
+                    return START_NOT_STICKY
+                }
                 if (currentRingingAlarmId != -1) MustWakeDiagnostics.record(this, category = "ALARM", event = "ringing_service_stopped", details = "Stop action received; backupActive=$isBackupMissionActive", alarmId = currentRingingAlarmId)
                 stopAlarmAndShutdown()
                 return START_NOT_STICKY
@@ -188,6 +200,21 @@ class AlarmRingingService : Service() {
                 }
                 val asBackup = intent.action == ACTION_START_BACKUP_ALARM || isDeadlineTrigger
                 if (alarmId != -1) {
+                    if (currentRingingAlarmId != -1 && currentRingingAlarmId != alarmId) {
+                        MustWakeDiagnostics.record(
+                            this,
+                            level = "ERROR",
+                            category = "SERVICE",
+                            event = "overlapping_alarm_delivery_rejected",
+                            details = "Single-player service already owns alarm $currentRingingAlarmId; alarm $alarmId was not allowed to replace it.",
+                            alarmId = alarmId
+                        )
+                        // Never replace an active alarm's audio, wake lock, notification,
+                        // or volume ownership with a second alarm in this single-player
+                        // service. The missed overlap is explicit in diagnostics.
+                        stopSelf(startId)
+                        return START_NOT_STICKY
+                    }
                     currentRingingAlarmId = alarmId
                     isBackupMissionActive = asBackup
                     isPausedForSolving = false
