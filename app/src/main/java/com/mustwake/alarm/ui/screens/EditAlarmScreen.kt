@@ -34,6 +34,7 @@ import com.mustwake.alarm.data.AlarmEntity
 import com.mustwake.alarm.data.Difficulty
 import com.mustwake.alarm.data.MissionType
 import com.mustwake.alarm.data.QuizBank
+import com.mustwake.alarm.spiritual.data.SpiritualPracticeEntity
 import com.mustwake.alarm.ui.theme.*
 import java.util.Calendar
 import kotlin.math.roundToInt
@@ -45,7 +46,8 @@ fun EditAlarmScreen(
     onDismiss: () -> Unit,
     onSave: (AlarmEntity) -> Unit,
     onPreview: (AlarmEntity) -> Unit,
-    onDelete: (AlarmEntity) -> Unit
+    onDelete: (AlarmEntity) -> Unit,
+    availablePractices: List<SpiritualPracticeEntity> = emptyList()
 ) {
     val context = LocalContext.current
     val initialCal = remember { Calendar.getInstance() }
@@ -96,6 +98,10 @@ fun EditAlarmScreen(
     var verificationIntervalMinutes by remember { mutableIntStateOf((existingAlarm?.verificationIntervalMinutes ?: 5).coerceIn(1, 60)) }
     var confirmationWindowSeconds by remember { mutableIntStateOf((existingAlarm?.confirmationWindowSeconds ?: 45).coerceIn(15, 120)) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
+    var wakeMethod by remember { mutableStateOf(existingAlarm?.wakeMethod ?: "MISSION") }
+    var spiritualPracticeId by remember { mutableStateOf(existingAlarm?.spiritualPracticeId) }
+    var spiritualTimeoutSeconds by remember { mutableIntStateOf(existingAlarm?.spiritualNoDetectionTimeoutSeconds ?: 15) }
+    var practiceMenuExpanded by remember { mutableStateOf(false) }
 
     var sampleRefreshKey by remember { mutableIntStateOf(0) }
     val sampleMathProblem = remember(difficulty, sampleRefreshKey) {
@@ -127,7 +133,10 @@ fun EditAlarmScreen(
             verificationMode = verificationMode,
             verificationMaxRounds = verificationMaxRounds,
             verificationIntervalMinutes = verificationIntervalMinutes,
-            confirmationWindowSeconds = confirmationWindowSeconds
+            confirmationWindowSeconds = confirmationWindowSeconds,
+            wakeMethod = wakeMethod,
+            spiritualPracticeId = spiritualPracticeId,
+            spiritualNoDetectionTimeoutSeconds = spiritualTimeoutSeconds
         )
     }
 
@@ -217,6 +226,52 @@ fun EditAlarmScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceCard)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("WAKE-UP METHOD", color = WarmAmber, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = wakeMethod == "MISSION", onClick = { wakeMethod = "MISSION" }, label = { Text("Mission") })
+                        FilterChip(selected = wakeMethod == "SPIRITUAL", onClick = { wakeMethod = "SPIRITUAL" }, label = { Text("Spiritual Practice") })
+                    }
+                    if (wakeMethod == "SPIRITUAL") {
+                        val selectedPractice = availablePractices.firstOrNull { it.id == spiritualPracticeId }
+                        Box {
+                            OutlinedButton(onClick = { practiceMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text(selectedPractice?.name ?: "Choose a practice")
+                            }
+                            DropdownMenu(expanded = practiceMenuExpanded, onDismissRequest = { practiceMenuExpanded = false }) {
+                                availablePractices.filter { it.isEnabled }.forEach { practice ->
+                                    DropdownMenuItem(
+                                        text = { Text(practice.name + " — " + practice.displayText) },
+                                        onClick = {
+                                            spiritualPracticeId = practice.id
+                                            practiceMenuExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        Text("If voice detection is enabled in a validated profile, re-ring after no valid Jaap is detected.", color = TextSecondary, fontSize = 12.sp)
+                        Text("No-detection timeout", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(10, 15, 20).forEach { seconds ->
+                                FilterChip(
+                                    selected = spiritualTimeoutSeconds == seconds,
+                                    onClick = { spiritualTimeoutSeconds = seconds },
+                                    label = { Text("${seconds}s") }
+                                )
+                            }
+                        }
+                        if (selectedPractice == null) {
+                            Text("Create or select a practice in Spiritual Practices first.", color = WarmAmber, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
