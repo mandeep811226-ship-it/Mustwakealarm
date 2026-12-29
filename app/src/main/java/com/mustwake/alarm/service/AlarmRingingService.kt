@@ -32,6 +32,8 @@ class AlarmRingingService : Service() {
         const val ACTION_STOP_ALARM = "com.mustwake.alarm.ACTION_STOP_ALARM"
         const val ACTION_PAUSE_FOR_SOLVING = "com.mustwake.alarm.ACTION_PAUSE_FOR_SOLVING"
         const val ACTION_RESUME_RINGING = "com.mustwake.alarm.ACTION_RESUME_RINGING"
+        const val ACTION_SPIRITUAL_NO_DETECTION_RERING = "com.mustwake.alarm.ACTION_SPIRITUAL_NO_DETECTION_RERING"
+        const val ACTION_SPIRITUAL_DETECTION_RESUMED = "com.mustwake.alarm.ACTION_SPIRITUAL_DETECTION_RESUMED"
         const val EXTRA_IS_BACKUP_MISSION = "EXTRA_IS_BACKUP_MISSION"
         const val CHANNEL_ID = "mustwake_alarm_ringing_channel"
         const val NOTIFICATION_ID = 9001
@@ -113,6 +115,40 @@ class AlarmRingingService : Service() {
                     exoPlayer?.volume = 1.0f
                     exoPlayer?.play()
                     if (shouldVibrate) startVibration()
+                }
+            }
+            ACTION_SPIRITUAL_DETECTION_RESUMED -> {
+                val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
+                if (alarmId == currentRingingAlarmId && !isBackupMissionActive) {
+                    isPausedForSolving = true
+                    exoPlayer?.pause()
+                    vibrator?.cancel()
+                    MustWakeDiagnostics.record(this, category = "SPIRITUAL", event = "no_detection_alarm_silenced", details = "Valid practice utterance detected; progress remains unchanged", alarmId = alarmId)
+                }
+            }
+            ACTION_SPIRITUAL_NO_DETECTION_RERING -> {
+                val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
+                if (alarmId > 0 && (currentRingingAlarmId == -1 || currentRingingAlarmId == alarmId)) {
+                    currentRingingAlarmId = alarmId
+                    isBackupMissionActive = false
+                    isPausedForSolving = false
+                    startForegroundWithLockscreenIntent(alarmId, "No Jaap detected — continue your practice", false)
+                    acquireScreenWakeLock()
+                    serviceScope.launch {
+                        val alarm = withContext(Dispatchers.IO) {
+                            AlarmDatabase.getDatabase(applicationContext).alarmDao().getAlarmById(alarmId)
+                        }
+                        if (alarm != null) {
+                            isVolumeLocked = alarm.lockVolumeButtons
+                            shouldVibrate = alarm.vibrate
+                            startAudioAndVolumeLock(alarm)
+                            if (alarm.vibrate) startVibration()
+                            launchRingingActivity(alarmId, false)
+                            MustWakeDiagnostics.record(this@AlarmRingingService, category = "SPIRITUAL", event = "no_detection_alarm_rering_started", details = "Session progress preserved", alarmId = alarmId)
+                        }
+                    }
+                } else {
+                    MustWakeDiagnostics.record(this, level = "WARN", category = "SPIRITUAL", event = "no_detection_rering_conflict_ignored", details = "Another alarm session is active", alarmId = alarmId.takeIf { it > 0 })
                 }
             }
             ACTION_START_ALARM, ACTION_START_BACKUP_ALARM, ACTION_TRIGGER_BACKUP_IF_DUE -> {
