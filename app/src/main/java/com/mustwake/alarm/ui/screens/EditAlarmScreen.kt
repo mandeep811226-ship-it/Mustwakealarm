@@ -797,6 +797,13 @@ fun EditAlarmScreen(
                                             try {
                                                 previewPlayer?.release()
                                                 previewPlayer = MediaPlayer().apply {
+                                                    // Preview on the alarm volume stream, like the real alarm.
+                                                    setAudioAttributes(
+                                                        android.media.AudioAttributes.Builder()
+                                                            .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                                                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                                                            .build()
+                                                    )
                                                     setOnPreparedListener { player ->
                                                         player.start()
                                                         isPreviewPlaying = true
