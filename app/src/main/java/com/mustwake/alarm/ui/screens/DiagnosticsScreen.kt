@@ -30,6 +30,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -44,6 +48,8 @@ import com.mustwake.alarm.ui.theme.SurfaceCard
 import com.mustwake.alarm.ui.theme.TextPrimary
 import com.mustwake.alarm.ui.theme.TextSecondary
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -56,6 +62,8 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
     val dao = androidx.compose.runtime.remember { AlarmDatabase.getDatabase(context).diagnosticEventDao() }
     val events by dao.observeRecent(500).collectAsState(initial = emptyList())
     val formatter = SimpleDateFormat("MMM dd HH:mm:ss", Locale.ROOT)
+    var exportStatus by remember { mutableStateOf<String?>(null) }
+    var exporting by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -77,35 +85,67 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
                     Text("LOCAL DIAGNOSTICS", color = ElectricCoral, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Text("Stores up to ${MustWakeDiagnostics.MAX_EVENTS} events for up to ${MustWakeDiagnostics.RETENTION_DAYS} days.", color = TextPrimary, fontWeight = FontWeight.SemiBold)
                     Text("Export includes the last four days. Logs stay on this device unless you choose to share the report.", color = TextSecondary, fontSize = 12.sp)
+                    exportStatus?.let { Text(it, color = if (it.startsWith("Export failed")) ElectricCoral else MintSuccess, fontSize = 12.sp) }
                     Button(
                         onClick = {
+                            if (exporting) return@Button
                             scope.launch {
-                                val report = MustWakeDiagnostics.exportJsonLines(context, 4)
-                                val send = Intent(Intent.ACTION_SEND).apply {
-                                    type = "application/x-ndjson"
-                                    putExtra(Intent.EXTRA_SUBJECT, "MustWake structured engineering events — last 4 days")
-                                    putExtra(Intent.EXTRA_TEXT, report)
+                                exporting = true
+                                exportStatus = "Preparing structured diagnostic export…"
+                                try {
+                                    val report = withContext(Dispatchers.IO) {
+                                        MustWakeDiagnostics.exportJsonLines(context.applicationContext, 4)
+                                    }
+                                    check(report.isNotBlank()) { "No diagnostic events were found in the selected period." }
+                                    val send = Intent(Intent.ACTION_SEND).apply {
+                                        type = "application/x-ndjson"
+                                        putExtra(Intent.EXTRA_SUBJECT, "MustWake structured engineering events — last 4 days")
+                                        putExtra(Intent.EXTRA_TEXT, report)
+                                    }
+                                    context.startActivity(Intent.createChooser(send, "Share structured event report"))
+                                    exportStatus = "Structured report ready to share."
+                                } catch (error: Throwable) {
+                                    if (error is kotlinx.coroutines.CancellationException) throw error
+                                    exportStatus = "Export failed: ${error.javaClass.simpleName}: ${error.message ?: "unknown error"}"
+                                    MustWakeDiagnostics.record(context.applicationContext, "ERROR", "diagnostics_export", "diagnostics_jsonl_export_failed", "type=${error.javaClass.simpleName};message=${error.message ?: "none"}")
+                                } finally {
+                                    exporting = false
                                 }
-                                context.startActivity(Intent.createChooser(send, "Share structured event report"))
                             }
                         },
+                        enabled = !exporting,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Icon(Icons.Default.Share, contentDescription = null)
                         Spacer(Modifier.height(1.dp))
-                        Text("Export structured JSONL")
+                        Text(if (exporting) "Preparing export…" else "Export structured JSONL")
                     }
                     Button(
                         onClick = {
+                            if (exporting) return@Button
                             scope.launch {
-                                val report = MustWakeDiagnostics.exportText(context, 4)
-                                val send = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_SUBJECT, "MustWake diagnostic report — last 4 days")
-                                    putExtra(Intent.EXTRA_TEXT, report)
+                                exporting = true
+                                exportStatus = "Preparing last-four-days diagnostic report…"
+                                try {
+                                    val report = withContext(Dispatchers.IO) {
+                                        MustWakeDiagnostics.exportText(context.applicationContext, 4)
+                                    }
+                                    check(report.isNotBlank()) { "The diagnostic report is empty." }
+                                    val send = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, "MustWake diagnostic report — last 4 days")
+                                        putExtra(Intent.EXTRA_TEXT, report)
+                                    }
+                                    context.startActivity(Intent.createChooser(send, "Share diagnostic report"))
+                                    exportStatus = "Diagnostic report ready to share."
+                                } catch (error: Throwable) {
+                                    if (error is kotlinx.coroutines.CancellationException) throw error
+                                    exportStatus = "Export failed: ${error.javaClass.simpleName}: ${error.message ?: "unknown error"}"
+                                    MustWakeDiagnostics.record(context.applicationContext, "ERROR", "diagnostics_export", "diagnostics_text_export_failed", "type=${error.javaClass.simpleName};message=${error.message ?: "none"}")
+                                } finally {
+                                    exporting = false
                                 }
-                                context.startActivity(Intent.createChooser(send, "Share diagnostic report"))
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -113,7 +153,7 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
                     ) {
                         Icon(Icons.Default.Share, contentDescription = null)
                         Spacer(Modifier.height(1.dp))
-                        Text("Export last 4 days")
+                        Text(if (exporting) "Preparing export…" else "Export last 4 days")
                     }
                 }
             }

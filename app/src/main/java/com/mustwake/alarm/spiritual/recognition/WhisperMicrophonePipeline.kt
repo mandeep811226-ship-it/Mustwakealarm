@@ -84,7 +84,10 @@ class WhisperMicrophonePipeline(
             var record: AudioRecord? = null
             var echoCanceler: AcousticEchoCanceler? = null
             var noiseSuppressor: NoiseSuppressor? = null
-            val segmenter = Pcm16UtteranceSegmenter()
+            // Keep live chunks short. Long 30-second chunks let Whisper hallucinate/repeat
+            // words across many separate utterances and make exact phrase validation fail.
+            // 2.5 seconds accommodates a short phrase and a few rapid repetitions.
+            val segmenter = Pcm16UtteranceSegmenter(maximumUtteranceMillis = 2_500)
             try {
                 val rate = Pcm16UtteranceSegmenter.SAMPLE_RATE
                 val channelConfig = AudioFormat.CHANNEL_IN_MONO
