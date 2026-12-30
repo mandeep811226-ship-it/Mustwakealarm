@@ -65,6 +65,7 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
         val orderedFrame = ShortArray(400)
         val utteranceFeatures = ArrayList<FloatArray>(256)
         var silenceFrames = 0
+        var insideUtterance = false
         var activityWindows = 0L
         var featureFrames = 0L
         var evaluatedSegments = 0L
@@ -89,11 +90,21 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
                     if (samplesSeen >= ring.size && samplesSinceFeature >= 160) {
                         samplesSinceFeature = 0
                         for (j in ring.indices) orderedFrame[j] = ring[(writeIndex + j) % ring.size]
-                        val feature = VoiceMfcc.extract(orderedFrame).lastOrNull()
-                        if (feature != null) {
-                            utteranceFeatures += feature
-                            featureFrames++
-                            silenceFrames = 0
+                        var frameEnergy = 0.0
+                        for (sample in orderedFrame) {
+                            val value = sample.toDouble()
+                            frameEnergy += value * value
+                        }
+                        val frameRms = sqrt(frameEnergy / orderedFrame.size) / 32768.0
+                        val activeFrame = VoiceActivityGate.isActive(frameRms, insideUtterance)
+                        if (activeFrame) {
+                            val feature = VoiceMfcc.extract(orderedFrame).lastOrNull()
+                            if (feature != null) {
+                                utteranceFeatures += feature
+                                featureFrames++
+                                silenceFrames = 0
+                                insideUtterance = true
+                            }
                             if (utteranceFeatures.size >= 600) {
                                 val evaluation = detector.evaluateUtterance(utteranceFeatures)
                                 evaluatedSegments++
@@ -104,6 +115,8 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
                                     ))
                                 }
                                 utteranceFeatures.clear()
+                                silenceFrames = 0
+                                insideUtterance = false
                             }
                         } else if (utteranceFeatures.isNotEmpty()) {
                             silenceFrames++
@@ -118,12 +131,13 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
                                 }
                                 utteranceFeatures.clear()
                                 silenceFrames = 0
+                                insideUtterance = false
                             }
                         }
                     }
                 }
                 val level = sqrt(energy / read) / 32768.0
-                if (level >= 0.0035) activityWindows++
+                if (level >= VoiceActivityGate.START_RMS) activityWindows++
                 onLevel(level)
                 val now = System.nanoTime()
                 if (now - lastStatsAt >= 150_000_000L) {
