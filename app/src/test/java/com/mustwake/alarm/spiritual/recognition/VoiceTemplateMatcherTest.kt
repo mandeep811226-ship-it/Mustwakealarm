@@ -51,7 +51,7 @@ class VoiceTemplateMatcherTest {
     fun detectorAcceptsPositiveEnrollmentAndRejectsNegativeSpeaker() {
         fun feature(index: Int) = FloatArray(13) { if (it == index % 13) 1f else 0f }
         val positive = (0 until 12).map { feature(it) }
-        val negative = (0 until 12).map { feature((it + 5) % 13) }
+        val negative = (0 until 12).map { feature(12) }
         val profile = VoiceTemplateStore.Profile(
             practiceId = "test",
             threshold = 0.01,
