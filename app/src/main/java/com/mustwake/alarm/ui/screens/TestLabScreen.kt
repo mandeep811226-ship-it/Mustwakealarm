@@ -184,7 +184,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                                     "; accepted=" + evaluation.accepted +
                                     "; feature_frames=" + evaluation.featureFrames +
                                     "; positive_score=" + evaluation.positiveScore +
-                                    "; speaker_verification=disabled
+                                    "; speaker_verification=disabled"
                             )
                         }
                     },
@@ -199,7 +199,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                             status = "Live match " + count + " detected. Keep speaking naturally or press Stop."
                             log("live_voice_match_accepted", "match_number=" + count +
                                 "; positive_score=" + match.score +
-                                "; speaker_verification=disabled +
+                                "; speaker_verification=disabled" +
                                 "; template_index=" + match.templateIndex)
                         }
                     }
@@ -276,7 +276,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                     "; peak=" + captured.peakLevel +
                     "; clipped_percent=" + captured.clippedPercent +
                     "; positive_score=" + positive.score +
-                    "; speaker_verification=disabled)
+                    "; speaker_verification=disabled")
             } catch (failure: Throwable) {
                 capturePreparing = false
                 if (failure is CancellationException) throw failure

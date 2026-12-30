@@ -201,9 +201,8 @@ class SubsequenceDtwMatcher(
                     if (prevCost[j - 1].isFinite() && prevLen[j - 1] < maxLength) {
                         val candidateCost = prevCost[j - 1] + local
                         val candidateSteps = prevSteps[j - 1] + 1
-                        if (candidateSteps > 0 && candidateCost / candidateSteps <
-                            (if (chosenSteps > 0) chosenCost / chosenSteps else Double.POSITIVE_INFINITY)
-                        ) {
+                        val chosenAverage = if (chosenSteps > 0) chosenCost / chosenSteps else Double.POSITIVE_INFINITY
+                        if (candidateSteps > 0 && candidateCost / candidateSteps < chosenAverage) {
                             chosenCost = candidateCost
                             chosenLen = prevLen[j - 1] + 1
                             chosenDir = 1
@@ -215,9 +214,8 @@ class SubsequenceDtwMatcher(
                     if (prevCost[j].isFinite() && prevLen[j] < maxLength && prevDir[j] != 2) {
                         val candidateCost = prevCost[j] + local
                         val candidateSteps = prevSteps[j] + 1
-                        if (candidateSteps > 0 && candidateCost / candidateSteps <
-                            (if (chosenSteps > 0) chosenCost / chosenSteps else Double.POSITIVE_INFINITY)
-                        ) {
+                        val chosenAverage = if (chosenSteps > 0) chosenCost / chosenSteps else Double.POSITIVE_INFINITY
+                        if (candidateSteps > 0 && candidateCost / candidateSteps < chosenAverage) {
                             chosenCost = candidateCost
                             chosenLen = prevLen[j]
                             chosenDir = 2
@@ -228,9 +226,8 @@ class SubsequenceDtwMatcher(
                     if (currCost[j - 1].isFinite() && currLen[j - 1] < maxLength && currDir[j - 1] != 3) {
                         val candidateCost = currCost[j - 1] + local
                         val candidateSteps = currSteps[j - 1] + 1
-                        if (candidateSteps > 0 && candidateCost / candidateSteps <
-                            (if (chosenSteps > 0) chosenCost / chosenSteps else Double.POSITIVE_INFINITY)
-                        ) {
+                        val chosenAverage = if (chosenSteps > 0) chosenCost / chosenSteps else Double.POSITIVE_INFINITY
+                        if (candidateSteps > 0 && candidateCost / candidateSteps < chosenAverage) {
                             chosenCost = candidateCost
                             chosenLen = currLen[j - 1] + 1
                             chosenDir = 3
