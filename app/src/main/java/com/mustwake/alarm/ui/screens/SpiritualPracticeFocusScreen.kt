@@ -65,15 +65,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.mustwake.alarm.spiritual.data.SpiritualPracticeEntity
 import com.mustwake.alarm.spiritual.data.PracticeSessionEntity
 import com.mustwake.alarm.spiritual.session.PracticeSessionManager
-import com.mustwake.alarm.spiritual.recognition.WhisperModelManager
-import com.mustwake.alarm.spiritual.recognition.WhisperMicrophonePipeline
 import com.mustwake.alarm.spiritual.recognition.VoiceTemplateStore
-import com.mustwake.alarm.spiritual.recognition.ExactPhraseValidator
-import com.mustwake.alarm.spiritual.recognition.PhraseRecognitionProfile
-import com.mustwake.alarm.spiritual.recognition.PhraseNormalizer
-import com.mustwake.alarm.spiritual.recognition.PhraseRecognitionResult
-import com.mustwake.alarm.spiritual.recognition.GroqSpeechToText
-import com.mustwake.alarm.research.ResearchSecrets
+import com.mustwake.alarm.spiritual.recognition.VoiceTemplateMicrophonePipeline
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
@@ -216,123 +209,62 @@ fun SpiritualPracticeFocusScreen(
     LaunchedEffect(session?.sessionId, practice.id, voicePermissionGranted, complete, isPaused, inForeground, retryNonce) {
         isListening = false
         val active = session ?: return@LaunchedEffect
-        logDiagnostic("INFO", "recognition_effect_started", "permission=$voicePermissionGranted; complete=$complete; paused=$isPaused; foreground=$inForeground; retry=$retryNonce")
+        logDiagnostic("INFO", "dtw_recognition_effect_started", "permission=$voicePermissionGranted; complete=$complete; paused=$isPaused; foreground=$inForeground; retry=$retryNonce")
         if (!voicePermissionGranted || complete || isPaused || !inForeground) {
-            isListening = false
             recognitionStatus = when {
-                !voicePermissionGranted -> "Microphone permission is required for offline voice counting."
+                !voicePermissionGranted -> "Microphone permission is required for on-device voice counting."
                 complete -> "Practice target reached."
                 else -> "Voice recognition paused."
             }
+            recognitionProvider = "On-device DTW"
             modelProgress = null
             return@LaunchedEffect
         }
-        val profile = recognitionProfileFor(practice.id, practice.displayText, practice.languageTag)
-        if (profile == null) {
-            recognitionStatus = "No supported recognition profile is configured for this practice."
-            modelProgress = null
-            return@LaunchedEffect
-        }
-        val manager = WhisperModelManager(context)
         try {
-            recognitionStatus = "Checking offline Whisper model…"
-            logDiagnostic("INFO", "whisper_model_check_started", "language=${profile.languageTag}")
-            val modelPath = withContext(Dispatchers.IO) { manager.modelPathOrNull() } ?: run {
-                recognitionStatus = "Downloading offline Whisper model…"
-                logDiagnostic("INFO", "whisper_model_download_started", "language=${profile.languageTag}")
-                manager.download { downloaded, total ->
-                    modelProgress = if (total != null) {
-                        "Whisper model: ${(downloaded * 100L / total).coerceIn(0L, 100L)}%"
-                    } else {
-                        "Whisper model: ${downloaded / (1024L * 1024L)} MB downloaded"
-                    }
-                }.absolutePath
+            recognitionStatus = "Loading your local positive and negative voice profile…"
+            val enrolledProfile = withContext(Dispatchers.IO) { VoiceTemplateStore(context).load(practice.id) }
+            if (enrolledProfile == null) {
+                voiceTrained = false
+                recognitionStatus = "Voice profile missing or outdated. Train your voice and at least 6 negative samples before counting."
+                recognitionProvider = "DTW · enrollment required"
+                modelProgress = null
+                logDiagnostic("WARN", "dtw_profile_unavailable", "profile_present=false;re_enrollment_required=true")
+                return@LaunchedEffect
             }
             modelProgress = null
-            logDiagnostic("INFO", "whisper_model_ready", "modelPathAvailable=true")
-            recognitionStatus = "Starting microphone…"
-            logDiagnostic("INFO", "microphone_pipeline_start_requested", "language=${profile.languageTag}")
-            val groqKey = ResearchSecrets.get(context, "groq_api_key").trim()
-            val groqModel = context.getSharedPreferences("mustwake_groq", Context.MODE_PRIVATE)
-                .getString("model", "whisper-large-v3-turbo") ?: "whisper-large-v3-turbo"
-            val cloudTranscriber: (suspend (ShortArray) -> String?)? = if (groqKey.startsWith("gsk_")) {
-                {
-                    samples -> withContext(Dispatchers.IO) {
-                        GroqSpeechToText.transcribe(groqKey, groqModel, profile.languageTag, samples)
-                    }
-                }
-            } else null
-            logDiagnostic("INFO", "recognition_provider_selected", "primary=${if (cloudTranscriber != null) "Groq" else "Whisper"};fallback=Whisper;model=$groqModel")
-            recognitionStatus = if (cloudTranscriber != null) "Groq primary · Whisper offline fallback ready" else "Groq key not configured · Offline Whisper active"
-            WhisperMicrophonePipeline(context).listen(
-                modelPath = modelPath,
-                languageTag = profile.languageTag,
-                cloudTranscriber = cloudTranscriber,
-                onRecognitionState = { state ->
+            recognitionProvider = "On-device DTW · positive + negative"
+            recognitionStatus = "Starting microphone with alarm playback active…"
+            isListening = true
+            logDiagnostic("INFO", "dtw_microphone_pipeline_start_requested", "positive_templates=${enrolledProfile.templates.size};negative_templates=${enrolledProfile.negativeTemplates.size};alarm_playback_expected=true")
+            VoiceTemplateMicrophonePipeline(context).listen(
+                profile = enrolledProfile,
+                onLevel = { _ -> },
+                onMatch = { match ->
+                    logDiagnostic("INFO", "dtw_positive_negative_match", "positive_score=${match.score};negative_score=${match.negativeScore};template=${match.templateIndex}")
                     scope.launch(Dispatchers.Main.immediate) {
-                        recognitionStatus = state
-                        when {
-                            state.contains("Transcribed by Groq", ignoreCase = true) -> recognitionProvider = "Groq ✓"
-                            state.contains("Whisper:", ignoreCase = true) || state.contains("Transcribed by Whisper", ignoreCase = true) -> recognitionProvider = "Offline Whisper"
-                            state.contains("falling back to offline Whisper", ignoreCase = true) -> recognitionProvider = "Groq failed · Whisper fallback"
-                            state.contains("Groq not configured", ignoreCase = true) -> recognitionProvider = "Offline Whisper (Groq not configured)"
-                            state.contains("Groq: sending", ignoreCase = true) -> recognitionProvider = "Groq processing…"
-                        }
-                    }
-                    logDiagnostic("INFO", "recognition_state", "state=$state")
-                },
-                onTranscript = { transcript ->
-                logDiagnostic("INFO", "whisper_transcript_received", "transcriptPresent=${!transcript.isNullOrBlank()}; transcriptLength=${transcript?.length ?: 0}")
-                when (val result = ExactPhraseValidator.validate(transcript, profile)) {
-                    is PhraseRecognitionResult.Accepted -> {
-                        logDiagnostic("INFO", "phrase_validation_accepted", "normalizedLength=${result.normalizedPhrase.length}")
-                        scope.launch {
-                            val accepted = PracticeSessionManager(context)
-                                .recordValidUtterance(active.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
-                            logDiagnostic("INFO", "valid_utterance_persist_result", "accepted=$accepted")
-                            if (accepted) {
-                                val latest = dao.getSession(active.sessionId)
-                                if (latest != null) {
-                                    session = latest
-                                    count = latest.acceptedRepetitions
-                                    accumulatedMillis = latest.elapsedPracticeMillis
-                                    logDiagnostic("INFO", "repetition_count_updated", "count=${latest.acceptedRepetitions}; elapsedMillis=${latest.elapsedPracticeMillis}")
-                                } else {
-                                    logDiagnostic("WARN", "session_missing_after_valid_utterance", "sessionId=${active.sessionId}")
-                                }
-                                recognitionStatus = "Phrase accepted · count updated (provider shown above in recognition events)."
-                            } else {
-                                logDiagnostic("WARN", "valid_utterance_not_persisted", "sessionId=${active.sessionId}")
+                        val accepted = PracticeSessionManager(context)
+                            .recordValidUtterance(active.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
+                        logDiagnostic("INFO", "dtw_detection_persist_result", "accepted=$accepted")
+                        if (accepted) {
+                            val latest = dao.getSession(active.sessionId)
+                            if (latest != null) {
+                                session = latest
+                                count = latest.acceptedRepetitions
+                                accumulatedMillis = latest.elapsedPracticeMillis
+                                logDiagnostic("INFO", "dtw_repetition_count_updated", "count=${latest.acceptedRepetitions};elapsedMillis=${latest.elapsedPracticeMillis}")
                             }
-                        }
-                    }
-                    PhraseRecognitionResult.NoMatch -> {
-                        logDiagnostic("INFO", "phrase_validation_no_match")
-                        scope.launch(Dispatchers.Main.immediate) {
-                            recognitionStatus = "Transcription completed, but no usable phrase matched. Count unchanged."
-                        }
-                    }
-                    PhraseRecognitionResult.Uncertain -> {
-                        logDiagnostic("WARN", "phrase_validation_uncertain")
-                        scope.launch(Dispatchers.Main.immediate) {
-                            recognitionStatus = "Transcript did not exactly match the full phrase. Count unchanged. Try once more."
+                            recognitionStatus = "Your enrolled phrase was accepted · count updated."
                         }
                     }
                 }
-            }, onListening = {
-                scope.launch(Dispatchers.Main.immediate) {
-                    isListening = true
-                    recognitionStatus = "Listening • say the complete displayed phrase"
-                }
-                logDiagnostic("INFO", "microphone_pipeline_listening_callback")
-            })
+            )
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
         } catch (error: Throwable) {
             modelProgress = null
             isListening = false
-            logDiagnostic("ERROR", "recognition_pipeline_failed", "${error::class.java.name}: ${error.message ?: "no message"}")
-            recognitionStatus = "Offline Whisper unavailable: ${error.message ?: "setup or microphone error"}. Tap Retry."
+            logDiagnostic("ERROR", "dtw_microphone_pipeline_failed", "${error::class.java.name}: ${error.message ?: "no message"}")
+            recognitionStatus = "On-device DTW unavailable: ${error.message ?: "microphone or profile error"}. Tap Retry."
         }
     }
 
