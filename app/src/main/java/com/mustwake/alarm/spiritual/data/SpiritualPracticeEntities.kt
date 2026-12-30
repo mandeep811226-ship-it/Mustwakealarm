@@ -44,7 +44,7 @@ data class SpiritualPracticeEntity(
         require(origin == "BUILT_IN" || origin == "USER_CREATED")
         require(countingMode in setOf("MANUAL", "VOICE", "DURATION_ONLY"))
         require(targetMode in setOf("COUNT", "DURATION", "COUNT_AND_DURATION"))
-        require(noDetectionTimeoutSeconds in setOf(15, 20, 25))
+        require(noDetectionTimeoutSeconds in setOf(10, 15, 20, 25))
         require(repetitionTarget == null || repetitionTarget > 0)
         require(durationMillis == null || durationMillis > 0L)
         require(
@@ -73,7 +73,7 @@ data class AlarmPracticeSettingsEntity(
         require(alarmId > 0)
         require(practiceId.isNotBlank())
         require(targetMode in setOf("COUNT", "DURATION", "COUNT_AND_DURATION"))
-        require(noDetectionTimeoutSeconds in setOf(15, 20, 25))
+        require(noDetectionTimeoutSeconds in setOf(10, 15, 20, 25))
     }
 }
 
