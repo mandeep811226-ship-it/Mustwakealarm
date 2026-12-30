@@ -74,7 +74,7 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
         var bufferStartFrame = 0L
         val fullScanIntervalFrames = 12
         val speechBoundarySilenceFrames = 48 // 480 ms; short intra-phrase pauses do not split fast Jaap
-        val maximumBufferedFrames = (detector.maximumTemplateFrames * 3 + 120).coerceAtMost(2_000)
+        val maximumBufferedFrames = (detector.referenceTemplateFrames * 3 + 120).coerceAtMost(1_200)
 
         fun consumeMatchedFrames(evaluation: VoiceUtteranceEvaluation) {
             if (!evaluation.accepted) return
@@ -155,7 +155,7 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
                                 silenceHops = 0
                                 framesSinceFullScan++
 
-                                if (featureBuffer.size >= detector.minimumFramesForPartialEvaluation &&
+                                if (featureBuffer.size >= detector.minimumFramesForFullEvaluation &&
                                     framesSinceFullScan >= fullScanIntervalFrames
                                 ) {
                                     val evaluation = withContext(Dispatchers.Default) {
@@ -186,7 +186,7 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
                             silenceHops++
                             if (silenceHops >= speechBoundarySilenceFrames) {
                                 // Final full scan catches the final frames before the partial fallback.
-                                if (featureBuffer.size >= detector.minimumFramesForPartialEvaluation) {
+                                if (featureBuffer.size >= detector.minimumFramesForFullEvaluation) {
                                     val full = withContext(Dispatchers.Default) {
                                         detector.evaluateFullStream(featureBuffer, bufferStartFrame)
                                     }

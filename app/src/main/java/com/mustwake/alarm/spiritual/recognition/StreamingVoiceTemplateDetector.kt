@@ -33,9 +33,12 @@ class StreamingVoiceTemplateDetector(
         profile.threshold,
         minimumTemplateCoverage = SubsequenceDtwMatcher.DEFAULT_MIN_TEMPLATE_COVERAGE
     )
-    private val templateFrames = profile.templates.map { it.size }.sorted()[profile.templates.size / 2]
+    val referenceTemplateFrames = profile.templates.map { it.size }.sorted()[profile.templates.size / 2]
+    val minimumFramesForFullEvaluation = kotlin.math.ceil(
+        referenceTemplateFrames.toDouble() / SubsequenceDtwMatcher.DEFAULT_MAX_WARP_RATIO
+    ).toInt().coerceAtLeast(8)
     private val minimumUtteranceFrames = kotlin.math.ceil(
-        templateFrames * SubsequenceDtwMatcher.DEFAULT_MIN_TEMPLATE_COVERAGE /
+        referenceTemplateFrames * SubsequenceDtwMatcher.DEFAULT_MIN_TEMPLATE_COVERAGE /
             SubsequenceDtwMatcher.DEFAULT_MAX_WARP_RATIO
     ).toInt().coerceAtLeast(8)
 
@@ -58,7 +61,7 @@ class StreamingVoiceTemplateDetector(
     val minimumFramesForPartialEvaluation: Int
         get() = minimumUtteranceFrames
 
-    val maximumTemplateFrames: Int = profile.templates.maxOf { it.size }
+    val maximumTemplateFrames: Int = referenceTemplateFrames
 
     fun evaluateFullStream(
         features: List<FloatArray>,
