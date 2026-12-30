@@ -28,7 +28,7 @@ class PracticeSessionManager(private val context: Context) {
         timeoutSeconds: Int = 15,
         nowMillis: Long = System.currentTimeMillis()
     ): PracticeSessionEntity {
-        require(timeoutSeconds in setOf(15, 20, 25))
+        require(timeoutSeconds in setOf(10, 15, 20, 25))
         val session = PracticeSessionEntity(
             sessionId = UUID.randomUUID().toString(),
             alarmId = alarmId,
@@ -57,7 +57,7 @@ class PracticeSessionManager(private val context: Context) {
      * prevents duplicate taps or stale UI from silencing an unrelated alarm.
      */
     suspend fun beginListening(sessionId: String, timeoutSeconds: Int = 15, nowMillis: Long = System.currentTimeMillis()): Boolean {
-        require(timeoutSeconds in setOf(15, 20, 25))
+        require(timeoutSeconds in setOf(10, 15, 20, 25))
         val session = dao.getSession(sessionId) ?: return false
         val deadline = nowMillis + timeoutSeconds * 1_000L
         val changed = dao.beginListeningSession(sessionId, deadline, nowMillis)
@@ -77,7 +77,7 @@ class PracticeSessionManager(private val context: Context) {
     }
 
     suspend fun recordValidUtterance(sessionId: String, timeoutSeconds: Int = 15, nowMillis: Long = System.currentTimeMillis()): Boolean {
-        require(timeoutSeconds in setOf(15, 20, 25))
+        require(timeoutSeconds in setOf(10, 15, 20, 25))
         val session = dao.getSession(sessionId) ?: return false
         if (session.state != "LISTENING") return false
         val deadline = nowMillis + timeoutSeconds * 1_000L
@@ -184,7 +184,7 @@ class PracticeSessionManager(private val context: Context) {
     }
 
     suspend fun resume(sessionId: String, timeoutSeconds: Int = 15, nowMillis: Long = System.currentTimeMillis()) {
-        require(timeoutSeconds in setOf(15, 20, 25))
+        require(timeoutSeconds in setOf(10, 15, 20, 25))
         beginListening(sessionId, timeoutSeconds, nowMillis)
     }
 
