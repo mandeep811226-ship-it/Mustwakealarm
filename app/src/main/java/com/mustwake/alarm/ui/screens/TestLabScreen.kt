@@ -36,6 +36,7 @@ import androidx.core.content.ContextCompat
 import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import com.mustwake.alarm.spiritual.recognition.SubsequenceDtwMatcher
 import com.mustwake.alarm.spiritual.recognition.VoiceMicrophoneStats
+import com.mustwake.alarm.spiritual.recognition.VoiceActivityGate
 import com.mustwake.alarm.spiritual.recognition.VoiceSampleRecorder
 import com.mustwake.alarm.spiritual.recognition.VoiceTemplateMicrophonePipeline
 import com.mustwake.alarm.spiritual.recognition.VoiceTemplateStore
@@ -361,7 +362,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                     if (recordingClip) {
                         Text(if (capturePreparing) "Get ready · capture starts in 1 second" else "Recording test clip · " + (captureProgress * 3f).toInt() + "/3 seconds")
                         LinearProgressIndicator(progress = { captureProgress }, modifier = Modifier.fillMaxWidth())
-                        Text("Input level: " + if (captureLevel < 0.0035f) "very low / no clear input" else "sound detected")
+                        Text("Input level: " + if (captureLevel < VoiceActivityGate.START_RMS.toFloat()) "very low / no clear input" else "sound detected")
                         LinearProgressIndicator(progress = { captureLevel }, modifier = Modifier.fillMaxWidth())
                         Text("Peak input level: " + String.format(Locale.ROOT, "%.3f", capturePeakLevel), style = MaterialTheme.typography.bodySmall)
                         Text("Active sound windows: " + captureActiveWindows + "/" + captureTotalWindows)
@@ -386,7 +387,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                     Text(
                         when {
                             !running -> "Microphone is not streaming."
-                            inputLevel < 0.0035f -> "Microphone is open, but the current input level is very low."
+                            inputLevel < VoiceActivityGate.START_RMS.toFloat() -> "Microphone is open, but the current input level is very low."
                             else -> "Audio input detected."
                         },
                         style = MaterialTheme.typography.bodySmall

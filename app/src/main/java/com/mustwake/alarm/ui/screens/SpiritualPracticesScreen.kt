@@ -32,6 +32,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     val voiceTemplateStore = remember { VoiceTemplateStore(context) }
+    var voiceProfileUiRevision by remember { mutableIntStateOf(0) }
     val now = remember { System.currentTimeMillis() }
     LaunchedEffect(Unit) {
         dao.migrateCustomPracticesToVoiceOnly(System.currentTimeMillis())
@@ -109,10 +110,11 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                         Text(practice.name, style = MaterialTheme.typography.titleMedium)
                         Text(practice.displayText, style = MaterialTheme.typography.headlineSmall)
                         Text("Built-in practice • Voice recognition only", style = MaterialTheme.typography.bodySmall)
-                        Text(if (voiceTemplateStore.isTrained(practice.id)) "Voice trained" else "Voice not trained", style = MaterialTheme.typography.labelMedium)
+                        val builtInVoiceTrained = remember(practice.id, voiceProfileUiRevision) { voiceTemplateStore.isTrained(practice.id) }
+                        Text(if (builtInVoiceTrained) "Voice trained" else "Voice not trained", style = MaterialTheme.typography.labelMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { enrollingPractice = practice }) { Text(if (voiceTemplateStore.isTrained(practice.id)) "Retrain voice" else "Record my voice") }
-                            TextButton(onClick = { voiceTemplateStore.delete(practice.id) }) { Text("Delete voice data", color = MaterialTheme.colorScheme.error) }
+                            TextButton(onClick = { enrollingPractice = practice }) { Text(if (builtInVoiceTrained) "Retrain voice" else "Record my voice") }
+                            TextButton(onClick = { voiceTemplateStore.delete(practice.id); voiceProfileUiRevision++ }) { Text("Delete voice data", color = MaterialTheme.colorScheme.error) }
                             TextButton(onClick = { openEditor(practice) }) { Text("Edit") }
                         }
                     }
@@ -132,7 +134,8 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                                 Text(custom.name, style = MaterialTheme.typography.titleMedium)
                                 Text(custom.displayText, style = MaterialTheme.typography.headlineSmall)
                                 Text("Custom practice • " + custom.languageTag, style = MaterialTheme.typography.bodySmall)
-                                Text(if (voiceTemplateStore.isTrained(custom.id)) "Voice trained" else "Voice not trained", style = MaterialTheme.typography.labelMedium)
+                                val customVoiceTrained = remember(custom.id, voiceProfileUiRevision) { voiceTemplateStore.isTrained(custom.id) }
+                                Text(if (customVoiceTrained) "Voice trained" else "Voice not trained", style = MaterialTheme.typography.labelMedium)
                             }
                             IconButton(onClick = {
                                 scope.launch {
@@ -140,6 +143,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                                         Toast.makeText(context, "This practice is assigned to an alarm. Change that alarm first.", Toast.LENGTH_LONG).show()
                                     } else {
                                         voiceTemplateStore.delete(custom.id)
+                                        voiceProfileUiRevision++
                                         dao.deleteCustomPractice(custom.id)
                                     }
                                 }
@@ -148,8 +152,8 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { enrollingPractice = custom }) { Text(if (voiceTemplateStore.isTrained(custom.id)) "Retrain voice" else "Record my voice") }
-                            TextButton(onClick = { voiceTemplateStore.delete(custom.id) }) { Text("Delete voice data", color = MaterialTheme.colorScheme.error) }
+                            TextButton(onClick = { enrollingPractice = custom }) { Text(if (customVoiceTrained) "Retrain voice" else "Record my voice") }
+                            TextButton(onClick = { voiceTemplateStore.delete(custom.id); voiceProfileUiRevision++ }) { Text("Delete voice data", color = MaterialTheme.colorScheme.error) }
                             TextButton(onClick = { openEditor(custom) }) { Text("Edit") }
                             TextButton(onClick = {
                                 val timestamp = System.currentTimeMillis()
@@ -176,7 +180,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
         VoiceEnrollmentDialog(
             practiceId = practice.id,
             practiceName = practice.name,
-            onSaved = { enrollingPractice = null },
+            onSaved = { voiceProfileUiRevision++; enrollingPractice = null },
             onDismiss = { enrollingPractice = null }
         )
     }
@@ -218,7 +222,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                     val timestamp = System.currentTimeMillis()
                     val previous = editing
                     val phraseChanged = previous != null && previous.displayText.trim() != mantra.trim()
-                    if (phraseChanged) voiceTemplateStore.delete(previous!!.id)
+                    if (phraseChanged) { voiceTemplateStore.delete(previous!!.id); voiceProfileUiRevision++ }
                     val entity = SpiritualPracticeEntity(
                         id = previous?.id ?: ("custom." + UUID.randomUUID().toString()),
                         name = name.trim(), displayText = mantra.trim(), languageTag = language.trim(),

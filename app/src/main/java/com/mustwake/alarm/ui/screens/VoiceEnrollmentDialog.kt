@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import com.mustwake.alarm.spiritual.recognition.SubsequenceDtwMatcher
+import com.mustwake.alarm.spiritual.recognition.VoiceActivityGate
 import com.mustwake.alarm.spiritual.recognition.VoiceSampleRecorder
 import com.mustwake.alarm.spiritual.recognition.VoiceTemplateStore
 import kotlinx.coroutines.Dispatchers
@@ -256,7 +257,7 @@ fun VoiceEnrollmentDialog(
                     LinearProgressIndicator(progress = { captureProgress }, modifier = Modifier.fillMaxWidth())
                     Text(
                         "Microphone level: " +
-                            (if (captureLevel < 0.0035f) "very low / no clear input" else "sound detected") +
+                            (if (captureLevel < VoiceActivityGate.START_RMS.toFloat()) "very low / no clear input" else "sound detected") +
                             " · active windows " + activeWindows + "/" + totalWindows,
                         style = MaterialTheme.typography.bodySmall
                     )

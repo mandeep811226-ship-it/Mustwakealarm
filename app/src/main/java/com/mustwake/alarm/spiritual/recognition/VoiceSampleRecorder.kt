@@ -121,7 +121,7 @@ class VoiceSampleRecorder(private val context: Context) {
                 totalWindows++
                 // This is an amplitude-activity indicator, not speech recognition.
                 peakWindowLevel = maxOf(peakWindowLevel, level)
-                if (level >= 0.0035) {
+                if (level >= VoiceActivityGate.START_RMS) {
                     activeWindows++
                     activeSumSquares += chunkSquares
                     activeMeasuredSamples += read
