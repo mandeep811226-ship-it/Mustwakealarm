@@ -325,6 +325,19 @@ class VoiceTemplateMatcherTest {
     }
 
     @Test
+    fun adaptiveVadRejectsCalibratedRoomNoiseButAcceptsClearerSpeech() {
+        val vad = AdaptiveVoiceActivityDetector(
+            initialNoiseFloorRms = 0.005,
+            minimumStartRms = 0.00055,
+            maximumStartRms = 0.025
+        )
+        repeat(10) {
+            assertFalse("Calibrated room noise must not open speech", vad.process(0.005, false).active)
+        }
+        assertTrue("Speech clearly above the calibrated room noise should pass", vad.process(0.020, false).active)
+    }
+
+    @Test
     fun silenceBoundaryResetsVADAfterMatchedPhraseConsumesTheFeatureBuffer() {
         val tracker = VoiceSilenceBoundaryTracker(requiredQuietFrames = 4)
         tracker.onSpeechFrame()
