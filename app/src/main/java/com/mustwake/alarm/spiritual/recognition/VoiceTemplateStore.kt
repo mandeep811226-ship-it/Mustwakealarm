@@ -17,6 +17,7 @@ class VoiceTemplateStore(context: Context) {
         val threshold: Double,
         val templates: List<List<FloatArray>>,
         val negativeThreshold: Double,
+        // Non-target speech examples (e.g. "Hello"), not speaker-identity samples.
         val negativeTemplates: List<List<FloatArray>>
     )
 
