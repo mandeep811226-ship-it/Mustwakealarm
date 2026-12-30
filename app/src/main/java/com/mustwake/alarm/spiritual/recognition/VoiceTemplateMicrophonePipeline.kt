@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.NoiseSuppressor
 import android.media.MediaRecorder
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +38,10 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
             "Microphone initialization failed."
         }
         val detector = StreamingVoiceTemplateDetector(profile)
+        // Best-effort hardware DSP helps separate the user's voice from alarm playback.
+        // Some devices do not expose these effects; the detector still runs without them.
+        val echoCanceler = if (AcousticEchoCanceler.isAvailable()) runCatching { AcousticEchoCanceler.create(recorder.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
+        val noiseSuppressor = if (NoiseSuppressor.isAvailable()) runCatching { NoiseSuppressor.create(recorder.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
         val readBuffer = ShortArray(320)
         // A circular 25 ms window with a 10 ms hop. The old implementation shifted
         // a single sample at a time but left a 5 ms stale gap in each window.
@@ -70,6 +76,8 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
             error("Microphone capture stopped.")
         } finally {
             runCatching { recorder.stop() }
+            runCatching { echoCanceler?.release() }
+            runCatching { noiseSuppressor?.release() }
             recorder.release()
             detector.reset()
             ring.fill(0)
