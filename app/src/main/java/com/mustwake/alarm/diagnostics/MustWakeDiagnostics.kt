@@ -147,6 +147,37 @@ object MustWakeDiagnostics {
         }
     }
 
+    suspend fun exportJsonLinesSince(context: Context, sinceMillis: Long): String {
+        val dao = AlarmDatabase.getDatabase(context.applicationContext).diagnosticEventDao()
+        val rows = dao.getSince(sinceMillis, MAX_EVENTS).asReversed()
+        val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+        return buildString {
+            rows.forEach { row ->
+                val category = normalizeCategory(row.category)
+                val attributes = JSONObject().put("level", row.level).put("details", sanitizeDetails(row.details))
+                row.alarmId?.let { attributes.put("alarm_id", it) }
+                row.occurrenceId?.let { attributes.put("occurrence_id", it) }
+                append(JSONObject()
+                    .put("schema_version", 1)
+                    .put("event_id", "diagnostic-" + row.id)
+                    .put("timestamp_utc", Instant.ofEpochMilli(row.timestampMillis).toString())
+                    .put("app_version", packageInfo.versionName ?: "unknown")
+                    .put("feature", category)
+                    .put("category", category)
+                    .put("event", row.event)
+                    .put("result", when (row.level.uppercase(Locale.ROOT)) {
+                        "ERROR" -> "failure"
+                        "WARN" -> "unknown"
+                        else -> "success"
+                    })
+                    .put("attributes", attributes)
+                    .put("privacy", JSONObject().put("contains_audio", false)
+                        .put("contains_transcript", false).put("upload_allowed", false))
+                    .toString()).append('\n')
+            }
+        }
+    }
+
     internal fun normalizeCategory(raw: String): String {
         val value = raw.lowercase(Locale.ROOT)
         return when {
