@@ -449,7 +449,8 @@ fun SpiritualPracticeFocusScreen(
                 }
 
                 val waitingForUserStart = session?.state != "LISTENING" || session?.alarmRingingForNoDetection == true
-                Button(
+                if (waitingForUserStart) {
+                    Button(
                     onClick = {
                         val current = session ?: return@Button
                         scope.launch {
@@ -486,6 +487,7 @@ fun SpiritualPracticeFocusScreen(
                         if (session?.alarmRingingForNoDetection == true) "RESUME JAAP" else if (waitingForUserStart) "START JAAP" else "JAAP ACTIVE",
                         fontWeight = FontWeight.Bold
                     )
+                    }
                 }
 
                 Text(
