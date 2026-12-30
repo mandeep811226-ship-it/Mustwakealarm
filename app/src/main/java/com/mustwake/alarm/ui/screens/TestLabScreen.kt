@@ -411,8 +411,10 @@ fun TestLabScreen(onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
-                        "Input: " + if (inputSampleRateHz > 0) "$"+"{inputSampleRateHz / 1000.0} kHz → 16 kHz MFCC" else "detecting sample rate…" +
-                            " · device AGC: " + if (inputAgcEnabled) "on" else "not active",
+                        "Input: " + (if (inputSampleRateHz > 0) {
+                            String.format(Locale.ROOT, "%.1f", inputSampleRateHz / 1000.0) + " kHz → 16 kHz MFCC"
+                        } else "detecting sample rate…") +
+                            " · device AGC: " + (if (inputAgcEnabled) "on" else "not active"),
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text("Active microphone: " + activeMicrophones, style = MaterialTheme.typography.bodySmall)

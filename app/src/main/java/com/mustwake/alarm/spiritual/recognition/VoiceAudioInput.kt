@@ -24,7 +24,7 @@ object VoiceAudioInput {
                 rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
             )
             if (minimum <= 0) {
-                failures += "$"+"rate Hz minimum-buffer error=$"+"minimum"
+                failures += rate.toString() + " Hz minimum-buffer error=" + minimum
                 return@forEach
             }
             val recorder = runCatching {
@@ -36,13 +36,13 @@ object VoiceAudioInput {
                     maxOf(minimum, rate / 5 * 2)
                 )
             }.getOrElse {
-                failures += "$"+"rate Hz $"+"{it.javaClass.simpleName}: $"+"{it.message}"
+                failures += rate.toString() + " Hz " + it.javaClass.simpleName + ": " + (it.message ?: "no message")
                 return@forEach
             }
             if (recorder.state == AudioRecord.STATE_INITIALIZED && recorder.sampleRate > 0) {
                 return recorder
             }
-            failures += "$"+"rate Hz recorder not initialized"
+            failures += rate.toString() + " Hz recorder not initialized"
             runCatching { recorder.release() }
         }
         throw IllegalStateException(
@@ -57,9 +57,9 @@ object VoiceAudioInput {
             if (microphones.isEmpty()) "Android did not report an active microphone"
             else microphones.joinToString("; ") { microphone ->
                 val direction = runCatching { microphone.direction }.getOrDefault(-1)
-                "type=$"+"{microphone.type},direction=$"+"direction"
+                "type=" + microphone.type + ",direction=" + direction
             }
-        }.getOrElse { "active microphone query unavailable: $"+"{it.javaClass.simpleName}" }
+        }.getOrElse { "active microphone query unavailable: " + it.javaClass.simpleName }
     }
 }
 
@@ -102,7 +102,7 @@ class VoicePcm16kResampler(private val inputSampleRateHz: Int) {
 
     init {
         require(inputSampleRateHz in setOf(16_000, 44_100, 48_000)) {
-            "Unsupported microphone sample rate: $"+"inputSampleRateHz Hz"
+            "Unsupported microphone sample rate: " + inputSampleRateHz + " Hz"
         }
     }
 

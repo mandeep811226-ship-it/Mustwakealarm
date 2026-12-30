@@ -516,7 +516,14 @@ fun SpiritualPracticeFocusScreen(
                     if (isListening || micSamples > 0L) {
                         Text("Mic RMS: " + String.format(java.util.Locale.ROOT, "%.5f", micRms) + " · input samples: " + micSamples, style = MaterialTheme.typography.labelSmall, color = Color(0xFFB6B0A2))
                         Text("Noise floor: " + String.format(java.util.Locale.ROOT, "%.5f", micNoiseFloor) + " · SNR: " + String.format(java.util.Locale.ROOT, "%.1f", micSnrDb) + " dB", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB6B0A2))
-                        Text("Capture rate: " + if (micSampleRateHz > 0) "$"+"{micSampleRateHz / 1000.0} kHz → 16 kHz · AGC " + if (micAgcEnabled) "on" else "off/unavailable" else "Detecting microphone route…", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB6B0A2))
+                        Text(
+                            "Capture rate: " + (if (micSampleRateHz > 0) {
+                                String.format(java.util.Locale.ROOT, "%.1f", micSampleRateHz / 1000.0) + " kHz → 16 kHz"
+                            } else "Detecting microphone route…") +
+                                " · AGC " + (if (micAgcEnabled) "on" else "off/unavailable"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFB6B0A2)
+                        )
                         Text("Active mic: " + activeMicDescription, style = MaterialTheme.typography.labelSmall, color = Color(0xFFB6B0A2))
                         Text("VAD-active frames: $micActivityWindows · MFCC frames: $micFeatureFrames · phrase scans: $micUtterances", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB6B0A2))
                         Text("Last phrase check: $lastUtteranceResult", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD6C28E))

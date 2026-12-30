@@ -162,7 +162,10 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
                                         detector.evaluateFullStream(featureBuffer, bufferStartFrame)
                                     }
                                     utterancesEvaluated++
-                                    onUtteranceEvaluated(evaluation)
+                                    if (evaluation.accepted || utterancesEvaluated % 5L == 0L) {
+                                        onUtteranceEvaluated(evaluation)
+                                    }
+                                    framesSinceFullScan = 0
                                     consumeMatchedFrames(evaluation)
                                 }
 
@@ -192,6 +195,7 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
                                     }
                                     utterancesEvaluated++
                                     onUtteranceEvaluated(full)
+                                    framesSinceFullScan = 0
                                     consumeMatchedFrames(full)
                                 }
                                 if (featureBuffer.size >= detector.minimumFramesForPartialEvaluation) {
@@ -204,6 +208,7 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
                                 }
                                 featureBuffer.forEach { it.fill(0f) }
                                 featureBuffer.clear()
+                                lastSpeechLevel = 0.0
                                 bufferStartFrame = featureFramesCaptured
                                 framesSinceFullScan = 0
                                 silenceHops = 0
