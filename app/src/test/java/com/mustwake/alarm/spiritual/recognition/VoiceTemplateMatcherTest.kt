@@ -60,12 +60,12 @@ class VoiceTemplateMatcherTest {
             negativeTemplates = listOf(negative)
         )
         val ownDetector = StreamingVoiceTemplateDetector(profile)
-        val ownResult = (positive + listOf(feature(4), feature(6), feature(8))).mapNotNull { ownDetector.accept(it) }
-        assertTrue("Expected enrolled speaker to be accepted", ownResult.isNotEmpty())
+        val ownResult = ownDetector.detectUtterance(positive + listOf(feature(4), feature(6), feature(8)))
+        assertTrue("Expected enrolled speaker to be accepted", ownResult != null)
 
         val otherDetector = StreamingVoiceTemplateDetector(profile)
-        val otherResult = (negative + listOf(feature(2), feature(3), feature(7))).mapNotNull { otherDetector.accept(it) }
-        assertTrue("Second-speaker negative sample must never be counted", otherResult.isEmpty())
+        val otherResult = otherDetector.detectUtterance(negative + listOf(feature(2), feature(3), feature(7)))
+        assertTrue("Second-speaker negative sample must never be counted", otherResult == null)
     }
 
     @Test
