@@ -215,26 +215,26 @@ fun SpiritualPracticeFocusScreen(
             return@LaunchedEffect
         }
         try {
-            recognitionStatus = "Loading your local positive and negative voice profile…"
+            recognitionStatus = "Loading your personal voice profile…"
             val enrolledProfile = withContext(Dispatchers.IO) { VoiceTemplateStore(context).load(practice.id) }
             if (enrolledProfile == null) {
                 voiceTrained = false
-                recognitionStatus = "Voice profile missing or outdated. Train your voice and at least 6 negative samples before counting."
+                recognitionStatus = "Voice profile missing or outdated. Open Spiritual Practices and record at least 6 samples of your own voice."
                 recognitionProvider = "DTW · enrollment required"
                 modelProgress = null
                 logDiagnostic("WARN", "dtw_profile_unavailable", "profile_present=false;re_enrollment_required=true")
                 return@LaunchedEffect
             }
             modelProgress = null
-            recognitionProvider = "On-device DTW · positive + negative"
+            recognitionProvider = "On-device DTW · personal voice template"
             recognitionStatus = "Starting microphone after alarm has been silenced…"
             isListening = true
-            logDiagnostic("INFO", "dtw_microphone_pipeline_start_requested", "positive_templates=${enrolledProfile.templates.size};negative_templates=${enrolledProfile.negativeTemplates.size};alarm_playback_expected=false")
+            logDiagnostic("INFO", "dtw_microphone_pipeline_start_requested", "voice_templates=${enrolledProfile.templates.size};optional_negative_templates=${enrolledProfile.negativeTemplates.size};alarm_playback_expected=false")
             VoiceTemplateMicrophonePipeline(context).listen(
                 profile = enrolledProfile,
                 onLevel = { _ -> },
                 onMatch = { match ->
-                    logDiagnostic("INFO", "dtw_positive_negative_match", "positive_score=${match.score};negative_score=${match.negativeScore};template=${match.templateIndex}")
+                    logDiagnostic("INFO", "dtw_personal_voice_match", "voice_match_score=${match.score};optional_negative_score=${match.negativeScore};template=${match.templateIndex}")
                     scope.launch(Dispatchers.Main.immediate) {
                         val accepted = PracticeSessionManager(context)
                             .recordValidUtterance(active.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
@@ -247,7 +247,7 @@ fun SpiritualPracticeFocusScreen(
                                 accumulatedMillis = latest.elapsedPracticeMillis
                                 logDiagnostic("INFO", "dtw_repetition_count_updated", "count=${latest.acceptedRepetitions};elapsedMillis=${latest.elapsedPracticeMillis}")
                             }
-                            recognitionStatus = "Your enrolled phrase was accepted · count updated."
+                            recognitionStatus = "Your enrolled voice phrase was detected · count updated."
                         }
                     }
                 }
@@ -423,7 +423,7 @@ fun SpiritualPracticeFocusScreen(
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFE0C17B))
                         ) { Text("Train my voice (offline)") }
                     } else {
-                        Text("Positive and negative voice templates saved on this device. Live alarm counting uses this detector.", color = Color(0xFF9B9C94), style = MaterialTheme.typography.bodySmall)
+                        Text("Your personal voice template is saved on this device. Live alarm counting uses offline DTW matching.", color = Color(0xFF9B9C94), style = MaterialTheme.typography.bodySmall)
                     }
                     if (recognitionStatus.startsWith("On-device DTW unavailable")) {
                         OutlinedButton(onClick = {
