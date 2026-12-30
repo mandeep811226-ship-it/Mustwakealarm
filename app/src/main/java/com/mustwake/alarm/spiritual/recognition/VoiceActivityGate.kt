@@ -54,3 +54,35 @@ object VoiceActivityGate {
         return rmsLevel >= if (alreadyInUtterance) CONTINUE_RMS else START_RMS
     }
 }
+
+/**
+ * Tracks phrase silence independently from the feature buffer. A successfully
+ * consumed phrase can leave that buffer empty while the VAD still needs to
+ * return from continuation mode to fresh-utterance mode.
+ */
+class VoiceSilenceBoundaryTracker(private val requiredQuietFrames: Int = 48) {
+    private var quietFrames = 0
+
+    init { require(requiredQuietFrames > 0) }
+
+    fun onSpeechFrame() {
+        quietFrames = 0
+    }
+
+    fun onQuietFrame(hasActiveUtterance: Boolean): Boolean {
+        if (!hasActiveUtterance) {
+            quietFrames = 0
+            return false
+        }
+        quietFrames++
+        if (quietFrames >= requiredQuietFrames) {
+            quietFrames = 0
+            return true
+        }
+        return false
+    }
+
+    fun reset() {
+        quietFrames = 0
+    }
+}

@@ -71,7 +71,7 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
         var startThresholdRms = VoiceActivityGate.START_RMS
         var signalToNoiseDb = 0.0
         var inSpeech = false
-        var silenceHops = 0
+        val silenceBoundaryTracker = VoiceSilenceBoundaryTracker(speechBoundarySilenceFrames)
         var framesSinceFullScan = 0
         var bufferStartFrame = 0L
         val fullScanIntervalFrames = 12
@@ -165,7 +165,7 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
                                 audioActivityWindows++
                                 lastSpeechLevel = frameRms
                                 inSpeech = true
-                                silenceHops = 0
+                                silenceBoundaryTracker.onSpeechFrame()
                                 framesSinceFullScan++
 
                                 if (featureBuffer.size >= detector.minimumFramesForFullEvaluation &&
@@ -198,9 +198,14 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
                                     }
                                 }
                             }
-                        } else if (featureBuffer.isNotEmpty()) {
-                            silenceHops++
-                            if (silenceHops >= speechBoundarySilenceFrames) {
+                        } else {
+                            // Track silence even when a successful continuous match
+                            // already consumed every feature from the current buffer.
+                            // Otherwise the next phrase stays stuck in continuation VAD.
+                            val boundaryReached = silenceBoundaryTracker.onQuietFrame(
+                                hasActiveUtterance = inSpeech || featureBuffer.isNotEmpty()
+                            )
+                            if (boundaryReached) {
                                 // Final full scan catches the final frames before the partial fallback.
                                 if (featureBuffer.size >= detector.minimumFramesForFullEvaluation) {
                                     val full = withContext(Dispatchers.Default) {
@@ -224,7 +229,6 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
                                 lastSpeechLevel = 0.0
                                 bufferStartFrame = featureFramesCaptured
                                 framesSinceFullScan = 0
-                                silenceHops = 0
                                 inSpeech = false
                             }
                         }

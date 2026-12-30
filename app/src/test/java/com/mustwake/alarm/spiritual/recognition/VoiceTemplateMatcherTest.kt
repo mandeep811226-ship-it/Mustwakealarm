@@ -285,6 +285,22 @@ class VoiceTemplateMatcherTest {
     }
 
     @Test
+    fun silenceBoundaryResetsVADAfterMatchedPhraseConsumesTheFeatureBuffer() {
+        val tracker = VoiceSilenceBoundaryTracker(requiredQuietFrames = 4)
+        tracker.onSpeechFrame()
+        assertFalse(tracker.onQuietFrame(hasActiveUtterance = true))
+        assertFalse(tracker.onQuietFrame(hasActiveUtterance = true))
+        assertFalse(tracker.onQuietFrame(hasActiveUtterance = true))
+        assertTrue("A phrase must leave continuation mode after the full quiet boundary", tracker.onQuietFrame(hasActiveUtterance = true))
+
+        // Following silence while there is no current utterance must not trigger repeatedly.
+        assertFalse(tracker.onQuietFrame(hasActiveUtterance = false))
+        tracker.onSpeechFrame()
+        assertFalse(tracker.onQuietFrame(hasActiveUtterance = true))
+        assertFalse(tracker.onQuietFrame(hasActiveUtterance = true))
+    }
+
+    @Test
     fun voiceActivityGateUsesHysteresisAndIgnoresSilence() {
         assertFalse(VoiceActivityGate.isActive(0.0004, false))
         assertTrue(VoiceActivityGate.isActive(0.001, false))
