@@ -34,6 +34,7 @@ class WhisperModelManager(context: Context) {
     }
     private val modelFile = File(modelDirectory, MODEL_FILE_NAME)
     private val partialFile = File(modelDirectory, "$MODEL_FILE_NAME.part")
+    private val legacyQuantizedModelFile = File(modelDirectory, LEGACY_QUANTIZED_MODEL_FILE_NAME)
 
     suspend fun isModelReady(): Boolean = withContext(Dispatchers.IO) {
         isModelReadyBlocking()
@@ -49,6 +50,7 @@ class WhisperModelManager(context: Context) {
         downloadMutex.withLock {
         if (isModelReadyBlocking()) {
             diagnostic("INFO", "whisper_model_download_skipped", "reason=verified_model_already_present;size_bytes=${modelFile.length()}")
+            legacyQuantizedModelFile.delete()
             return@withLock modelFile
         }
         diagnostic("INFO", "whisper_model_download_started", "model=$MODEL_FILE_NAME;expected_sha256=$MODEL_SHA256")
@@ -100,7 +102,9 @@ class WhisperModelManager(context: Context) {
             diagnostic("INFO", "whisper_model_checksum_verified", "downloaded_bytes=$downloaded;sha256=$actualSha")
             if (modelFile.exists()) modelFile.delete()
             check(partialFile.renameTo(modelFile)) { "Could not finalize Whisper model file." }
-            diagnostic("INFO", "whisper_model_download_completed", "size_bytes=${modelFile.length()};sha256_verified=true")
+            diagnostic("INFO", "whisper_model_download_completed", "model=$MODEL_FILE_NAME;size_bytes=${modelFile.length()};sha256_verified=true")
+            // Remove the previous Q8 model only after the full-precision model is verified.
+            legacyQuantizedModelFile.delete()
             modelFile
         } catch (error: Throwable) {
             partialFile.delete()
@@ -131,12 +135,13 @@ class WhisperModelManager(context: Context) {
 
     companion object {
         private val downloadMutex = Mutex()
-        const val MODEL_FILE_NAME = "ggml-tiny-q8_0.bin"
-        const val MODEL_SHA256 = "c2085835d3f50733e2ff6e4b41ae8a2b8d8110461e18821b09a15c40c42d1cca"
-        const val MODEL_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/0b364b566045a405be7225ee1e415a073e04da77/ggml-tiny-q8_0.bin"
+        const val MODEL_FILE_NAME = "ggml-tiny.bin"
+        const val MODEL_SHA256 = "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21"
+        const val MODEL_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/0b364b566045a405be7225ee1e415a073e04da77/ggml-tiny.bin"
+        private const val LEGACY_QUANTIZED_MODEL_FILE_NAME = "ggml-tiny-q8_0.bin"
         private const val CONNECT_TIMEOUT_MS = 20_000
         private const val READ_TIMEOUT_MS = 30_000
         private const val BUFFER_SIZE = 64 * 1024
-        private const val MAX_MODEL_BYTES = 64L * 1024L * 1024L
+        private const val MAX_MODEL_BYTES = 96L * 1024L * 1024L
     }
 }
