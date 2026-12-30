@@ -524,6 +524,7 @@ fun SpiritualPracticeFocusScreen(
             onSaved = {
                 voiceTrained = VoiceTemplateStore(context).isTrained(practice.id)
                 showVoiceEnrollment = false
+                retryNonce++
             },
             onDismiss = { showVoiceEnrollment = false }
         )
