@@ -31,11 +31,11 @@ class StreamingVoiceTemplateDetector(
         val frameMillis = 10L // MFCC hop is 160 samples at 16 kHz.
         val now = framesSeen * frameMillis
         val last = lastMatchFrame * frameMillis
-        if (now - last < maxOf(minimumMatchGapMillis, templateFrames * frameMillis * 0.65)) return null
+        if (now - last < maxOf(minimumMatchGapMillis, (templateFrames * frameMillis * 0.65).toLong())) return null
         lastMatchFrame = framesSeen
         // Consume the matched window. Keeping it in the rolling buffer would
         // allow the same spoken repetition to be emitted again after debounce.
-        history.forEach { it.fill(0) }
+        history.forEach { it.fill(0f) }
         history.clear()
         return Detection(result.score, result.templateIndex, framesSeen)
     }
