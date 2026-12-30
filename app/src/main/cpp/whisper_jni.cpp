@@ -60,7 +60,8 @@ Java_com_mustwake_alarm_spiritual_recognition_WhisperNativeBridge_transcribeNati
     // Fixed short practice phrases: avoid fallback and multi-hypothesis passes.
     params.greedy.best_of = 1;
     params.temperature_inc = 0.0f;
-    params.max_tokens = 48;
+    // Longer captured phrases need enough decoder budget to avoid truncation.
+    params.max_tokens = n > 5 * 16000 ? 200 : 48;
     params.print_realtime = false;
     params.print_progress = false;
     params.print_timestamps = false;
