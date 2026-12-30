@@ -17,7 +17,7 @@ class AdaptiveVoiceActivityDetector(
     private val minimumStartRms: Double = 0.00055,
     private val maximumStartRms: Double = 0.0032
 ) {
-    private var noiseFloor = initialNoiseFloorRms.coerceIn(0.00005, 0.0020)
+    private var noiseFloor = initialNoiseFloorRms.coerceIn(0.00005, 0.02)
 
     fun process(rmsLevel: Double, alreadyInUtterance: Boolean): VoiceActivityDecision {
         val rms = if (rmsLevel.isFinite()) rmsLevel.coerceAtLeast(0.0) else 0.0
@@ -31,7 +31,7 @@ class AdaptiveVoiceActivityDetector(
         } else if (rms < noiseFloor * 5.0) {
             noiseFloor += (rms.coerceAtMost(noiseFloor * 1.2) - noiseFloor) * 0.001
         }
-        noiseFloor = noiseFloor.coerceIn(0.00005, 0.0020)
+        noiseFloor = noiseFloor.coerceIn(0.00005, 0.02)
         val snr = 20.0 * (ln((rms + 1e-8) / (noiseFloor + 1e-8)) / ln(10.0))
         return VoiceActivityDecision(
             active = active,
