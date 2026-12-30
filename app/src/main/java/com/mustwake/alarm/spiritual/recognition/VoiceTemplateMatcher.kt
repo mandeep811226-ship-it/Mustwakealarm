@@ -163,7 +163,7 @@ class SubsequenceDtwMatcher(
     private val minimumTemplateCoverage: Double = DEFAULT_MIN_TEMPLATE_COVERAGE
 ) {
     companion object {
-        const val DEFAULT_MAX_WARP_RATIO = 3.0
+        const val DEFAULT_MAX_WARP_RATIO = 1.8
         const val DEFAULT_MIN_TEMPLATE_COVERAGE = 0.50
     }
 
@@ -242,8 +242,10 @@ class SubsequenceDtwMatcher(
         val ranked = bestByTemplate.indices
             .filter { bestByTemplate[it] != null }
             .sortedBy { bestByTemplate[it]!!.score }
-        val quorum = if (templates.size == 1) 1
-            else kotlin.math.ceil(templates.size * 0.25).toInt().coerceAtLeast(2).coerceAtMost(templates.size)
+        // A simple majority of independent enrollment samples must support a
+        // phrase. A 25% quorum lets one or two accidental alignments win.
+        val quorum = kotlin.math.ceil(templates.size * 0.50).toInt()
+            .coerceAtLeast(1).coerceAtMost(templates.size)
         val supporting = ranked.take(quorum)
         val score = supporting.maxOfOrNull { bestByTemplate[it]!!.score } ?: Double.POSITIVE_INFINITY
         val bestIndex = supporting.firstOrNull() ?: -1
