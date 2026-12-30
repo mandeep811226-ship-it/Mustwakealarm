@@ -117,6 +117,40 @@ class AlarmDatabaseMigrationTest {
             migrated.spiritualPracticeDao().saveSession(session)
             assertEquals(7, migrated.spiritualPracticeDao().getSession(session.sessionId)?.acceptedRepetitions)
 
+            // Start Jaap must arm its deadline only after the user action.
+            val flowSession = PracticeSessionEntity(
+                sessionId = "explicit-start-session",
+                alarmId = alarmId,
+                occurrenceId = null,
+                practiceId = practice.id,
+                state = "CREATED",
+                acceptedRepetitions = 3,
+                sessionStartedAtMillis = 1_798_452_000_000L,
+                noDetectionDeadlineAtMillis = null,
+                updatedAtMillis = 1_798_452_000_000L
+            )
+            migrated.spiritualPracticeDao().saveSession(flowSession)
+            assertEquals(null, migrated.spiritualPracticeDao().getSession(flowSession.sessionId)?.noDetectionDeadlineAtMillis)
+            val firstDeadline = 1_798_452_015_000L
+            assertEquals(1, migrated.spiritualPracticeDao().beginListeningSession(flowSession.sessionId, firstDeadline, 1_798_452_000_000L))
+            assertEquals(1, migrated.spiritualPracticeDao().acceptDetectedRepetition(
+                flowSession.sessionId, 1_798_452_001_000L, firstDeadline + 15_000L, 1_798_452_000_750L
+            ))
+            val afterFirstPhrase = migrated.spiritualPracticeDao().getSession(flowSession.sessionId)
+            assertEquals(4, afterFirstPhrase?.acceptedRepetitions)
+            val expiredAt = firstDeadline + 15_001L
+            assertEquals(1, migrated.spiritualPracticeDao().claimNoDetectionRering(flowSession.sessionId, expiredAt))
+            // A late callback after re-ring must not increment the repetition count.
+            assertEquals(0, migrated.spiritualPracticeDao().acceptDetectedRepetition(
+                flowSession.sessionId, expiredAt + 1L, expiredAt + 15_001L, expiredAt - 249L
+            ))
+            assertEquals(1, migrated.spiritualPracticeDao().beginListeningSession(
+                flowSession.sessionId, expiredAt + 15_000L, expiredAt
+            ))
+            val resumed = migrated.spiritualPracticeDao().getSession(flowSession.sessionId)
+            assertEquals(4, resumed?.acceptedRepetitions)
+            assertEquals(false, resumed?.alarmRingingForNoDetection)
+
             val occurrence = AlarmOccurrenceEntity(
                 occurrenceId = AlarmOccurrenceEntity.stableId(alarmId, 1_798_452_000_000L),
                 alarmId = alarmId,
