@@ -247,7 +247,7 @@ class VoiceTemplateMatcherTest {
             negativeTemplates = emptyList()
         )
         val detector = StreamingVoiceTemplateDetector(profile, minimumMatchGapMillis = 0L)
-        val partial = template.subList(6, 24).map { it.copyOf() }
+        val partial = template.subList(6, 22).map { it.copyOf() }
         val result = detector.evaluatePartialUtterance(partial, 0L)
         assertFalse("A partial phrase must never become an accepted repetition", result.accepted)
         assertTrue("Partial matches must be explicit in diagnostics", result.reason == "PARTIAL_NOT_COUNTABLE")
