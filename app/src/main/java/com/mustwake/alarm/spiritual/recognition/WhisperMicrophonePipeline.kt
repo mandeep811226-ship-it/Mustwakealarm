@@ -289,10 +289,13 @@ class WhisperMicrophonePipeline(
                 val meanNoSpeech = metrics?.getOrNull(1) ?: -1f
                 val meanTokenProbability = metrics?.getOrNull(2) ?: -1f
                 val minTokenProbability = metrics?.getOrNull(3) ?: -1f
+                val encodeMs = metrics?.getOrNull(4) ?: -1f
+                val decodeMs = metrics?.getOrNull(5) ?: -1f
+                val sampleMs = metrics?.getOrNull(6) ?: -1f
                 diagnostic(
                     "INFO",
                     "whisper_transcription_completed",
-                    "duration_ms=${SystemClock.elapsedRealtime() - startedAt};transcript_present=${!transcript.isNullOrBlank()};transcript_length=${transcript?.length ?: 0};segments=$segmentCount;mean_no_speech_prob=${"%.3f".format(java.util.Locale.ROOT, meanNoSpeech)};mean_token_prob=${"%.3f".format(java.util.Locale.ROOT, meanTokenProbability)};min_token_prob=${"%.3f".format(java.util.Locale.ROOT, minTokenProbability)}"
+                    "duration_ms=${SystemClock.elapsedRealtime() - startedAt};transcript_present=${!transcript.isNullOrBlank()};transcript_length=${transcript?.length ?: 0};segments=$segmentCount;mean_no_speech_prob=${"%.3f".format(java.util.Locale.ROOT, meanNoSpeech)};mean_token_prob=${"%.3f".format(java.util.Locale.ROOT, meanTokenProbability)};min_token_prob=${"%.3f".format(java.util.Locale.ROOT, minTokenProbability)};encode_ms=${"%.1f".format(java.util.Locale.ROOT, encodeMs)};decode_ms=${"%.1f".format(java.util.Locale.ROOT, decodeMs)};sample_ms=${"%.1f".format(java.util.Locale.ROOT, sampleMs)}"
                 )
                 withContext(NonCancellable) {
                     onRecognitionState(if (transcript.isNullOrBlank()) "Transcription finished · no speech text returned" else "Transcription received · checking the complete phrase")
