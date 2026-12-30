@@ -34,6 +34,10 @@ class AlarmRingingService : Service() {
         const val ACTION_RESUME_RINGING = "com.mustwake.alarm.ACTION_RESUME_RINGING"
         const val ACTION_SPIRITUAL_NO_DETECTION_RERING = "com.mustwake.alarm.ACTION_SPIRITUAL_NO_DETECTION_RERING"
         const val ACTION_SPIRITUAL_DETECTION_RESUMED = "com.mustwake.alarm.ACTION_SPIRITUAL_DETECTION_RESUMED"
+        const val ACTION_SPIRITUAL_MICROPHONE_STOP_REQUEST = "com.mustwake.alarm.ACTION_SPIRITUAL_MICROPHONE_STOP_REQUEST"
+        const val ACTION_SPIRITUAL_MICROPHONE_STOPPED_ACK = "com.mustwake.alarm.ACTION_SPIRITUAL_MICROPHONE_STOPPED_ACK"
+        const val ACTION_SPIRITUAL_ALARM_SILENCED_ACK = "com.mustwake.alarm.ACTION_SPIRITUAL_ALARM_SILENCED_ACK"
+        const val EXTRA_ACK_SUCCESS = "spiritual_ack_success"
         const val EXTRA_IS_BACKUP_MISSION = "EXTRA_IS_BACKUP_MISSION"
         const val CHANNEL_ID = "mustwake_alarm_ringing_channel"
         const val NOTIFICATION_ID = 9001
