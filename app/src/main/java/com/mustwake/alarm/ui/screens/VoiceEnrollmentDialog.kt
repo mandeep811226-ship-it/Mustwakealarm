@@ -130,6 +130,9 @@ fun VoiceEnrollmentDialog(
                         "; peak=" + String.format(Locale.ROOT, "%.5f", captured.peakLevel) +
                         "; clipped_percent=" + String.format(Locale.ROOT, "%.3f", captured.clippedPercent) +
                         "; voiced_duration_ms=" + captured.voicedDurationMillis +
+                        "; calibration_noise_floor_rms=" + String.format(Locale.ROOT, "%.5f", captured.calibrationNoiseFloorRms) +
+                        "; speech_boundary_detected=" + captured.speechBoundaryDetected +
+                        "; captured_duration_ms=" + captured.durationMillis +
                         "; input_sample_rate_hz=" + captured.inputSampleRateHz +
                         "; agc_enabled=" + captured.agcEnabled +
                         "; active_microphones=" + captured.activeMicrophones +
