@@ -95,8 +95,8 @@ private object ResearchHttp {
                 val entry = zip.nextEntry ?: break
                 if (!entry.isDirectory) {
                     val bytes = zip.readBytes()
-                    output.append("\\n--- ").append(entry.name).append(" ---\\n")
-                    output.append(String(bytes).take(10000)).append("\\n")
+                    output.append("\n--- ").append(entry.name).append(" ---\n")
+                    output.append(String(bytes).take(10000)).append("\n")
                 }
                 zip.closeEntry()
                 if (output.length > 18000) break
@@ -161,19 +161,19 @@ private object GitHubEvidence {
         for (runIndex in 0 until minOf(3, runItems.length())) {
             val run = runItems.optJSONObject(runIndex) ?: continue
             val runId = run.optLong("id")
-            out.append("\\n\\nWORKFLOW RUN ").append(runId).append(" conclusion=").append(run.optString("conclusion")).append("\\n")
+            out.append("\n\nWORKFLOW RUN ").append(runId).append(" conclusion=").append(run.optString("conclusion")).append("\n")
             runCatching {
                 val jobsJson = JSONObject(ResearchHttp.call(base + "/actions/runs/" + runId + "/jobs?per_page=15", token, github = true))
                 val jobs = jobsJson.optJSONArray("jobs") ?: JSONArray()
                 for (jobIndex in 0 until jobs.length()) {
                     val job = jobs.optJSONObject(jobIndex) ?: continue
-                    out.append("JOB ").append(job.optString("name")).append(" conclusion=").append(job.optString("conclusion")).append("\\n")
+                    out.append("JOB ").append(job.optString("name")).append(" conclusion=").append(job.optString("conclusion")).append("\n")
                     runCatching {
-                        out.append("STEP SUMMARY ONLY; detailed logs skipped to keep research fast.\\n")
-                    }.onFailure { out.append("LOG UNAVAILABLE: ").append(it.message).append("\\n") }
+                        out.append("STEP SUMMARY ONLY; detailed logs skipped to keep research fast.\n")
+                    }.onFailure { out.append("LOG UNAVAILABLE: ").append(it.message).append("\n") }
                     if (out.length > 65000) break
                 }
-            }.onFailure { out.append("JOBS UNAVAILABLE: ").append(it.message).append("\\n") }
+            }.onFailure { out.append("JOBS UNAVAILABLE: ").append(it.message).append("\n") }
             if (out.length > 65000) break
         }
         val paths = mutableListOf<String>()
@@ -236,24 +236,24 @@ class AIResearchWorker(context: Context, params: WorkerParameters) : CoroutineWo
         if (voiceSessionStart > 0L && voiceDiagnostics.isBlank()) error("No diagnostic events were captured in this voice audit session.")
         val sessionId = if (voiceSessionStart > 0L) "voice_session_" + voiceSessionStart else "research_" + System.currentTimeMillis()
         if (voiceSessionStart > 0L) {
-            val appReport = "# Normal App Report\\n\\nSession: " + sessionId + "\\nStarted: " + Date(voiceSessionStart) + "\\nDiagnostic events: " + voiceDiagnostics.lineSequence().count { it.isNotBlank() } + "\\nPrivacy: no raw audio or transcript text included.\\n\\n## Captured diagnostic events\\n\\n\`\`\`jsonl\\n" + voiceDiagnostics + "\\n\`\`\`\\n"
+            val appReport = "# Normal App Report\n\nSession: " + sessionId + "\nStarted: " + Date(voiceSessionStart) + "\nDiagnostic events: " + voiceDiagnostics.lineSequence().count { it.isNotBlank() } + "\nPrivacy: no raw audio or transcript text included.\n\n## Captured diagnostic events\n\n```jsonl\n" + voiceDiagnostics + "\n```\n"
             ResearchFiles.saveNamed(c, sessionId + "_normal_app_report", appReport)
             ResearchFiles.saveTextNamed(c, sessionId + "_diagnostics", voiceDiagnostics)
             ResearchFiles.status(c, "Session data saved locally. AI analysis running…")
         }
-        val focusedPrompt = if (voiceSessionStart > 0L) "VOICE RECOGNITION ONLY. Analyse session diagnostics first; correlate them with the relevant source evidence. Do not audit unrelated features. No raw audio or transcript content is included.\\n\\nSESSION DIAGNOSTICS:\\n" + voiceDiagnostics + "\\n\\nRELEVANT SOURCE EVIDENCE:\\n" + evidence.take(18000) else contextPrompt
+        val focusedPrompt = if (voiceSessionStart > 0L) "VOICE RECOGNITION ONLY. Analyse session diagnostics first; correlate them with the relevant source evidence. Do not audit unrelated features. No raw audio or transcript content is included.\n\nSESSION DIAGNOSTICS:\n" + voiceDiagnostics + "\n\nRELEVANT SOURCE EVIDENCE:\n" + evidence.take(18000) else contextPrompt
         val reviews = mutableListOf<Pair<String, String>>()
         if (gptKey.isNotBlank()) {
             ResearchFiles.status(c, "OpenRouter voice recognition review…")
             val answer = withContext(Dispatchers.IO) { ResearchHttp.openRouter(gptKey, gptModel, focusedPrompt + "\n\nAnalyse ONLY speech/audio recognition. Correlate session events with source code. Return at most 8 findings with severity, exact evidence IDs/paths, root-cause confidence and minimal reproducible tests. Ignore unrelated areas.") }
             reviews.add("OpenRouter" to answer)
-            if (voiceSessionStart > 0L) ResearchFiles.saveNamed(c, sessionId + "_openrouter_report", "# OpenRouter Report\\n\\n" + answer)
+            if (voiceSessionStart > 0L) ResearchFiles.saveNamed(c, sessionId + "_openrouter_report", "# OpenRouter Report\n\n" + answer)
         }
         if (gemKey.isNotBlank()) {
             ResearchFiles.status(c, "Gemini voice recognition review…")
             val answer = withContext(Dispatchers.IO) { ResearchHttp.gemini(gemKey, gemModel, focusedPrompt + "\n\nAnalyse ONLY speech/audio recognition. Correlate session events with source code. Return at most 8 findings with severity, exact evidence IDs/paths, root-cause confidence and minimal reproducible tests. Ignore unrelated areas.") }
             reviews.add("Google Gemini" to answer)
-            if (voiceSessionStart > 0L) ResearchFiles.saveNamed(c, sessionId + "_gemini_report", "# Gemini Report\\n\\n" + answer)
+            if (voiceSessionStart > 0L) ResearchFiles.saveNamed(c, sessionId + "_gemini_report", "# Gemini Report\n\n" + answer)
         }
         if (reviews.isEmpty()) error("Configure at least one AI provider.")
         var cross = ""
