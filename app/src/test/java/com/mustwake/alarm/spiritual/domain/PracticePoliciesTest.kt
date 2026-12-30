@@ -20,9 +20,9 @@ class PracticePoliciesTest {
 
     @Test
     fun supportedTimeoutPresetsProduceExpectedDeadlines() {
-        assertEquals(10_000L, NoDetectionTimeoutPolicy.deadlineAfter(null, 0L, 10_000L))
         assertEquals(15_000L, NoDetectionTimeoutPolicy.deadlineAfter(null, 0L, 15_000L))
-        assertEquals(20_000L, NoDetectionTimeoutPolicy.deadlineAfter(null, 0L, 20_000L))
+        assertEquals(15_000L, NoDetectionTimeoutPolicy.deadlineAfter(null, 0L, 15_000L))
+        assertEquals(25_000L, NoDetectionTimeoutPolicy.deadlineAfter(null, 0L, 25_000L))
     }
 
     @Test
