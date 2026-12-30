@@ -56,16 +56,24 @@ import com.mustwake.alarm.spiritual.recognition.PhraseRecognitionResult
 import com.mustwake.alarm.spiritual.recognition.WhisperMicrophonePipeline
 import com.mustwake.alarm.spiritual.recognition.WhisperModelManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.io.File
 import com.mustwake.alarm.spiritual.recognition.WhisperAudioDiagnostic
 
+private object TestLabBackgroundWork {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    @Volatile var activeJob: Job? = null
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TestLabScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = TestLabBackgroundWork.scope
     val lifecycleOwner = LocalLifecycleOwner.current
     val modelManager = remember { WhisperModelManager(context) }
     var microphoneGranted by remember {
@@ -81,7 +89,7 @@ fun TestLabScreen(onBack: () -> Unit) {
     var expectedPhrase by remember { mutableStateOf("Waheguru") }
     var languageTag by remember { mutableStateOf("pa-IN") }
     var errorText by remember { mutableStateOf<String?>(null) }
-    var testJob by remember { mutableStateOf<Job?>(null) }
+    var testJob by remember { mutableStateOf(TestLabBackgroundWork.activeJob) }
     var diagnosticBusy by remember { mutableStateOf(false) }
     var recordingFile by remember { mutableStateOf<File?>(null) }
     var recordingSummary by remember { mutableStateOf("No WAV recording yet.") }
@@ -115,13 +123,13 @@ fun TestLabScreen(onBack: () -> Unit) {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            testJob?.cancel()
         }
     }
 
     fun stopTest() {
         testJob?.cancel()
         testJob = null
+        TestLabBackgroundWork.activeJob = null
         isRunning = false
         status = "Test stopped."
         log("voice_test_stopped")
@@ -143,6 +151,7 @@ fun TestLabScreen(onBack: () -> Unit) {
         status = "Preparing offline voice recognition…"
         log("voice_test_started", "language=$languageTag;expected_phrase_length=${expectedPhrase.length}")
         testJob = scope.launch {
+            TestLabBackgroundWork.activeJob = kotlinx.coroutines.currentCoroutineContext()[Job]
             try {
                 val modelPath = modelManager.modelPathOrNull() ?: run {
                     status = "Downloading and verifying Whisper model…"
@@ -209,6 +218,7 @@ fun TestLabScreen(onBack: () -> Unit) {
             } finally {
                 isRunning = false
                 testJob = null
+                TestLabBackgroundWork.activeJob = null
             }
         }
     }
