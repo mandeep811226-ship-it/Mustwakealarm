@@ -223,7 +223,7 @@ class AIResearchWorker(context: Context, params: WorkerParameters) : CoroutineWo
         }
         if (gemKey.isNotBlank()) {
             ResearchFiles.status(c, "Gemini voice recognition review…")
-            reviews.add("Google Gemini" to withContext(Dispatchers.IO) { ResearchHttp.gemini(gemKey, gemModel, contextPrompt + "\n\nPerform a concise audit. Return at most 8 findings with severity, exact evidence paths and prioritized fixes.") })
+            reviews.add("Google Gemini" to withContext(Dispatchers.IO) { ResearchHttp.gemini(gemKey, gemModel, focusedPrompt + "\n\nAnalyse ONLY speech/audio recognition. Correlate session events with source code. Return at most 8 findings with severity, exact evidence IDs/paths, root-cause confidence and minimal reproducible tests. Ignore unrelated areas.") })
         }
         if (reviews.isEmpty()) error("Configure at least one AI provider.")
         var cross = ""
