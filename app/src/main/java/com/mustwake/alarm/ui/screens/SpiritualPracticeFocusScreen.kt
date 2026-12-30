@@ -353,6 +353,7 @@ fun SpiritualPracticeFocusScreen(
                         action = com.mustwake.alarm.service.AlarmRingingService.ACTION_SPIRITUAL_MICROPHONE_STOPPED_ACK
                         putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarm.id)
                         putExtra(PracticeSessionManager.EXTRA_SESSION_ID, active.sessionId)
+                        putExtra(com.mustwake.alarm.service.AlarmRingingService.EXTRA_ACK_SUCCESS, true)
                     })
                 }.onFailure { logDiagnostic("ERROR", "microphone_stop_ack_dispatch_failed", it.toString()) }
             }
