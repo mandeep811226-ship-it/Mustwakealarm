@@ -309,7 +309,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                     "; input_sample_rate_hz=" + captured.inputSampleRateHz +
                     "; agc_enabled=" + captured.agcEnabled +
                     "; active_microphones=" + captured.activeMicrophones +
-                    "; positive_score=" + positive.score +
+                    "; positive_score=" + evaluation.positiveScore +
                     "; speaker_verification=disabled")
             } catch (failure: Throwable) {
                 capturePreparing = false
