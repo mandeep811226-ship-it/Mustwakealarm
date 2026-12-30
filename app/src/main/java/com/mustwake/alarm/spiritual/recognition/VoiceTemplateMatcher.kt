@@ -47,7 +47,7 @@ object VoiceMfcc {
     private val twiddleReal = DoubleArray(FFT_SIZE / 2) { k -> cos(2.0 * PI * k / FFT_SIZE) }
     private val twiddleImag = DoubleArray(FFT_SIZE / 2) { k -> -sin(2.0 * PI * k / FFT_SIZE) }
 
-    fun extract(pcm16: ShortArray): List<FloatArray> {
+    fun extract(pcm16: ShortArray, precedingPcmSample: Short = 0): List<FloatArray> {
         if (pcm16.size < FRAME) return emptyList()
         val output = ArrayList<FloatArray>((pcm16.size - FRAME) / HOP + 1)
         val re = DoubleArray(FFT_SIZE)
@@ -62,7 +62,7 @@ object VoiceMfcc {
             im.fill(0.0)
             // Frames overlap by 240 samples. Use the true preceding PCM sample,
             // not the final sample of the previous overlapping frame.
-            var previousRaw = if (offset > 0) pcm16[offset - 1].toDouble() / 32768.0 else 0.0
+            var previousRaw = if (offset > 0) pcm16[offset - 1].toDouble() / 32768.0 else precedingPcmSample.toDouble() / 32768.0
             var energy = 0.0
             for (i in 0 until FRAME) {
                 val raw = pcm16[offset + i].toDouble() / 32768.0

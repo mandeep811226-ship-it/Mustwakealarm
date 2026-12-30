@@ -132,8 +132,6 @@ fun VoiceEnrollmentDialog(
                         "; voiced_duration_ms=" + captured.voicedDurationMillis +
                         "; input_sample_rate_hz=" + captured.inputSampleRateHz +
                         "; agc_enabled=" + captured.agcEnabled +
-                        "; input_sample_rate_hz=" + captured.inputSampleRateHz +
-                        "; agc_enabled=" + captured.agcEnabled +
                         "; active_microphones=" + captured.activeMicrophones +
                         "; feature_validation=passed"
                 )
@@ -224,7 +222,7 @@ fun VoiceEnrollmentDialog(
                     details = "practice_id=" + practiceId +
                         "; sample_count=" + saved.templates.size +
                         "; threshold=" + String.format(Locale.ROOT, "%.6f", saved.threshold) +
-                        "; format_version=5"
+                        "; format_version=6"
                 )
                 status = "Your voice profile is saved and verified on this device."
                 onSaved()

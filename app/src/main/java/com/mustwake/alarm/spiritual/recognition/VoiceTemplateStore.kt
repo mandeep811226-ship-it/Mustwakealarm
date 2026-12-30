@@ -59,7 +59,7 @@ class VoiceTemplateStore(context: Context) {
                 require(input.readInt() == MAGIC) { "Profile signature is invalid. Re-enroll this practice." }
                 val version = input.readInt()
                 require(version == VERSION) {
-                    "This voice profile was created with an older MFCC feature extractor (format " + version +
+                    "This voice profile was created with an older microphone-processing/MFCC pipeline (format " + version +
                         "). The audio-feature engine has been corrected; record at least 6 fresh samples to rebuild this practice profile."
                 }
                 require(input.readUTF() == practiceId) { "Profile belongs to a different Practice ID." }
@@ -114,7 +114,7 @@ class VoiceTemplateStore(context: Context) {
 
     companion object {
         private const val MAGIC = 0x4D574D46
-        private const val VERSION = 5
+        private const val VERSION = 6
         private const val MAX_FILE_BYTES = 4L * 1024L * 1024L
     }
 }

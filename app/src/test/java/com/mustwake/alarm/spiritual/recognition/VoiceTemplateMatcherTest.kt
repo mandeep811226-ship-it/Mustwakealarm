@@ -33,6 +33,33 @@ class VoiceTemplateMatcherTest {
     }
 
     @Test
+    fun liveOverlappingFrameExtractionMatchesEnrollmentBatchExtraction() {
+        val pcm = ShortArray(4_800) { index ->
+            val t = index.toDouble() / 16_000.0
+            (sin(2.0 * Math.PI * 180.0 * t) * 5_000.0).toInt().toShort()
+        }
+        val batch = VoiceMfcc.extract(pcm)
+        val liveFrames = ArrayList<FloatArray>()
+        var start = 0
+        var previousSample: Short = 0
+        while (start + 400 <= pcm.size) {
+            val window = pcm.copyOfRange(start, start + 400)
+            liveFrames += VoiceMfcc.extract(window, precedingPcmSample = previousSample).single()
+            previousSample = window[159]
+            start += 160
+        }
+        assertTrue("Live per-frame extraction must produce the same frame count as batch enrollment", batch.size == liveFrames.size)
+        assertTrue(
+            "Live frame pre-emphasis must match batch extraction",
+            batch.indices.all { index ->
+                batch[index].indices.all { coefficient ->
+                    kotlin.math.abs(batch[index][coefficient] - liveFrames[index][coefficient]) < 1e-5f
+                }
+            }
+        )
+    }
+
+    @Test
     fun resamplerConverts48KhzTo16KhzAndPreservesSpeechBandTone() {
         val input = ShortArray(48_000) { index ->
             (sin(2.0 * Math.PI * 1_000.0 * index / 48_000.0) * 8_000.0).toInt().toShort()

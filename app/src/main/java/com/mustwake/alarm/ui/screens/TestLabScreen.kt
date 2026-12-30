@@ -424,7 +424,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                     Text("Input audio samples captured: " + totalSamplesCaptured)
                     Text("Voice-active frames: " + audioActivityWindows)
                     Text("MFCC feature frames: " + featureFramesCaptured)
-                    Text("Utterances evaluated: " + utterancesEvaluated)
+                    Text("Phrase scans evaluated: " + utterancesEvaluated)
                     Button(
                         onClick = {
                             if (running) stop()

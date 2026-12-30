@@ -8,6 +8,7 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.sqrt
 
@@ -57,6 +58,7 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
         val featureBuffer = ArrayList<FloatArray>(1024)
 
         var writeIndex = 0
+        var previousFramePreEmphasisSample: Short = 0
         var inputSamplesCaptured = 0L
         var outputSamplesCaptured = 0L
         var samplesSinceFeature = 0
@@ -104,11 +106,15 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
             check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                 "Android did not enter microphone recording state."
             }
+            val activeMicrophoneDescription = VoiceAudioInput.describeActiveMicrophones(recorder)
             onStarted()
 
             while (currentCoroutineContext().isActive) {
-                val read = recorder.read(readBuffer, 0, readBuffer.size, AudioRecord.READ_BLOCKING)
-                if (read == 0) continue
+                val read = recorder.read(readBuffer, 0, readBuffer.size, AudioRecord.READ_NON_BLOCKING)
+                if (read == 0) {
+                    delay(2L)
+                    continue
+                }
                 if (read < 0) {
                     if (!currentCoroutineContext().isActive) break
                     throw IllegalStateException("Microphone read failed with AudioRecord error " + read + ".")
@@ -144,7 +150,14 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
                         signalToNoiseDb = decision.snrDb
 
                         if (decision.active) {
-                            val feature = VoiceMfcc.extract(orderedFrame).lastOrNull()
+                            val feature = VoiceMfcc.extract(
+                                orderedFrame,
+                                precedingPcmSample = previousFramePreEmphasisSample
+                            ).lastOrNull()
+                            // Each new 400-sample window advances by 160 samples;
+                            // sample 159 is therefore the true sample immediately
+                            // before the next overlapping window.
+                            previousFramePreEmphasisSample = orderedFrame[159]
                             if (feature != null) {
                                 if (featureBuffer.isEmpty()) bufferStartFrame = featureFramesCaptured
                                 featureBuffer += feature
@@ -233,7 +246,7 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
                             signalToNoiseDb = signalToNoiseDb,
                             inputSampleRateHz = inputRate,
                             agcEnabled = effects.agcEnabled,
-                            activeMicrophones = VoiceAudioInput.describeActiveMicrophones(recorder)
+                            activeMicrophones = activeMicrophoneDescription
                         )
                     )
                 }
