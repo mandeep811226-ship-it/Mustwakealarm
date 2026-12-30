@@ -177,18 +177,10 @@ fun SpiritualPracticeFocusScreen(
     LaunchedEffect(practice.id, alarm.id, occurrenceId, voicePermissionGranted) {
         val manager = PracticeSessionManager(context)
         val existing = dao.getActiveSession(alarm.id, occurrenceId)?.takeIf { it.practiceId == practice.id && (occurrenceId == null || it.occurrenceId == null || it.occurrenceId == occurrenceId) }
-        val active = if (existing == null) {
-            // Always persist the deadline. Without microphone permission the
-            // voice-only practice cannot progress and must not expose a manual counter.
-            manager.startSession(alarm.id, practice.id, occurrenceId, alarm.spiritualNoDetectionTimeoutSeconds)
-        } else {
-            if (existing.state == "LISTENING") {
-                existing
-            } else {
-                manager.resume(existing.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
-                dao.getSession(existing.sessionId) ?: existing
-            }
-        }
+        val active = existing ?: manager.startSession(
+            alarm.id, practice.id, occurrenceId, alarm.spiritualNoDetectionTimeoutSeconds
+        )
+        // CREATED and re-ringing sessions wait for an explicit user action.
         session = active
         logDiagnostic("INFO", if (existing == null) "practice_session_created" else "practice_session_restored", "sessionId=${active.sessionId}; state=${active.state}; accepted=${active.acceptedRepetitions}; permission=$voicePermissionGranted")
         count = active.acceptedRepetitions
@@ -210,10 +202,12 @@ fun SpiritualPracticeFocusScreen(
         isListening = false
         val active = session ?: return@LaunchedEffect
         logDiagnostic("INFO", "dtw_recognition_effect_started", "permission=$voicePermissionGranted; complete=$complete; paused=$isPaused; foreground=$inForeground; retry=$retryNonce")
-        if (!voicePermissionGranted || complete || isPaused || !inForeground) {
+        if (!voicePermissionGranted || complete || isPaused || !inForeground || active.state != "LISTENING" || active.alarmRingingForNoDetection) {
             recognitionStatus = when {
                 !voicePermissionGranted -> "Microphone permission is required for on-device voice counting."
                 complete -> "Practice target reached."
+                active.alarmRingingForNoDetection -> "No Jaap detected. Alarm is ringing. Tap Resume Jaap."
+                active.state != "LISTENING" -> "Alarm is ringing. Tap Start Jaap when ready."
                 else -> "Voice recognition paused."
             }
             recognitionProvider = "On-device DTW"
@@ -233,9 +227,9 @@ fun SpiritualPracticeFocusScreen(
             }
             modelProgress = null
             recognitionProvider = "On-device DTW · positive + negative"
-            recognitionStatus = "Starting microphone with alarm playback active…"
+            recognitionStatus = "Starting microphone after alarm has been silenced…"
             isListening = true
-            logDiagnostic("INFO", "dtw_microphone_pipeline_start_requested", "positive_templates=${enrolledProfile.templates.size};negative_templates=${enrolledProfile.negativeTemplates.size};alarm_playback_expected=true")
+            logDiagnostic("INFO", "dtw_microphone_pipeline_start_requested", "positive_templates=${enrolledProfile.templates.size};negative_templates=${enrolledProfile.negativeTemplates.size};alarm_playback_expected=false")
             VoiceTemplateMicrophonePipeline(context).listen(
                 profile = enrolledProfile,
                 onLevel = { _ -> },
@@ -277,8 +271,8 @@ fun SpiritualPracticeFocusScreen(
         }
     }
 
-    LaunchedEffect(session?.sessionId, complete, isPaused) {
-        while (session != null && !complete && !isPaused) {
+    LaunchedEffect(session?.sessionId, session?.state, session?.alarmRingingForNoDetection, complete, isPaused) {
+        while (session != null && session?.state == "LISTENING" && session?.alarmRingingForNoDetection == false && !complete && !isPaused) {
             delay(1_000L)
             val now = System.currentTimeMillis()
             elapsedMillis = accumulatedMillis + (now - segmentStartedAt).coerceAtLeast(0L)
@@ -316,6 +310,8 @@ fun SpiritualPracticeFocusScreen(
                             !voicePermissionGranted -> "MICROPHONE ACCESS NEEDED"
                             isListening -> "LISTENING"
                             modelProgress != null -> "PREPARING ON-DEVICE DTW"
+                            session?.alarmRingingForNoDetection == true -> "ALARM RINGING · JAAP PAUSED"
+                            session?.state != "LISTENING" -> "READY TO START"
                             else -> "GETTING READY"
                         },
                         color = Color(0xFFB9D7C5),
@@ -452,38 +448,44 @@ fun SpiritualPracticeFocusScreen(
                     }
                 }
 
-                OutlinedButton(
+                val waitingForUserStart = session?.state != "LISTENING" || session?.alarmRingingForNoDetection == true
+                Button(
                     onClick = {
-                        val now = System.currentTimeMillis()
-                        logDiagnostic("INFO", if (!isPaused) "practice_pause_tapped" else "practice_resume_tapped", "count=$count; elapsedMillis=$elapsedMillis")
-                        if (!isPaused) {
-                            accumulatedMillis = elapsedMillis
-                            isPaused = true
-                            session?.let { current ->
-                                val updated = current.copy(state = "PAUSED", elapsedPracticeMillis = elapsedMillis, updatedAtMillis = now)
-                                session = updated
-                                scope.launch { dao.updateElapsedTimeAndState(current.sessionId, elapsedMillis, "PAUSED", now) }
-                                scope.launch { PracticeSessionManager(context).pause(current.sessionId) }
+                        val current = session ?: return@Button
+                        scope.launch {
+                            val started = PracticeSessionManager(context).beginListening(
+                                current.sessionId,
+                                alarm.spiritualNoDetectionTimeoutSeconds
+                            )
+                            if (started) {
+                                val latest = dao.getSession(current.sessionId) ?: return@launch
+                                session = latest
+                                accumulatedMillis = latest.elapsedPracticeMillis
+                                segmentStartedAt = System.currentTimeMillis()
+                                isPaused = false
+                                recognitionStatus = "Alarm silenced. Listening for your enrolled phrase."
+                                logDiagnostic("INFO", "practice_start_resume_button_succeeded", "count=" + latest.acceptedRepetitions + ";timeout=" + alarm.spiritualNoDetectionTimeoutSeconds)
+                                retryNonce++
+                            } else {
+                                val latest = dao.getSession(current.sessionId)
+                                if (latest != null) session = latest
+                                logDiagnostic("WARN", "practice_start_resume_button_rejected", "state_changed_before_transition=true")
                             }
-                            audioPlayer.pause()
-                        } else {
-                            segmentStartedAt = now
-                            isPaused = false
-                            session?.let { current ->
-                                session = current.copy(state = "LISTENING", updatedAtMillis = now)
-                                scope.launch {
-                                    dao.setSessionState(current.sessionId, "LISTENING", now)
-                                    if (voicePermissionGranted) PracticeSessionManager(context).resume(current.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
-                                }
-                            }
-                            audioPlayer.resume()
                         }
                     },
-                    modifier = Modifier.width(160.dp).height(52.dp),
-                    border = BorderStroke(1.dp, Color(0xFF6C6C66)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFF0D5A0))
+                    enabled = voicePermissionGranted && voiceTrained && !complete && session != null,
+                    modifier = Modifier.fillMaxWidth().height(58.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (session?.alarmRingingForNoDetection == true) Color(0xFFD6B36A) else Color(0xFF70B88C),
+                        contentColor = Color(0xFF10110F)
+                    )
                 ) {
-                    Text(if (isPaused) "RESUME" else "PAUSE", fontWeight = FontWeight.Bold)
+                    Icon(Icons.Default.Check, contentDescription = null)
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        if (session?.alarmRingingForNoDetection == true) "RESUME JAAP" else if (waitingForUserStart) "START JAAP" else "JAAP ACTIVE",
+                        fontWeight = FontWeight.Bold
+                    )
                 }
 
                 Text(
