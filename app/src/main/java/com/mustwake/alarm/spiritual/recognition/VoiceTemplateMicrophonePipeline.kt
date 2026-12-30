@@ -27,10 +27,9 @@ data class VoiceMicrophoneStats(
 )
 
 /**
- * Continuous offline phrase scanner. It searches for full templates while speech
- * is flowing, consumes matched frame ranges, and only uses 50% partial matching
- * when a speech burst naturally ends. This supports quick repeated Jaap without
- * waiting for a long silence after every repetition.
+ * Continuous offline phrase scanner. Full target templates can count during speech;
+ * partial matches at speech boundaries are diagnostics only and never count.
+ * Matched target ranges are consumed so separate rapid repetitions remain possible.
  */
 class VoiceTemplateMicrophonePipeline(private val context: Context) {
     suspend fun listen(
