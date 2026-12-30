@@ -30,7 +30,9 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
         onMatch: (StreamingVoiceTemplateDetector.Detection) -> Unit,
         onLevel: (Double) -> Unit = {},
         onStats: (VoiceMicrophoneStats) -> Unit = {},
-        onUtteranceEvaluated: (VoiceUtteranceEvaluation) -> Unit = {}
+        onUtteranceEvaluated: (VoiceUtteranceEvaluation) -> Unit = {},
+        onStarted: () -> Unit = {},
+        onStopped: () -> Unit = {}
     ): Nothing = withContext(Dispatchers.IO) {
         check(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             "Microphone permission is required."
@@ -76,8 +78,10 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
             check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                 "Android did not enter microphone recording state."
             }
+            onStarted()
             while (currentCoroutineContext().isActive) {
-                val read = recorder.read(readBuffer, 0, readBuffer.size)
+                val read = recorder.read(readBuffer, 0, readBuffer.size, AudioRecord.READ_BLOCKING)
+                if (read == 0) continue
                 check(read > 0) { "Microphone read failed with AudioRecord error " + read + "." }
                 var energy = 0.0
                 for (i in 0 until read) {
@@ -120,7 +124,7 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
                             }
                         } else if (utteranceFeatures.isNotEmpty()) {
                             silenceFrames++
-                            if (silenceFrames >= 25) {
+                            if (silenceFrames >= UTTERANCE_SILENCE_HOPS) {
                                 val evaluation = detector.evaluateUtterance(utteranceFeatures)
                                 evaluatedSegments++
                                 onUtteranceEvaluated(evaluation)
@@ -158,13 +162,19 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
             runCatching { recorder.stop() }
             runCatching { echoCanceler?.release() }
             runCatching { noiseSuppressor?.release() }
-            recorder.release()
+            runCatching { recorder.release() }
             detector.reset()
             ring.fill(0)
             orderedFrame.fill(0)
             utteranceFeatures.forEach { it.fill(0f) }
             utteranceFeatures.clear()
             readBuffer.fill(0)
+            onStopped()
         }
+    }
+
+    companion object {
+        // MFCC hop is 10 ms at 16 kHz; 18 quiet hops form a 180 ms phrase boundary.
+        const val UTTERANCE_SILENCE_HOPS = 18
     }
 }

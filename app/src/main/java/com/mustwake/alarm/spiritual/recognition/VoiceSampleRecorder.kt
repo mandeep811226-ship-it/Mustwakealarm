@@ -17,7 +17,7 @@ import kotlin.math.sqrt
  * are cleared before returning.
  */
 class VoiceSampleRecorder(private val context: Context) {
-    companion object { const val CAPTURE_ACTIVITY_RMS = 0.0015 }
+    companion object { const val CAPTURE_ACTIVITY_RMS = VoiceActivityGate.START_RMS }
     data class Progress(
         val fraction: Float,
         val level: Double,
@@ -74,6 +74,7 @@ class VoiceSampleRecorder(private val context: Context) {
         }
 
         val pcm = ShortArray(sampleCount)
+        val chunk = ShortArray(chunkSamples)
         var started = false
         var trimmed: ShortArray? = null
         try {
@@ -95,8 +96,6 @@ class VoiceSampleRecorder(private val context: Context) {
             var activeMeasuredSamples = 0L
             var sumSquares = 0.0
             var measuredSamples = 0L
-            val chunk = ShortArray(chunkSamples)
-
             while (offset < sampleCount) {
                 val requested = minOf(chunkSamples, sampleCount - offset)
                 val read = recorder.read(chunk, 0, requested, AudioRecord.READ_BLOCKING)
@@ -144,11 +143,9 @@ class VoiceSampleRecorder(private val context: Context) {
                     )
                 }
             }
-            chunk.fill(0)
-
             if (activeWindows < 8 || firstActiveSample < 0 || lastActiveSample <= firstActiveSample) {
                 throw IllegalStateException(
-                    "No clear microphone input was detected. Speak the full phrase during the 3-second capture and keep the phone closer."
+                    "No clear microphone input was detected during the " + (durationMillis / 1_000L) + "-second capture. Speak the complete phrase and keep the phone at a steady distance."
                 )
             }
 
@@ -184,6 +181,7 @@ class VoiceSampleRecorder(private val context: Context) {
             if (started) runCatching { recorder.stop() }
             recorder.release()
             pcm.fill(0)
+            chunk.fill(0)
             trimmed?.fill(0)
         }
     }

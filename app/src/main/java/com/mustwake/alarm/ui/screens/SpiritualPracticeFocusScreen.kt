@@ -56,6 +56,8 @@ import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import com.mustwake.alarm.spiritual.audio.SpiritualAudioPlayer
 import com.mustwake.alarm.spiritual.audio.PracticeAudioState
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.provider.Settings
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -65,6 +67,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.mustwake.alarm.spiritual.data.SpiritualPracticeEntity
 import com.mustwake.alarm.spiritual.data.PracticeSessionEntity
 import com.mustwake.alarm.spiritual.session.PracticeSessionManager
+import com.mustwake.alarm.service.AlarmScheduler
 import com.mustwake.alarm.spiritual.recognition.VoiceTemplateStore
 import com.mustwake.alarm.spiritual.recognition.VoiceTemplateMicrophonePipeline
 import kotlinx.coroutines.Dispatchers
@@ -111,7 +114,14 @@ fun SpiritualPracticeFocusScreen(
     var voicePermissionGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     var permissionDenied by remember { mutableStateOf(false) }
     var showVoiceEnrollment by remember { mutableStateOf(false) }
-    var voiceTrained by remember(practice.id) { mutableStateOf(VoiceTemplateStore(context).isTrained(practice.id)) }
+    var voiceTrained by remember(practice.id) { mutableStateOf(false) }
+    var micRms by remember { mutableStateOf(0.0) }
+    var micSamples by remember { mutableLongStateOf(0L) }
+    var micActivityWindows by remember { mutableLongStateOf(0L) }
+    var micFeatureFrames by remember { mutableLongStateOf(0L) }
+    var micUtterances by remember { mutableLongStateOf(0L) }
+    var lastUtteranceResult by remember { mutableStateOf("No phrase evaluated yet.") }
+    var resumeAudioAfterEnrollment by remember { mutableStateOf(false) }
     val microphonePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         voicePermissionGranted = granted
         permissionDenied = !granted
@@ -174,6 +184,29 @@ fun SpiritualPracticeFocusScreen(
         logDiagnostic("INFO", "audio_output_route_detected", audioRouteLabel)
     }
 
+    LaunchedEffect(practice.id) {
+        voiceTrained = withContext(Dispatchers.IO) { VoiceTemplateStore(context).isTrained(practice.id) }
+    }
+
+    DisposableEffect(session?.sessionId) {
+        val sessionId = session?.sessionId
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (sessionId == null || intent.getStringExtra(PracticeSessionManager.EXTRA_SESSION_ID) != sessionId) return
+                scope.launch {
+                    val latest = dao.getSession(sessionId)
+                    if (latest != null) {
+                        session = latest
+                        count = latest.acceptedRepetitions
+                        logDiagnostic("WARN", "microphone_stop_requested_by_rering_service", "state=${latest.state};rering=${latest.alarmRingingForNoDetection}")
+                    }
+                }
+            }
+        }
+        ContextCompat.registerReceiver(context, receiver, IntentFilter(com.mustwake.alarm.service.AlarmRingingService.ACTION_SPIRITUAL_MICROPHONE_STOP_REQUEST), ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+
     LaunchedEffect(practice.id, alarm.id, occurrenceId, voicePermissionGranted) {
         val manager = PracticeSessionManager(context)
         val existing = dao.getActiveSession(alarm.id, occurrenceId)?.takeIf { it.practiceId == practice.id && (occurrenceId == null || it.occurrenceId == null || it.occurrenceId == occurrenceId) }
@@ -198,7 +231,7 @@ fun SpiritualPracticeFocusScreen(
         // active until the practice reaches its explicit completion hand-off.
     }
 
-    LaunchedEffect(session?.sessionId, practice.id, voicePermissionGranted, complete, isPaused, inForeground, retryNonce) {
+    LaunchedEffect(session?.sessionId, session?.state, session?.alarmRingingForNoDetection, practice.id, voicePermissionGranted, complete, isPaused, inForeground, retryNonce) {
         isListening = false
         val active = session ?: return@LaunchedEffect
         logDiagnostic("INFO", "dtw_recognition_effect_started", "permission=$voicePermissionGranted; complete=$complete; paused=$isPaused; foreground=$inForeground; retry=$retryNonce")
@@ -229,11 +262,46 @@ fun SpiritualPracticeFocusScreen(
             modelProgress = null
             recognitionProvider = "On-device DTW · personal voice template"
             recognitionStatus = "Starting microphone after alarm has been silenced…"
-            isListening = true
-            logDiagnostic("INFO", "dtw_microphone_pipeline_start_requested", "voice_templates=${enrolledProfile.templates.size};optional_negative_templates=${enrolledProfile.negativeTemplates.size};alarm_playback_expected=false")
+            isListening = false
+            micRms = 0.0
+            micSamples = 0L
+            micActivityWindows = 0L
+            micFeatureFrames = 0L
+            micUtterances = 0L
+            lastUtteranceResult = "Microphone starting…"
+            logDiagnostic("INFO", "dtw_microphone_pipeline_start_requested", "voice_templates=${enrolledProfile.templates.size};speaker_verification=disabled;alarm_silence_acknowledged=true")
             VoiceTemplateMicrophonePipeline(context).listen(
                 profile = enrolledProfile,
-                onLevel = { _ -> },
+                onLevel = { level -> scope.launch(Dispatchers.Main.immediate) { micRms = level } },
+                onStats = { stats ->
+                    scope.launch(Dispatchers.Main.immediate) {
+                        micRms = stats.rmsLevel
+                        micSamples = stats.totalSamplesCaptured
+                        micActivityWindows = stats.audioActivityWindows
+                        micFeatureFrames = stats.featureFramesCaptured
+                        micUtterances = stats.utterancesEvaluated
+                    }
+                },
+                onUtteranceEvaluated = { evaluation ->
+                    scope.launch(Dispatchers.Main.immediate) {
+                        lastUtteranceResult = evaluation.reason + " · frames=" + evaluation.featureFrames +
+                            " · score=" + (if (evaluation.positiveScore.isFinite()) String.format(java.util.Locale.ROOT, "%.4f", evaluation.positiveScore) else "n/a")
+                        logDiagnostic(if (evaluation.accepted) "INFO" else "WARN", "dtw_utterance_evaluated", "reason=${evaluation.reason};accepted=${evaluation.accepted};frames=${evaluation.featureFrames};positive_score=${evaluation.positiveScore};speaker_verification=disabled")
+                    }
+                },
+                onStarted = {
+                    scope.launch(Dispatchers.Main.immediate) {
+                        isListening = true
+                        recognitionStatus = "Microphone active · speak the full phrase."
+                        logDiagnostic("INFO", "dtw_microphone_started", "audio_record_state=RECORDING")
+                    }
+                },
+                onStopped = {
+                    scope.launch(Dispatchers.Main.immediate) {
+                        isListening = false
+                        logDiagnostic("INFO", "dtw_microphone_stopped", "audio_record_released=true")
+                    }
+                },
                 onMatch = { match ->
                     logDiagnostic("INFO", "dtw_personal_voice_match", "voice_match_score=${match.score};optional_negative_score=${match.negativeScore};template=${match.templateIndex}")
                     scope.launch(Dispatchers.Main.immediate) {
@@ -260,6 +328,19 @@ fun SpiritualPracticeFocusScreen(
             isListening = false
             logDiagnostic("ERROR", "dtw_microphone_pipeline_failed", "${error::class.java.name}: ${error.message ?: "no message"}")
             recognitionStatus = "On-device DTW unavailable: ${error.message ?: "microphone or profile error"}. Tap Retry."
+        } finally {
+            isListening = false
+            val latest = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { dao.getSession(active.sessionId) }
+            if (latest?.alarmRingingForNoDetection == true) {
+                logDiagnostic("INFO", "microphone_stop_ack_sent", "recorder_released=true;session_id=${active.sessionId}")
+                runCatching {
+                    context.startService(Intent(context, com.mustwake.alarm.service.AlarmRingingService::class.java).apply {
+                        action = com.mustwake.alarm.service.AlarmRingingService.ACTION_SPIRITUAL_MICROPHONE_STOPPED_ACK
+                        putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarm.id)
+                        putExtra(PracticeSessionManager.EXTRA_SESSION_ID, active.sessionId)
+                    })
+                }.onFailure { logDiagnostic("ERROR", "microphone_stop_ack_dispatch_failed", it.toString()) }
+            }
         }
     }
 
@@ -378,14 +459,14 @@ fun SpiritualPracticeFocusScreen(
                         Text(practiceAudioStatus, color = if (practiceAudioPlaying) Color(0xFF9CD9B2) else Color(0xFFD6C28E), style = MaterialTheme.typography.bodySmall)
                         Text("Output: $audioRouteLabel", color = Color(0xFF9B9C94), style = MaterialTheme.typography.labelSmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedButton(onClick = { if (practiceAudioPlaying) audioPlayer.pause() else audioPlayer.resume() }) {
+                            OutlinedButton(enabled = !isListening, onClick = { if (practiceAudioPlaying) audioPlayer.pause() else audioPlayer.resume() }) {
                                 Text(if (practiceAudioPlaying) "Pause audio" else "Resume audio")
                             }
                             OutlinedButton(onClick = {
                                 practiceAudioStatus = "Replaying practice audio…"
                                 runCatching { audioPlayer.play(Uri.parse(practice.audioUri)) }
                                     .onFailure { practiceAudioStatus = "Practice audio error: ${it.message ?: "could not play"}" }
-                            }) { Text("Replay") }
+                            }, enabled = !isListening) { Text("Replay") }
                         }
                     }
                 }
@@ -417,9 +498,14 @@ fun SpiritualPracticeFocusScreen(
                     modelProgress?.let {
                         Text(it, color = Color(0xFFB6B0A2), style = MaterialTheme.typography.labelSmall)
                     }
+                    if (isListening || micSamples > 0L) {
+                        Text("Mic RMS: " + String.format(java.util.Locale.ROOT, "%.4f", micRms) + " · samples: " + micSamples, style = MaterialTheme.typography.labelSmall, color = Color(0xFFB6B0A2))
+                        Text("Activity windows: $micActivityWindows · MFCC frames: $micFeatureFrames · phrase evaluations: $micUtterances", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB6B0A2))
+                        Text("Last phrase check: $lastUtteranceResult", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD6C28E))
+                    }
                     if (!voiceTrained) {
                         OutlinedButton(
-                            onClick = { showVoiceEnrollment = true },
+                            onClick = { resumeAudioAfterEnrollment = practiceAudioPlaying; if (practiceAudioPlaying) audioPlayer.pause(); showVoiceEnrollment = true },
                             border = BorderStroke(1.dp, Color(0xFF5B5139)),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFE0C17B))
                         ) { Text("Train my voice (offline)") }
@@ -464,6 +550,7 @@ fun SpiritualPracticeFocusScreen(
                                 session = latest
                                 accumulatedMillis = latest.elapsedPracticeMillis
                                 segmentStartedAt = System.currentTimeMillis()
+                                audioPlayer.pause()
                                 isPaused = false
                                 recognitionStatus = "Alarm silenced. Listening for your enrolled phrase."
                                 logDiagnostic("INFO", "practice_start_resume_button_succeeded", "count=" + latest.acceptedRepetitions + ";timeout=" + alarm.spiritualNoDetectionTimeoutSeconds)
@@ -471,7 +558,8 @@ fun SpiritualPracticeFocusScreen(
                             } else {
                                 val latest = dao.getSession(current.sessionId)
                                 if (latest != null) session = latest
-                                logDiagnostic("WARN", "practice_start_resume_button_rejected", "state_changed_before_transition=true")
+                                recognitionStatus = "Could not confirm that the alarm is silent. Microphone was not started. Wait for the alarm state to settle, then retry."
+                                logDiagnostic("WARN", "practice_start_resume_button_rejected", "state_changed_before_transition=true;microphone_started=false")
                             }
                         }
                     },
@@ -527,11 +615,14 @@ fun SpiritualPracticeFocusScreen(
             practiceId = practice.id,
             practiceName = practice.name,
             onSaved = {
-                voiceTrained = VoiceTemplateStore(context).isTrained(practice.id)
                 showVoiceEnrollment = false
-                retryNonce++
+                scope.launch {
+                    voiceTrained = withContext(Dispatchers.IO) { VoiceTemplateStore(context).isTrained(practice.id) }
+                    if (resumeAudioAfterEnrollment) audioPlayer.resume()
+                    retryNonce++
+                }
             },
-            onDismiss = { showVoiceEnrollment = false }
+            onDismiss = { showVoiceEnrollment = false; if (resumeAudioAfterEnrollment) audioPlayer.resume() }
         )
     }
 }

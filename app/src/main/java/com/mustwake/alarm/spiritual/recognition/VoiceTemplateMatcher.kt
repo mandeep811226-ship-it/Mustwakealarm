@@ -135,8 +135,10 @@ object VoiceMfcc {
 class SubsequenceDtwMatcher(
     private val templates: List<List<FloatArray>>,
     private val threshold: Double,
-    private val maxWarpRatio: Double = 2.0
+    private val maxWarpRatio: Double = DEFAULT_MAX_WARP_RATIO
 ) {
+    companion object { const val DEFAULT_MAX_WARP_RATIO = 2.0 }
+
     init {
         require(templates.isNotEmpty() && templates.all { it.size >= 5 }) { "DTW needs at least one template with 5 or more feature frames." }
         require(threshold > 0.0 && threshold.isFinite()) { "DTW threshold must be finite and greater than zero." }
@@ -170,6 +172,8 @@ class SubsequenceDtwMatcher(
         var prevCost = DoubleArray(m + 1) { Double.POSITIVE_INFINITY }
         var prevLen = IntArray(m + 1)
         var prevDir = IntArray(m + 1)
+        var prevSteps = IntArray(m + 1)
+        var currSteps = IntArray(m + 1)
         var currCost = DoubleArray(m + 1) { Double.POSITIVE_INFINITY }
         var currLen = IntArray(m + 1)
         var currDir = IntArray(m + 1)
@@ -177,56 +181,87 @@ class SubsequenceDtwMatcher(
         for (i in 1..n) {
             currCost.fill(Double.POSITIVE_INFINITY)
             currLen.fill(0)
+            currDir.fill(0)
+            currSteps.fill(0)
             for (j in 1..m) {
                 val local = cosineDistance(template[i - 1], stream[j - 1])
                 var chosenCost = Double.POSITIVE_INFINITY
                 var chosenLen = 0
                 var chosenDir = 0
+                var chosenSteps = 0
 
                 // A fresh subsequence may begin at any stream frame on template row 1.
                 if (i == 1) {
                     chosenCost = local
                     chosenLen = 1
                     chosenDir = 1
+                    chosenSteps = 1
                 } else {
                     // Diagonal consumes a template and stream frame.
                     if (prevCost[j - 1].isFinite() && prevLen[j - 1] < maxLength) {
-                        chosenCost = prevCost[j - 1] + local
-                        chosenLen = prevLen[j - 1] + 1
-                        chosenDir = 1
+                        val candidateCost = prevCost[j - 1] + local
+                        val candidateSteps = prevSteps[j - 1] + 1
+                        if (candidateSteps > 0 && candidateCost / candidateSteps <
+                            (if (chosenSteps > 0) chosenCost / chosenSteps else Double.POSITIVE_INFINITY)
+                        ) {
+                            chosenCost = candidateCost
+                            chosenLen = prevLen[j - 1] + 1
+                            chosenDir = 1
+                            chosenSteps = candidateSteps
+                        }
                     }
                     // Vertical consumes a template frame without consuming stream time.
                     // It is allowed only after a non-vertical move (slope guard).
                     if (prevCost[j].isFinite() && prevLen[j] < maxLength && prevDir[j] != 2) {
-                        val c = prevCost[j] + local
-                        if (c < chosenCost) { chosenCost = c; chosenLen = prevLen[j]; chosenDir = 2 }
+                        val candidateCost = prevCost[j] + local
+                        val candidateSteps = prevSteps[j] + 1
+                        if (candidateSteps > 0 && candidateCost / candidateSteps <
+                            (if (chosenSteps > 0) chosenCost / chosenSteps else Double.POSITIVE_INFINITY)
+                        ) {
+                            chosenCost = candidateCost
+                            chosenLen = prevLen[j]
+                            chosenDir = 2
+                            chosenSteps = candidateSteps
+                        }
                     }
                     // Horizontal consumes stream time without advancing the template.
                     if (currCost[j - 1].isFinite() && currLen[j - 1] < maxLength && currDir[j - 1] != 3) {
-                        val c = currCost[j - 1] + local
-                        if (c < chosenCost) { chosenCost = c; chosenLen = currLen[j - 1] + 1; chosenDir = 3 }
+                        val candidateCost = currCost[j - 1] + local
+                        val candidateSteps = currSteps[j - 1] + 1
+                        if (candidateSteps > 0 && candidateCost / candidateSteps <
+                            (if (chosenSteps > 0) chosenCost / chosenSteps else Double.POSITIVE_INFINITY)
+                        ) {
+                            chosenCost = candidateCost
+                            chosenLen = currLen[j - 1] + 1
+                            chosenDir = 3
+                            chosenSteps = candidateSteps
+                        }
                     }
                 }
                 if (chosenLen in minLength..maxLength) {
                     currCost[j] = chosenCost
                     currLen[j] = chosenLen
                     currDir[j] = chosenDir
+                    currSteps[j] = chosenSteps
                 } else if (chosenLen > 0 && i < n && chosenLen <= maxLength) {
                     currCost[j] = chosenCost
                     currLen[j] = chosenLen
                     currDir[j] = chosenDir
+                    currSteps[j] = chosenSteps
                 }
             }
             val costSwap = prevCost; prevCost = currCost; currCost = costSwap
             val lenSwap = prevLen; prevLen = currLen; currLen = lenSwap
             val dirSwap = prevDir; prevDir = currDir; currDir = dirSwap
+            val stepsSwap = prevSteps; prevSteps = currSteps; currSteps = stepsSwap
         }
 
         var best = Double.POSITIVE_INFINITY
         for (j in 1..m) {
-            val length = prevLen[j]
-            if (length in minLength..maxLength && prevCost[j].isFinite()) {
-                best = minOf(best, prevCost[j] / length)
+            val consumedFrames = prevLen[j]
+            val pathSteps = prevSteps[j]
+            if (consumedFrames in minLength..maxLength && pathSteps > 0 && prevCost[j].isFinite()) {
+                best = minOf(best, prevCost[j] / pathSteps)
             }
         }
         return best

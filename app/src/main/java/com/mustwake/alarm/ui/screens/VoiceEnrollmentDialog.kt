@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
@@ -24,6 +27,7 @@ import com.mustwake.alarm.spiritual.recognition.SubsequenceDtwMatcher
 import com.mustwake.alarm.spiritual.recognition.VoiceActivityGate
 import com.mustwake.alarm.spiritual.recognition.VoiceSampleRecorder
 import com.mustwake.alarm.spiritual.recognition.VoiceTemplateStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -124,6 +128,7 @@ fun VoiceEnrollmentDialog(
                         "; voiced_duration_ms=" + captured.voicedDurationMillis
                 )
             } catch (failure: Throwable) {
+                if (failure is CancellationException) throw failure
                 capturing = false
                 capturePreparing = false
                 val rawReason = failure.message ?: "No error message was provided."
@@ -181,18 +186,21 @@ fun VoiceEnrollmentDialog(
                         "; leave_one_out_scores=" + calibration.second.joinToString(",") { String.format(Locale.ROOT, "%.6f", it) }
                 )
                 val threshold = calibration.first
-                store.save(
-                    VoiceTemplateStore.Profile(
-                        practiceId = practiceId,
-                        threshold = threshold,
-                        templates = positiveSamples,
-                        negativeThreshold = threshold * 2.0,
-                        negativeTemplates = emptyList()
+                phase = "profile_save_and_read_back"
+                val loadResult = withContext(Dispatchers.IO) {
+                    store.save(
+                        VoiceTemplateStore.Profile(
+                            practiceId = practiceId,
+                            threshold = threshold,
+                            templates = positiveSamples,
+                            negativeThreshold = threshold * 2.0,
+                            negativeTemplates = emptyList()
+                        )
                     )
-                )
+                    store.loadDetailed(practiceId)
+                }
 
                 phase = "read_back_verification"
-                val loadResult = store.loadDetailed(practiceId)
                 val saved = loadResult.profile
                     ?: throw IllegalStateException("Profile read-back failed: " + (loadResult.failureReason ?: "unknown profile validation error."))
                 if (saved.templates.size != positiveSamples.size) {
@@ -205,11 +213,12 @@ fun VoiceEnrollmentDialog(
                     details = "practice_id=" + practiceId +
                         "; sample_count=" + saved.templates.size +
                         "; threshold=" + String.format(Locale.ROOT, "%.6f", saved.threshold) +
-                        "; format_version=3"
+                        "; format_version=4"
                 )
                 status = "Your voice profile is saved and verified on this device."
                 onSaved()
             } catch (failure: Throwable) {
+                if (failure is CancellationException) throw failure
                 val reason = failure.message ?: "No error message was provided."
                 val stackSummary = failure.stackTrace.take(3).joinToString(" ← ") { it.className.substringAfterLast(".") + "." + it.methodName + ":" + it.lineNumber }
                 error = reason + if (stackSummary.isNotBlank()) " · " + stackSummary else ""
@@ -239,7 +248,7 @@ fun VoiceEnrollmentDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text("Train voice · " + practiceName) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     "On-device enrollment. Raw recordings are discarded after MFCC extraction. Only derived voice features are saved locally.",
                     style = MaterialTheme.typography.bodySmall
@@ -324,7 +333,7 @@ private fun calibrateVoiceSamples(samples: List<List<FloatArray>>): Pair<Double,
     val scores = samples.indices.map { index ->
         val otherSamples = samples.filterIndexed { sampleIndex, _ -> sampleIndex != index }
         val result = try {
-            SubsequenceDtwMatcher(otherSamples, threshold = 2.0, maxWarpRatio = 3.0).score(samples[index])
+            SubsequenceDtwMatcher(otherSamples, threshold = 2.0).score(samples[index])
         } catch (failure: IllegalArgumentException) {
             throw IllegalStateException(
                 "Could not compare sample " + (index + 1) + ": " + (failure.message ?: "invalid voice feature data."),

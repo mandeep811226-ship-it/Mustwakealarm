@@ -184,7 +184,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                                     "; accepted=" + evaluation.accepted +
                                     "; feature_frames=" + evaluation.featureFrames +
                                     "; positive_score=" + evaluation.positiveScore +
-                                    "; negative_score=" + evaluation.negativeScore
+                                    "; speaker_verification=disabled
                             )
                         }
                     },
@@ -199,7 +199,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                             status = "Live match " + count + " detected. Keep speaking naturally or press Stop."
                             log("live_voice_match_accepted", "match_number=" + count +
                                 "; positive_score=" + match.score +
-                                "; negative_score=" + match.negativeScore +
+                                "; speaker_verification=disabled +
                                 "; template_index=" + match.templateIndex)
                         }
                     }
@@ -256,24 +256,13 @@ fun TestLabScreen(onBack: () -> Unit) {
                 val positive = withContext(Dispatchers.Default) {
                     SubsequenceDtwMatcher(activeProfile.templates, activeProfile.threshold).score(captured.features)
                 }
-                val negative = if (activeProfile.negativeTemplates.isNotEmpty()) {
-                    withContext(Dispatchers.Default) {
-                        SubsequenceDtwMatcher(activeProfile.negativeTemplates, activeProfile.negativeThreshold).score(captured.features)
-                    }
-                } else null
-                val accepted = positive.accepted && negative?.accepted != true
+                val accepted = positive.accepted
                 lastScore = if (positive.score.isFinite()) String.format(Locale.ROOT, "%.4f", positive.score) else "No finite score"
-                lastNegativeScore = when {
-                    negative == null -> "Not used (single-speaker profile)"
-                    negative.score.isFinite() -> String.format(Locale.ROOT, "%.4f", negative.score)
-                    else -> "No finite score"
-                }
+                lastNegativeScore = "Not used — phrase matching only"
                 lastEvaluation = if (accepted) {
                     "TEST CLIP MATCHED · " + captured.features.size + " MFCC frames captured."
-                } else if (negative?.accepted == true) {
-                    "TEST CLIP REJECTED · matched an optional negative profile."
                 } else {
-                    "TEST CLIP NOT MATCHED · audio was captured, but it did not meet the voice threshold."
+                    "TEST CLIP NOT MATCHED · audio was captured, but it did not meet the phrase threshold."
                 }
                 status = "Test clip completed · sound activity " + captured.activeWindows +
                     "/" + captured.totalWindows + " windows · captured " + captured.voicedDurationMillis + " ms of sound activity."
@@ -287,9 +276,10 @@ fun TestLabScreen(onBack: () -> Unit) {
                     "; peak=" + captured.peakLevel +
                     "; clipped_percent=" + captured.clippedPercent +
                     "; positive_score=" + positive.score +
-                    "; negative_score=" + (negative?.score ?: "not_used"))
+                    "; speaker_verification=disabled)
             } catch (failure: Throwable) {
                 capturePreparing = false
+                if (failure is CancellationException) throw failure
                 error = failure.message ?: "Test clip recording failed."
                 status = "Test clip was not evaluated."
                 log("test_clip_capture_failed", "error_type=" + failure.javaClass.simpleName +
@@ -339,7 +329,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                     Text("Enrollment profile", style = MaterialTheme.typography.titleMedium)
                     Text(profileMessage)
                     Text(
-                        "Single-speaker profile: your voice samples are required. Other speakers are not guaranteed to be rejected.",
+                        "Phrase-template matching only. No speaker-identity check is performed; anyone saying a sufficiently similar phrase may match.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     OutlinedButton(
@@ -419,7 +409,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                     Text("Results", style = MaterialTheme.typography.titleMedium)
                     Text("Live matches: " + count, style = MaterialTheme.typography.headlineMedium)
                     Text("Positive DTW score: " + lastScore)
-                    Text("Negative DTW score: " + lastNegativeScore)
+                    Text("Speaker verification: disabled · phrase-template matching only")
                     Text("Last evaluation: " + lastEvaluation)
                     Text(status)
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -446,17 +436,13 @@ private fun evaluationLabel(evaluation: VoiceUtteranceEvaluation): String {
     val positive = if (evaluation.positiveScore.isFinite()) {
         String.format(Locale.ROOT, "%.4f", evaluation.positiveScore)
     } else "not available"
-    val negative = if (evaluation.negativeScore.isFinite()) {
-        String.format(Locale.ROOT, "%.4f", evaluation.negativeScore)
-    } else "not used"
     val reason = when (evaluation.reason) {
         "MATCHED" -> "MATCH ACCEPTED"
         "NO_POSITIVE_MATCH" -> "Sound found, but phrase did not match your profile"
-        "NEGATIVE_TEMPLATE_REJECTED" -> "Rejected by optional negative-speaker profile"
         "TOO_SHORT" -> "Utterance too short to evaluate"
         "DEBOUNCED" -> "Duplicate match suppressed by debounce"
         else -> evaluation.reason
     }
     return reason + " · frames " + evaluation.featureFrames +
-        " · positive " + positive + " · negative " + negative
+        " · positive " + positive + " · speaker verification disabled"
 }
