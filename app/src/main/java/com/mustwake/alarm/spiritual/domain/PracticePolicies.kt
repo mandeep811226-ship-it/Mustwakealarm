@@ -29,11 +29,11 @@ data class PracticeProgress(
 
 object NoDetectionTimeoutPolicy {
     const val DEFAULT_TIMEOUT_MILLIS: Long = 15_000L
-    val supportedPresetsMillis: Set<Long> = setOf(10_000L, 15_000L, 20_000L)
+    val supportedPresetsMillis: Set<Long> = setOf(15_000L, 20_000L, 25_000L)
 
     fun deadlineAfter(lastValidDetectionAtMillis: Long?, sessionStartedAtMillis: Long, timeoutMillis: Long): Long {
         require(timeoutMillis in supportedPresetsMillis) {
-            "Timeout must be one of the supported 10, 15 or 20 second presets"
+            "Timeout must be one of the supported 15, 20 or 25 second presets"
         }
         return (lastValidDetectionAtMillis ?: sessionStartedAtMillis) + timeoutMillis
     }
