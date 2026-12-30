@@ -530,37 +530,3 @@ fun SpiritualPracticeFocusScreen(
     }
 }
 
-private fun recognitionProfileFor(
-    practiceId: String,
-    displayText: String,
-    languageTag: String
-): PhraseRecognitionProfile? {
-    val phrases = when {
-        practiceId.contains("waheguru_simran") -> setOf(
-            "ਵਾਹਿਗੁਰੂ", "ਵਾਹਿਗੁਰੂ ਜੀ", "ਵਾਹੇਗੁਰੂ", "वाहेगुरु", "वाहिगुरु",
-            "waheguru", "wahe guru", "waheguru ji"
-        )
-        practiceId.contains("satnam_waheguru") -> setOf(
-            "ਸਤਿਨਾਮ ਵਾਹਿਗੁਰੂ", "ਸਤ ਨਾਮ ਵਾਹਿਗੁਰੂ",
-            "सतनाम वाहेगुरु", "satnam waheguru"
-        )
-        practiceId.contains("mool_mantar") -> setOf(
-            displayText,
-            "ੴ ਸਤਿ ਨਾਮੁ ਕਰਤਾ ਪੁਰਖੁ ਨਿਰਭਉ ਨਿਰਵੈਰੁ ਅਕਾਲ ਮੂਰਤਿ ਅਜੂਨੀ ਸੈਭੰ ਗੁਰ ਪ੍ਰਸਾਦਿ",
-            "ਇੱਕ ਓਅੰਕਾਰ ਸਤਿ ਨਾਮੁ ਕਰਤਾ ਪੁਰਖੁ ਨਿਰਭਉ ਨਿਰਵੈਰੁ ਅਕਾਲ ਮੂਰਤਿ ਅਜੂਨੀ ਸੈਭੰ ਗੁਰ ਪ੍ਰਸਾਦਿ",
-            "ik onkar satnam karta purakh nirbhau nirvair akal moorat ajooni saibhang gurprasad"
-        )
-        // A custom practice accepts exactly the phrase the user typed.
-        practiceId.startsWith("custom.") && PhraseNormalizer.normalize(displayText).isNotBlank() -> setOf(displayText)
-        else -> return null
-    }
-    return PhraseRecognitionProfile(
-        id = "practice:$practiceId",
-        languageTag = when (languageTag.lowercase()) {
-            "pa", "pa-in" -> "pa-IN"
-            "hi", "hi-in" -> "hi-IN"
-            else -> languageTag.ifBlank { "pa-IN" }
-        },
-        acceptedPhrases = phrases
-    )
-}
