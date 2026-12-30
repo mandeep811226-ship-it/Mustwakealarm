@@ -38,7 +38,6 @@ import com.mustwake.alarm.data.Difficulty
 import com.mustwake.alarm.data.MissionType
 import com.mustwake.alarm.data.QuizBank
 import com.mustwake.alarm.spiritual.data.SpiritualPracticeEntity
-import com.mustwake.alarm.spiritual.recognition.WhisperModelManager
 import com.mustwake.alarm.ui.theme.*
 import java.util.Calendar
 import kotlin.math.roundToInt
@@ -60,13 +59,8 @@ fun EditAlarmScreen(
     var microphoneGranted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
     }
-    var whisperReady by remember { mutableStateOf(false) }
-    var whisperRetryKey by remember { mutableIntStateOf(0) }
-    var whisperSetupStatus by remember { mutableStateOf("Prepare offline voice recognition before saving this alarm.") }
-    var whisperDownloadProgress by remember { mutableStateOf<String?>(null) }
     val microphonePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         microphoneGranted = granted
-        whisperSetupStatus = if (granted) "Microphone permission granted." else "Microphone permission is required for voice-verified practice."
     }
     val timePickerState = rememberTimePickerState(
         initialHour = existingAlarm?.hour ?: initialCal.get(Calendar.HOUR_OF_DAY),
@@ -118,40 +112,6 @@ fun EditAlarmScreen(
     var spiritualPracticeId by remember { mutableStateOf(existingAlarm?.spiritualPracticeId) }
     var spiritualTimeoutSeconds by remember { mutableIntStateOf(existingAlarm?.spiritualNoDetectionTimeoutSeconds ?: 15) }
 
-    val whisperModelManager = remember { WhisperModelManager(context) }
-    val whisperScope = rememberCoroutineScope()
-    LaunchedEffect(wakeMethod) {
-        if (wakeMethod == "SPIRITUAL") {
-            whisperSetupStatus = "Checking whether the shared offline Whisper model is ready…"
-            whisperReady = withContext(kotlinx.coroutines.Dispatchers.IO) { whisperModelManager.isModelReady() }
-            whisperSetupStatus = if (whisperReady) "Offline Whisper model verified and ready."
-                else "Whisper model is not downloaded. Tap Download & verify."
-        } else {
-            whisperReady = false
-            whisperDownloadProgress = null
-        }
-    }
-    fun downloadWhisperModel() {
-        whisperScope.launch {
-            whisperReady = false
-            whisperSetupStatus = "Downloading offline Whisper Tiny model…"
-            try {
-                withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    whisperModelManager.download { downloaded, total ->
-                        whisperDownloadProgress = if (total != null && total > 0L) {
-                            "Model download: " + (downloaded * 100L / total).coerceIn(0L, 100L) + "%"
-                        } else "Downloaded " + downloaded / (1024L * 1024L) + " MB"
-                    }
-                }
-                whisperReady = withContext(kotlinx.coroutines.Dispatchers.IO) { whisperModelManager.isModelReady() }
-                check(whisperReady) { "Model SHA-256 verification failed." }
-                whisperSetupStatus = "Offline Whisper model downloaded, verified and ready."
-            } catch (error: Throwable) {
-                if (error is kotlinx.coroutines.CancellationException) throw error
-                whisperSetupStatus = "Whisper download failed: " + (error.message ?: "unknown error")
-            }
-        }
-    }
     var practiceMenuExpanded by remember { mutableStateOf(false) }
 
     var sampleRefreshKey by remember { mutableIntStateOf(0) }
@@ -256,7 +216,7 @@ fun EditAlarmScreen(
                         )
                     }
                     TextButton(
-                        enabled = wakeMethod != "SPIRITUAL" || (availablePractices.any { it.id == spiritualPracticeId } && microphoneGranted && whisperReady),
+                        enabled = wakeMethod != "SPIRITUAL" || (availablePractices.any { it.id == spiritualPracticeId } && microphoneGranted),
                         onClick = { onSave(buildDraftAlarm()) }
                     ) {
                         Text(
@@ -308,17 +268,9 @@ fun EditAlarmScreen(
                                 }
                             }
                         }
-                        Text("Voice-verified Simran requires microphone access and the offline Whisper model. Complete setup before saving this alarm.", color = TextSecondary, fontSize = 12.sp)
-                        Text(whisperSetupStatus, color = if (whisperReady && microphoneGranted) MintSuccess else WarmAmber, fontSize = 12.sp)
-                        whisperDownloadProgress?.let { Text(it, color = TextSecondary, fontSize = 11.sp) }
-                        Button(
-                            onClick = { downloadWhisperModel() },
-                            enabled = !whisperReady && whisperDownloadProgress == null,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (whisperReady) "Whisper model verified" else "Download & verify Whisper model") }
-                        if (whisperDownloadProgress != null) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        if (!whisperReady && whisperSetupStatus.contains("failed", ignoreCase = true)) {
-                            OutlinedButton(onClick = { downloadWhisperModel() }) { Text("Retry Whisper download") }
+                        Text("On-device voice matching uses your locally enrolled voice profile. No Whisper model or network download is required.", color = TextSecondary, fontSize = 12.sp)
+                        if (microphoneGranted) {
+                            Text("Microphone permission granted. Enrol your voice in the Spiritual Practice screen before the alarm rings.", color = MintSuccess, fontSize = 12.sp)
                         }
                         if (!microphoneGranted) {
                             OutlinedButton(onClick = { microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
@@ -327,7 +279,7 @@ fun EditAlarmScreen(
                         }
                         Text("No-detection timeout", color = TextPrimary, fontWeight = FontWeight.SemiBold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(10, 15, 20).forEach { seconds ->
+                            listOf(15, 20, 25).forEach { seconds ->
                                 FilterChip(
                                     selected = spiritualTimeoutSeconds == seconds,
                                     onClick = { spiritualTimeoutSeconds = seconds },
