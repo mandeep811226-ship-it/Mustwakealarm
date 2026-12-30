@@ -90,7 +90,7 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
             onMatch(
                 StreamingVoiceTemplateDetector.Detection(
                     score = evaluation.positiveScore,
-                    negativeScore = Double.POSITIVE_INFINITY,
+                    negativeScore = evaluation.negativeScore,
                     templateIndex = evaluation.templateIndex,
                     frameIndex = evaluation.matchEndFrameExclusive,
                     startFrame = evaluation.matchStartFrame,
