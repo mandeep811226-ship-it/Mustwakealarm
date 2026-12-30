@@ -561,6 +561,13 @@ fun SpiritualPracticeFocusScreen(
                     }
                 }
 
+                Text(
+                    "Alarm audio should play before Jaap starts. START JAAP pauses it while the microphone listens; if no valid full phrase is accepted within " +
+                        alarm.spiritualNoDetectionTimeoutSeconds + " seconds, the alarm rings again.",
+                    color = Color(0xFF9B9C94),
+                    style = MaterialTheme.typography.bodySmall
+                )
+
                 val waitingForUserStart = session?.state != "LISTENING" || session?.alarmRingingForNoDetection == true
                 if (waitingForUserStart) {
                     Button(
