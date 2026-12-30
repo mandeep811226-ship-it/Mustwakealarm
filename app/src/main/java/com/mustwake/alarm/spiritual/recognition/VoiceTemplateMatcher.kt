@@ -172,7 +172,15 @@ class SubsequenceDtwMatcher(
         val score: Double,
         val templateIndex: Int,
         val templateCoverage: Double = 1.0,
-        val supportingTemplates: Int = 0
+        val supportingTemplates: Int = 0,
+        val streamStartFrame: Int = -1,
+        val streamEndFrameExclusive: Int = -1
+    )
+
+    private data class WindowDistance(
+        val score: Double,
+        val startFrame: Int,
+        val endFrameExclusive: Int
     )
 
     private data class CandidateWindow(
@@ -218,26 +226,36 @@ class SubsequenceDtwMatcher(
         }) { "DTW input frames contain invalid dimensions or non-finite values." }
         if (stream.isEmpty()) return Match(false, Double.POSITIVE_INFINITY, -1, 0.0, 0)
 
-        val bestByTemplate = DoubleArray(templates.size) { Double.POSITIVE_INFINITY }
+        val bestByTemplate = arrayOfNulls<WindowDistance>(templates.size)
         val coverageByTemplate = DoubleArray(templates.size)
-        candidateWindows.forEach { candidate ->
-            val value = constrainedSubsequenceDistance(candidate.frames, stream)
-            val index = candidate.originalTemplateIndex
-            if (value < bestByTemplate[index]) {
-                bestByTemplate[index] = value
-                coverageByTemplate[index] = candidate.coverage
+        candidateWindows
+            .filter { it.coverage + 1e-9 >= minimumTemplateCoverage }
+            .forEach { candidate ->
+                val value = constrainedSubsequenceDistance(candidate.frames, stream)
+                val index = candidate.originalTemplateIndex
+                if (bestByTemplate[index] == null || value.score < bestByTemplate[index]!!.score) {
+                    bestByTemplate[index] = value
+                    coverageByTemplate[index] = candidate.coverage
+                }
             }
-        }
 
-        val ranked = bestByTemplate.indices.sortedBy { bestByTemplate[it] }
+        val ranked = bestByTemplate.indices
+            .filter { bestByTemplate[it] != null }
+            .sortedBy { bestByTemplate[it]!!.score }
         val quorum = if (templates.size == 1) 1
             else kotlin.math.ceil(templates.size * 0.25).toInt().coerceAtLeast(2).coerceAtMost(templates.size)
         val supporting = ranked.take(quorum)
-        val score = supporting.maxOfOrNull { bestByTemplate[it] } ?: Double.POSITIVE_INFINITY
+        val score = supporting.maxOfOrNull { bestByTemplate[it]!!.score } ?: Double.POSITIVE_INFINITY
         val bestIndex = supporting.firstOrNull() ?: -1
-        val supportingCount = bestByTemplate.count { it.isFinite() && it <= threshold }
+        val supportingCount = bestByTemplate.count { it != null && it.score <= threshold }
         val coverage = if (bestIndex >= 0) coverageByTemplate[bestIndex] else 0.0
-        return Match(score <= threshold, score, bestIndex, coverage, supportingCount)
+        val starts = supporting.map { bestByTemplate[it]!!.startFrame }.sorted()
+        val ends = supporting.map { bestByTemplate[it]!!.endFrameExclusive }.sorted()
+        val middle = starts.size / 2
+        val matchedStart = starts.getOrNull(middle) ?: -1
+        val matchedEnd = ends.getOrNull(middle) ?: -1
+        val accepted = score <= threshold && supporting.size == quorum
+        return Match(accepted, score, bestIndex, coverage, supportingCount, matchedStart, matchedEnd)
     }
 
     private fun buildCandidateWindows(
@@ -278,12 +296,12 @@ class SubsequenceDtwMatcher(
     private fun constrainedSubsequenceDistance(
         template: List<FloatArray>,
         stream: List<FloatArray>
-    ): Double {
+    ): WindowDistance {
         val n = template.size
         val m = stream.size
         val minLength = kotlin.math.ceil(n / maxWarpRatio).toInt().coerceAtLeast(1)
         val maxLength = kotlin.math.floor(n * maxWarpRatio).toInt()
-        if (m < minLength) return Double.POSITIVE_INFINITY
+        if (m < minLength) return WindowDistance(Double.POSITIVE_INFINITY, -1, -1)
 
         var prevCost = DoubleArray(m + 1) { Double.POSITIVE_INFINITY }
         var prevLen = IntArray(m + 1)
@@ -385,14 +403,21 @@ class SubsequenceDtwMatcher(
         }
 
         var best = Double.POSITIVE_INFINITY
+        var bestStart = -1
+        var bestEnd = -1
         for (j in 1..m) {
             val consumedFrames = prevLen[j]
             val pathSteps = prevSteps[j]
             if (consumedFrames in minLength..maxLength && pathSteps > 0 && prevCost[j].isFinite()) {
-                best = minOf(best, prevCost[j] / pathSteps)
+                val candidate = prevCost[j] / pathSteps
+                if (candidate < best) {
+                    best = candidate
+                    bestStart = j - consumedFrames
+                    bestEnd = j
+                }
             }
         }
-        return best
+        return WindowDistance(best, bestStart, bestEnd)
     }
 
     private fun cosineDistance(a: FloatArray, b: FloatArray): Double {
