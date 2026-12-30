@@ -98,7 +98,7 @@ fun VoiceEnrollmentDialog(
             try {
                 delay(1_000L)
                 capturePreparing = false
-                status = "Recording sample " + sampleNumber + ". Speak the complete phrase now."
+                status = "Recording sample " + sampleNumber + ". Stay quiet for 0.5 seconds, then say Waheguru once and stay quiet."
                 val captured = VoiceSampleRecorder(context).capture(7_000L) { progress ->
                     scope.launch(Dispatchers.Main.immediate) {
                         captureProgress = progress.fraction
@@ -261,7 +261,7 @@ fun VoiceEnrollmentDialog(
         text = {
             Column(modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "On-device enrollment. Raw recordings are discarded after MFCC extraction. Only derived voice features are saved locally. Use the same phone position you normally use when the alarm rings; do not train with the microphone pressed against your mouth.",
+                    "On-device enrollment. Raw recordings are discarded after MFCC extraction. Only derived voice features are saved locally. Keep quiet for the first 0.5 seconds so background noise can be measured, then say the full phrase once. The recorder closes the sample after trailing silence, so extra speech is not added. Use your normal alarm phone position; do not press the microphone against your mouth.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 Text(
