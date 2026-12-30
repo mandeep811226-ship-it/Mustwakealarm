@@ -34,7 +34,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
-import com.mustwake.alarm.spiritual.recognition.SubsequenceDtwMatcher
 import com.mustwake.alarm.spiritual.recognition.StreamingVoiceTemplateDetector
 import com.mustwake.alarm.spiritual.recognition.VoiceMicrophoneStats
 import com.mustwake.alarm.spiritual.recognition.VoiceSampleRecorder
