@@ -56,7 +56,26 @@ object ResearchFiles {
     fun root(c: Context) = File(c.filesDir, "ai-research").apply { mkdirs() }
     fun status(c: Context, value: String) { File(root(c), "status.txt").writeText(value) }
     fun status(c: Context): String = runCatching { File(root(c), "status.txt").readText() }.getOrDefault("Idle")
-    fun save(c: Context, markdown: String): File = File(root(c), "audit_" + System.currentTimeMillis() + ".md").apply { writeText(markdown) }
+    fun save(c: Context, markdown: String): File = saveNamed(c, "audit_" + System.currentTimeMillis(), markdown)
+    fun saveNamed(c: Context, name: String, content: String): File {
+        val safe = name.replace(Regex("[^A-Za-z0-9_-]"), "_").take(80)
+        val dir = root(c)
+        val target = File(dir, safe + ".md")
+        val temp = File(dir, safe + ".md.tmp")
+        temp.writeText(content, Charsets.UTF_8)
+        if (target.exists()) target.delete()
+        if (!temp.renameTo(target)) { temp.copyTo(target, overwrite = true); temp.delete() }
+        return target
+    }
+    fun saveTextNamed(c: Context, name: String, content: String): File {
+        val safe = name.replace(Regex("[^A-Za-z0-9_-]"), "_").take(80)
+        val target = File(root(c), safe + ".jsonl")
+        val temp = File(root(c), safe + ".jsonl.tmp")
+        temp.writeText(content, Charsets.UTF_8)
+        if (target.exists()) target.delete()
+        if (!temp.renameTo(target)) { temp.copyTo(target, overwrite = true); temp.delete() }
+        return target
+    }
     fun reports(c: Context): List<File> = root(c).listFiles()?.filter { it.extension == "md" }?.sortedByDescending { it.lastModified() } ?: emptyList()
 }
 
@@ -215,15 +234,26 @@ class AIResearchWorker(context: Context, params: WorkerParameters) : CoroutineWo
             MustWakeDiagnostics.exportJsonLinesSince(c, voiceSessionStart).take(18000)
         } else ""
         if (voiceSessionStart > 0L && voiceDiagnostics.isBlank()) error("No diagnostic events were captured in this voice audit session.")
+        val sessionId = if (voiceSessionStart > 0L) "voice_session_" + voiceSessionStart else "research_" + System.currentTimeMillis()
+        if (voiceSessionStart > 0L) {
+            val appReport = "# Normal App Report\\n\\nSession: " + sessionId + "\\nStarted: " + Date(voiceSessionStart) + "\\nDiagnostic events: " + voiceDiagnostics.lineSequence().count { it.isNotBlank() } + "\\nPrivacy: no raw audio or transcript text included.\\n\\n## Captured diagnostic events\\n\\n\`\`\`jsonl\\n" + voiceDiagnostics + "\\n\`\`\`\\n"
+            ResearchFiles.saveNamed(c, sessionId + "_normal_app_report", appReport)
+            ResearchFiles.saveTextNamed(c, sessionId + "_diagnostics", voiceDiagnostics)
+            ResearchFiles.status(c, "Session data saved locally. AI analysis running…")
+        }
         val focusedPrompt = if (voiceSessionStart > 0L) "VOICE RECOGNITION ONLY. Analyse session diagnostics first; correlate them with the relevant source evidence. Do not audit unrelated features. No raw audio or transcript content is included.\\n\\nSESSION DIAGNOSTICS:\\n" + voiceDiagnostics + "\\n\\nRELEVANT SOURCE EVIDENCE:\\n" + evidence.take(18000) else contextPrompt
         val reviews = mutableListOf<Pair<String, String>>()
         if (gptKey.isNotBlank()) {
             ResearchFiles.status(c, "OpenRouter voice recognition review…")
-            reviews.add("OpenRouter" to withContext(Dispatchers.IO) { ResearchHttp.openRouter(gptKey, gptModel, focusedPrompt + "\n\nAnalyse ONLY speech/audio recognition. Correlate session events with source code. Return at most 8 findings with severity, exact evidence IDs/paths, root-cause confidence and minimal reproducible tests. Ignore unrelated areas.") })
+            val answer = withContext(Dispatchers.IO) { ResearchHttp.openRouter(gptKey, gptModel, focusedPrompt + "\n\nAnalyse ONLY speech/audio recognition. Correlate session events with source code. Return at most 8 findings with severity, exact evidence IDs/paths, root-cause confidence and minimal reproducible tests. Ignore unrelated areas.") }
+            reviews.add("OpenRouter" to answer)
+            if (voiceSessionStart > 0L) ResearchFiles.saveNamed(c, sessionId + "_openrouter_report", "# OpenRouter Report\\n\\n" + answer)
         }
         if (gemKey.isNotBlank()) {
             ResearchFiles.status(c, "Gemini voice recognition review…")
-            reviews.add("Google Gemini" to withContext(Dispatchers.IO) { ResearchHttp.gemini(gemKey, gemModel, focusedPrompt + "\n\nAnalyse ONLY speech/audio recognition. Correlate session events with source code. Return at most 8 findings with severity, exact evidence IDs/paths, root-cause confidence and minimal reproducible tests. Ignore unrelated areas.") })
+            val answer = withContext(Dispatchers.IO) { ResearchHttp.gemini(gemKey, gemModel, focusedPrompt + "\n\nAnalyse ONLY speech/audio recognition. Correlate session events with source code. Return at most 8 findings with severity, exact evidence IDs/paths, root-cause confidence and minimal reproducible tests. Ignore unrelated areas.") }
+            reviews.add("Google Gemini" to answer)
+            if (voiceSessionStart > 0L) ResearchFiles.saveNamed(c, sessionId + "_gemini_report", "# Gemini Report\\n\\n" + answer)
         }
         if (reviews.isEmpty()) error("Configure at least one AI provider.")
         var cross = ""
@@ -240,11 +270,18 @@ class AIResearchWorker(context: Context, params: WorkerParameters) : CoroutineWo
             if (cross.isNotBlank()) append("## Cross-check and disagreements\n\n").append(cross).append("\n\n")
             append("## Collection limitations\n\nNot every file, historical workflow log, or artifact was downloaded. Verify cited references in GitHub before changing production alarm behavior.\n")
         }
-        ResearchFiles.save(c, report)
-        ResearchFiles.status(c, "Completed. Reports saved locally.")
+        if (voiceSessionStart > 0L) {
+            ResearchFiles.saveNamed(c, sessionId + "_combined_report", report)
+            c.getSharedPreferences("mustwake_voice_audit", Context.MODE_PRIVATE).edit()
+                .remove("started_at").remove("finish_requested").remove("active_session_id").apply()
+            ResearchFiles.status(c, "Completed. Normal App, Gemini and OpenRouter reports saved locally.")
+        } else {
+            ResearchFiles.save(c, report)
+            ResearchFiles.status(c, "Completed. Report saved locally.")
+        }
         Result.success()
     } catch (e: Exception) {
-        ResearchFiles.status(applicationContext, "Failed: " + (e.message ?: e.javaClass.simpleName))
-        if (runAttemptCount < 2) Result.retry() else Result.failure()
+        ResearchFiles.status(applicationContext, "Analysis failed; local session data retained for recovery: " + (e.message ?: e.javaClass.simpleName))
+        if (runAttemptCount < 4) Result.retry() else Result.failure()
     }
 }
