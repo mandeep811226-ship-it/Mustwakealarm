@@ -10,6 +10,8 @@ import java.security.MessageDigest
 class VoiceTemplateStore(context: Context) {
     private val root = File(context.noBackupFilesDir, "voice_templates").apply { mkdirs() }
 
+    data class LoadResult(val profile: Profile?, val failureReason: String?)
+
     data class Profile(
         val practiceId: String,
         val threshold: Double,
@@ -43,26 +45,37 @@ class VoiceTemplateStore(context: Context) {
         }
     }
 
-    fun load(practiceId: String): Profile? {
+    fun load(practiceId: String): Profile? = loadDetailed(practiceId).profile
+
+    fun loadDetailed(practiceId: String): LoadResult {
+        if (practiceId.isBlank()) return LoadResult(null, "Practice ID is blank.")
         val file = fileFor(practiceId)
-        if (!file.isFile || file.length() !in 32L..MAX_FILE_BYTES) return null
-        return runCatching {
-            DataInputStream(file.inputStream().buffered()).use { input ->
-                require(input.readInt() == MAGIC)
+        if (!file.isFile) return LoadResult(null, "No profile file exists for this Practice ID.")
+        if (file.length() !in 32L..MAX_FILE_BYTES) {
+            return LoadResult(null, "Profile file size is invalid (" + file.length() + " bytes). Re-enroll this practice.")
+        }
+        return try {
+            val profile = DataInputStream(file.inputStream().buffered()).use { input ->
+                require(input.readInt() == MAGIC) { "Profile signature is invalid. Re-enroll this practice." }
                 val version = input.readInt()
-                require(version in 2..VERSION) { "Voice profile needs re-enrollment." }
-                require(input.readUTF() == practiceId)
+                require(version in 2..VERSION) { "Profile format version " + version + " is unsupported. Re-enroll this practice." }
+                require(input.readUTF() == practiceId) { "Profile belongs to a different Practice ID." }
                 val threshold = input.readDouble()
                 val negativeThreshold = input.readDouble()
-                require(threshold > 0.0 && threshold.isFinite())
-                require(negativeThreshold > threshold && negativeThreshold.isFinite())
+                require(threshold > 0.0 && threshold.isFinite()) { "Saved positive threshold is invalid." }
+                require(negativeThreshold > threshold && negativeThreshold.isFinite()) { "Saved optional negative threshold is invalid." }
                 val positive = readTemplates(input)
                 val negative = readTemplates(input, allowEmpty = version >= 3)
-                require(positive.size in 6..20 && negative.size in (if (version >= 3) 0..20 else 6..20))
-                require(input.available() == 0)
+                require(positive.size in 6..20 && negative.size in (if (version >= 3) 0..20 else 6..20)) {
+                    "Saved profile sample counts are invalid. Positive=" + positive.size + "; optional negative=" + negative.size + "."
+                }
+                require(input.available() == 0) { "Profile contains unexpected trailing data." }
                 Profile(practiceId, threshold, positive, negativeThreshold, negative)
             }
-        }.getOrNull()
+            LoadResult(profile, null)
+        } catch (failure: Throwable) {
+            LoadResult(null, failure.message ?: failure.javaClass.simpleName)
+        }
     }
 
     private fun writeTemplates(out: DataOutputStream, templates: List<List<FloatArray>>) {
@@ -82,7 +95,7 @@ class VoiceTemplateStore(context: Context) {
         return List(count) {
             val frames = input.readInt()
             require(frames in 5..1_000) { "Voice profile sample has an invalid frame count: " + frames }
-            List(frames) { FloatArray(13) { input.readFloat().also { v -> require(v.isFinite()) } } }
+            List(frames) { FloatArray(13) { input.readFloat().also { v -> require(v.isFinite()) { "Saved profile contains a non-finite audio feature." } } } }
         }
     }
 
