@@ -162,11 +162,11 @@ class SubsequenceDtwMatcher(
     private fun constrainedSubsequenceDistance(template: List<FloatArray>, stream: List<FloatArray>): Double {
         val n = template.size
         val m = stream.size
-        val minLength = kotlin.math.ceil(n / maxWarpRatio).toInt().coerceAtLeast(n)
+        val minLength = kotlin.math.ceil(n / maxWarpRatio).toInt().coerceAtLeast(1)
         val maxLength = kotlin.math.floor(n * maxWarpRatio).toInt()
         if (m < minLength) return Double.POSITIVE_INFINITY
 
-        // Track the best-cost path and its actual number of consumed stream frames.
+        // Track the best-cost path and actual stream frames consumed (vertical steps consume none).
         var prevCost = DoubleArray(m + 1) { Double.POSITIVE_INFINITY }
         var prevLen = IntArray(m + 1)
         var prevDir = IntArray(m + 1)
