@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.mustwake.alarm.spiritual.catalog.BuiltInPracticeCatalog
 import com.mustwake.alarm.spiritual.data.SpiritualPracticeDao
 import com.mustwake.alarm.spiritual.data.SpiritualPracticeEntity
+import com.mustwake.alarm.spiritual.recognition.VoiceTemplateStore
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -29,6 +30,7 @@ import java.util.UUID
 fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
     val savedPractices by dao.observePractices().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
+    val voiceTemplateStore = remember { VoiceTemplateStore(androidx.compose.ui.platform.LocalContext.current) }
     val now = remember { System.currentTimeMillis() }
     LaunchedEffect(Unit) {
         dao.migrateCustomPracticesToVoiceOnly(System.currentTimeMillis())
@@ -106,6 +108,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                         Text(practice.name, style = MaterialTheme.typography.titleMedium)
                         Text(practice.displayText, style = MaterialTheme.typography.headlineSmall)
                         Text("Built-in practice • Voice recognition only", style = MaterialTheme.typography.bodySmall)
+                        Text(if (voiceTemplateStore.isTrained(practice.id)) "Voice trained" else "Voice not trained", style = MaterialTheme.typography.labelMedium)
                         TextButton(onClick = { openEditor(practice) }) { Text("Edit") }
                     }
                 }
@@ -124,12 +127,14 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                                 Text(custom.name, style = MaterialTheme.typography.titleMedium)
                                 Text(custom.displayText, style = MaterialTheme.typography.headlineSmall)
                                 Text("Custom practice • " + custom.languageTag, style = MaterialTheme.typography.bodySmall)
+                                Text(if (voiceTemplateStore.isTrained(custom.id)) "Voice trained" else "Voice not trained", style = MaterialTheme.typography.labelMedium)
                             }
                             IconButton(onClick = {
                                 scope.launch {
                                     if (dao.countAlarmAssignments(custom.id) > 0) {
                                         Toast.makeText(context, "This practice is assigned to an alarm. Change that alarm first.", Toast.LENGTH_LONG).show()
                                     } else {
+                                        voiceTemplateStore.delete(custom.id)
                                         dao.deleteCustomPractice(custom.id)
                                     }
                                 }
@@ -197,6 +202,8 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                 TextButton(enabled = name.isNotBlank() && mantra.isNotBlank() && language.isNotBlank() && (targetMode == "DURATION" || (repetitionTarget.toIntOrNull() ?: 0) > 0) && (targetMode == "COUNT" || (durationMinutes.toLongOrNull() ?: 0L) > 0L), onClick = {
                     val timestamp = System.currentTimeMillis()
                     val previous = editing
+                    val phraseChanged = previous != null && previous.displayText.trim() != mantra.trim()
+                    if (phraseChanged) voiceTemplateStore.delete(previous!!.id)
                     val entity = SpiritualPracticeEntity(
                         id = previous?.id ?: ("custom." + UUID.randomUUID().toString()),
                         name = name.trim(), displayText = mantra.trim(), languageTag = language.trim(),
@@ -204,7 +211,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                         targetMode = targetMode, repetitionTarget = if (targetMode == "DURATION") null else repetitionTarget.toIntOrNull(),
                         durationMillis = if (targetMode == "COUNT") null else (durationMinutes.toLongOrNull() ?: 10L) * 60_000L,
                         recognitionProfileId = previous?.recognitionProfileId ?: "custom-phrase",
-                        voiceRecognitionValidated = previous?.voiceRecognitionValidated ?: true, countVisible = countVisible,
+                        voiceRecognitionValidated = if (phraseChanged) false else (previous?.voiceRecognitionValidated ?: false), countVisible = countVisible,
                         audioMode = audioMode, audioUri = audioUri,
                         noDetectionTimeoutSeconds = previous?.noDetectionTimeoutSeconds ?: 15,
                         createdAtMillis = previous?.createdAtMillis ?: timestamp, updatedAtMillis = timestamp
