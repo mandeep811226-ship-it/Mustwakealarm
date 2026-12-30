@@ -117,38 +117,38 @@ fun EditAlarmScreen(
     var spiritualPracticeId by remember { mutableStateOf(existingAlarm?.spiritualPracticeId) }
     var spiritualTimeoutSeconds by remember { mutableIntStateOf(existingAlarm?.spiritualNoDetectionTimeoutSeconds ?: 15) }
 
-    LaunchedEffect(wakeMethod, whisperRetryKey) {
+    val whisperModelManager = remember { WhisperModelManager(context) }
+    val whisperScope = rememberCoroutineScope()
+    LaunchedEffect(wakeMethod) {
         if (wakeMethod == "SPIRITUAL") {
-            val manager = WhisperModelManager(context)
-            try {
-                whisperSetupStatus = "Checking offline Whisper model…"
-                val existingPath = withContext(kotlinx.coroutines.Dispatchers.IO) { manager.modelPathOrNull() }
-                if (existingPath != null) {
-                    whisperReady = true
-                    whisperSetupStatus = "Offline Whisper model verified and ready."
-                } else {
-                    whisperSetupStatus = "Downloading offline Whisper model…"
-                    withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        manager.download { downloaded, total ->
-                            whisperDownloadProgress = if (total != null && total > 0L) {
-                                "Model download: " + (downloaded * 100L / total).coerceIn(0L, 100L) + "%"
-                            } else {
-                                "Downloaded " + downloaded / (1024L * 1024L) + " MB"
-                            }
-                        }
-                    }
-                    whisperReady = true
-                    whisperDownloadProgress = null
-                    whisperSetupStatus = "Offline Whisper model downloaded and verified."
-                }
-            } catch (error: Throwable) {
-                if (error is kotlinx.coroutines.CancellationException) throw error
-                whisperReady = false
-                whisperSetupStatus = "Whisper setup failed: " + (error.message ?: "download error")
-            }
+            whisperSetupStatus = "Checking whether the shared offline Whisper model is ready…"
+            whisperReady = withContext(kotlinx.coroutines.Dispatchers.IO) { whisperModelManager.isModelReady() }
+            whisperSetupStatus = if (whisperReady) "Offline Whisper model verified and ready."
+                else "Whisper model is not downloaded. Tap Download & verify."
         } else {
             whisperReady = false
             whisperDownloadProgress = null
+        }
+    }
+    fun downloadWhisperModel() {
+        whisperScope.launch {
+            whisperReady = false
+            whisperSetupStatus = "Downloading offline Whisper Tiny model…"
+            try {
+                withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    whisperModelManager.download { downloaded, total ->
+                        whisperDownloadProgress = if (total != null && total > 0L) {
+                            "Model download: " + (downloaded * 100L / total).coerceIn(0L, 100L) + "%"
+                        } else "Downloaded " + downloaded / (1024L * 1024L) + " MB"
+                    }
+                }
+                whisperReady = withContext(kotlinx.coroutines.Dispatchers.IO) { whisperModelManager.isModelReady() }
+                check(whisperReady) { "Model SHA-256 verification failed." }
+                whisperSetupStatus = "Offline Whisper model downloaded, verified and ready."
+            } catch (error: Throwable) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                whisperSetupStatus = "Whisper download failed: " + (error.message ?: "unknown error")
+            }
         }
     }
     var practiceMenuExpanded by remember { mutableStateOf(false) }
@@ -310,8 +310,14 @@ fun EditAlarmScreen(
                         Text("Voice-verified Simran requires microphone access and the offline Whisper model. Complete setup before saving this alarm.", color = TextSecondary, fontSize = 12.sp)
                         Text(whisperSetupStatus, color = if (whisperReady && microphoneGranted) MintSuccess else WarmAmber, fontSize = 12.sp)
                         whisperDownloadProgress?.let { Text(it, color = TextSecondary, fontSize = 11.sp) }
-                        if (wakeMethod == "SPIRITUAL" && !whisperReady && whisperSetupStatus.startsWith("Whisper setup failed")) {
-                            OutlinedButton(onClick = { whisperRetryKey++ }) { Text("Retry Whisper download") }
+                        Button(
+                            onClick = { downloadWhisperModel() },
+                            enabled = !whisperReady && whisperDownloadProgress == null,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (whisperReady) "Whisper model verified" else "Download & verify Whisper model") }
+                        if (whisperDownloadProgress != null) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        if (!whisperReady && whisperSetupStatus.contains("failed", ignoreCase = true)) {
+                            OutlinedButton(onClick = { downloadWhisperModel() }) { Text("Retry Whisper download") }
                         }
                         if (!microphoneGranted) {
                             OutlinedButton(onClick = { microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {

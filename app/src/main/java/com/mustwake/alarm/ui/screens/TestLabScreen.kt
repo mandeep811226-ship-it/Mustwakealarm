@@ -153,18 +153,8 @@ fun TestLabScreen(onBack: () -> Unit) {
         testJob = scope.launch {
             TestLabBackgroundWork.activeJob = kotlinx.coroutines.currentCoroutineContext()[Job]
             try {
-                val modelPath = modelManager.modelPathOrNull() ?: run {
-                    status = "Downloading and verifying Whisper model…"
-                    modelProgress = "Starting download"
-                    modelManager.download { downloaded, total ->
-                        val progress = if (total != null && total > 0L) {
-                            "${downloaded / (1024 * 1024)} / ${total / (1024 * 1024)} MB"
-                        } else {
-                            "${downloaded / (1024 * 1024)} MB downloaded"
-                        }
-                        mainHandler.post { modelProgress = progress }
-                    }.absolutePath
-                }
+                val modelPath = modelManager.modelPathOrNull()
+                    ?: error("Whisper model is not downloaded. Download and verify it above first.")
                 modelReady = true
                 modelProgress = "Whisper model verified"
                 status = "Microphone is starting. Speak the test phrase clearly."
@@ -266,17 +256,8 @@ fun TestLabScreen(onBack: () -> Unit) {
         log("wav_replay_transcription_started", "language=$languageTag;file_bytes=${file.length()}")
         scope.launch {
             try {
-                val modelPath = modelManager.modelPathOrNull() ?: run {
-                    modelProgress = "Downloading and verifying Whisper model…"
-                    modelManager.download { downloaded, total ->
-                        val progress = if (total != null && total > 0L) {
-                            "${downloaded / (1024 * 1024)} / ${total / (1024 * 1024)} MB"
-                        } else {
-                            "${downloaded / (1024 * 1024)} MB downloaded"
-                        }
-                        mainHandler.post { modelProgress = progress }
-                    }.absolutePath
-                }
+                val modelPath = modelManager.modelPathOrNull()
+                    ?: error("Whisper model is not downloaded. Download and verify it above first.")
                 modelReady = true
                 val result = audioDiagnostic.transcribeWav(file, modelPath, languageTag)
                 val text = result.text
@@ -356,15 +337,40 @@ fun TestLabScreen(onBack: () -> Unit) {
                                 modelProgress = "Checking model integrity…"
                                 runCatching {
                                     modelReady = modelManager.isModelReady()
-                                    modelProgress = if (modelReady) "Whisper model verified" else "Model will download when test starts"
+                                    modelProgress = if (modelReady) "Whisper model verified" else "Model not installed — download required"
                                 }.onFailure {
                                     modelReady = false
                                     modelProgress = "Model check failed: ${it.message}"
                                 }
                             }
                         },
+                        enabled = !diagnosticBusy && !isRunning,
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Check model") }
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                modelReady = false
+                                modelProgress = "Downloading Whisper Tiny model…"
+                                runCatching {
+                                    val file = modelManager.download { downloaded, total ->
+                                        val value = if (total != null && total > 0L) {
+                                            "Downloading: ${(downloaded * 100L / total).coerceIn(0L, 100L)}% · ${downloaded / (1024L * 1024L)} / ${total / (1024L * 1024L)} MB"
+                                        } else "${downloaded / (1024L * 1024L)} MB downloaded"
+                                        mainHandler.post { modelProgress = value }
+                                    }
+                                    modelReady = modelManager.isModelReady()
+                                    check(modelReady) { "Downloaded file did not pass SHA-256 verification." }
+                                    modelProgress = "Whisper Tiny model verified · ${file.length() / (1024L * 1024L)} MB"
+                                }.onFailure {
+                                    modelReady = false
+                                    modelProgress = "Download failed: ${it.message ?: "unknown error"}. Tap Download & verify to retry."
+                                }
+                            }
+                        },
+                        enabled = !diagnosticBusy && !isRunning,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (modelReady) "Download again / repair model" else "Download & verify Whisper model") }
                     modelProgress?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary) }
                 }
             }

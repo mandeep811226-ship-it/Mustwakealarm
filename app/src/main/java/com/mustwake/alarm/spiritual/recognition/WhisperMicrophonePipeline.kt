@@ -339,6 +339,6 @@ class WhisperMicrophonePipeline(
     }
     companion object {
         private const val MIN_MODEL_BYTES = 1L * 1024L * 1024L
-        private const val MAX_MODEL_BYTES = 64L * 1024L * 1024L
+        private const val MAX_MODEL_BYTES = 96L * 1024L * 1024L
     }
 }
