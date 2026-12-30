@@ -25,6 +25,7 @@ import androidx.core.content.ContextCompat
 import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import com.mustwake.alarm.spiritual.recognition.SubsequenceDtwMatcher
 import com.mustwake.alarm.spiritual.recognition.VoiceActivityGate
+import com.mustwake.alarm.spiritual.recognition.VoiceMfcc
 import com.mustwake.alarm.spiritual.recognition.VoiceSampleRecorder
 import com.mustwake.alarm.spiritual.recognition.VoiceTemplateStore
 import kotlinx.coroutines.CancellationException

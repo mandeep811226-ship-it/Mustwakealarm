@@ -370,6 +370,7 @@ class SubsequenceDtwMatcher(
                     currCost[j] = chosenCost
                     currLen[j] = chosenLen
                     currDir[j] = chosenDir
+                    currRun[j] = chosenRun
                     currSteps[j] = chosenSteps
                 }
             }
