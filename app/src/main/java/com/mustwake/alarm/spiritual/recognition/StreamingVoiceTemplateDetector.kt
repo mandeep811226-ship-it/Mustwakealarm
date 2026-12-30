@@ -75,7 +75,12 @@ class StreamingVoiceTemplateDetector(
 
     /** Compatibility entry point used by tests and single-clip validation. */
     fun evaluateUtterance(features: List<FloatArray>): VoiceUtteranceEvaluation {
-        val result = evaluatePartialUtterance(features, anonymousFrameCursor)
+        // Prefer the complete phrase when it is present. Partial coverage is a
+        // fallback for a genuinely clipped/unclear boundary, not a shortcut
+        // that lets half of a complete phrase define its duplicate range.
+        val full = evaluateFullStream(features, anonymousFrameCursor)
+        val result = if (full.accepted) full
+            else evaluatePartialUtterance(features, anonymousFrameCursor)
         anonymousFrameCursor += features.size
         return result
     }

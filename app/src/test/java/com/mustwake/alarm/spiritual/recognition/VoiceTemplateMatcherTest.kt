@@ -286,9 +286,9 @@ class VoiceTemplateMatcherTest {
 
     @Test
     fun voiceActivityGateUsesHysteresisAndIgnoresSilence() {
-        assertFalse(VoiceActivityGate.isActive(0.001, false))
-        assertTrue(VoiceActivityGate.isActive(0.005, false))
-        assertTrue(VoiceActivityGate.isActive(0.003, true))
+        assertFalse(VoiceActivityGate.isActive(0.0004, false))
+        assertTrue(VoiceActivityGate.isActive(0.001, false))
+        assertTrue(VoiceActivityGate.isActive(0.0005, true))
         assertTrue(VoiceActivityGate.isActive(0.003, false))
         assertFalse(VoiceActivityGate.isActive(Double.NaN, true))
     }
