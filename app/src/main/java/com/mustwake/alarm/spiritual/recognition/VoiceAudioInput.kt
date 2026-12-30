@@ -1,5 +1,6 @@
 package com.mustwake.alarm.spiritual.recognition
 
+import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
@@ -52,6 +53,11 @@ object VoiceAudioInput {
         )
     }
 
+    /**
+     * Callers must already hold RECORD_AUDIO; both enrollment and live capture
+     * check the runtime permission before constructing/using AudioRecord.
+     */
+    @SuppressLint("MissingPermission")
     fun describeActiveMicrophones(recorder: AudioRecord): String {
         if (Build.VERSION.SDK_INT < 28) return "active microphone details unavailable on this Android API"
         return runCatching {
