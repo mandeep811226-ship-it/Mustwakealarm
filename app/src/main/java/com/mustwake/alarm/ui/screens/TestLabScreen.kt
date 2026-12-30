@@ -198,6 +198,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                                     "; accepted=" + evaluation.accepted +
                                     "; feature_frames=" + evaluation.featureFrames +
                                     "; positive_score=" + evaluation.positiveScore +
+                                    "; negative_score=" + evaluation.negativeScore +
                                     "; speaker_verification=disabled"
                             )
                         }
@@ -353,7 +354,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                     Text("Enrollment profile", style = MaterialTheme.typography.titleMedium)
                     Text(profileMessage)
                     Text(
-                        "Phrase-template matching only. No speaker-identity check is performed; anyone saying a sufficiently similar phrase may match.",
+                        "Target phrase matching uses your enrolled non-target rejection samples (for example, Hello). Speaker identity is not verified; another person saying the target phrase may still match.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     OutlinedButton(
