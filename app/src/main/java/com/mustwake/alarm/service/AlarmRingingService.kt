@@ -20,6 +20,7 @@ import com.mustwake.alarm.data.AlarmDatabase
 import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import com.mustwake.alarm.service.AlarmPreviewStore
 import com.mustwake.alarm.data.AlarmEntity
+import com.mustwake.alarm.spiritual.session.PracticeSessionManager
 import kotlinx.coroutines.*
 import kotlin.math.roundToInt
 
@@ -80,6 +81,8 @@ class AlarmRingingService : Service() {
     // Restore the user's pre-alarm volume when the ringing session ends.
     private var originalAlarmStreamVolume: Int? = null
     private var shouldVibrate: Boolean = true
+    private var pendingMicrophoneStopSessionId: String? = null
+    private var pendingMicrophoneStopAck: CompletableDeferred<Boolean>? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -114,6 +117,7 @@ class AlarmRingingService : Service() {
             ACTION_SPIRITUAL_LISTENING_STARTED -> "practice_listening_started"
             ACTION_SPIRITUAL_DETECTION_RESUMED -> "practice_detection_resumed"
             ACTION_SPIRITUAL_NO_DETECTION_RERING -> "practice_no_detection_rering"
+            ACTION_SPIRITUAL_MICROPHONE_STOPPED_ACK -> "practice_microphone_stopped_ack"
             else -> "other"
         }
         MustWakeDiagnostics.record(
@@ -206,6 +210,27 @@ class AlarmRingingService : Service() {
                     )
                 }
             }
+            ACTION_SPIRITUAL_MICROPHONE_STOPPED_ACK -> {
+                val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
+                val sessionId = intent.getStringExtra(PracticeSessionManager.EXTRA_SESSION_ID)
+                val pending = pendingMicrophoneStopAck
+                if (alarmId == currentRingingAlarmId &&
+                    !sessionId.isNullOrBlank() &&
+                    sessionId == pendingMicrophoneStopSessionId &&
+                    pending != null
+                ) {
+                    pending.complete(intent.getBooleanExtra(EXTRA_ACK_SUCCESS, false))
+                } else {
+                    MustWakeDiagnostics.record(
+                        this,
+                        level = "WARN",
+                        category = "SPIRITUAL",
+                        event = "stale_microphone_stop_ack_ignored",
+                        details = "Acknowledgement did not match the pending alarm/session",
+                        alarmId = alarmId.takeIf { it >= 0 }
+                    )
+                }
+            }
             ACTION_SPIRITUAL_NO_DETECTION_RERING -> {
                 val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
                 if (alarmId > 0 && (currentRingingAlarmId == -1 || currentRingingAlarmId == alarmId)) {
@@ -215,6 +240,44 @@ class AlarmRingingService : Service() {
                     startForegroundWithLockscreenIntent(alarmId, "No Jaap detected — continue your practice", false)
                     acquireScreenWakeLock()
                     serviceScope.launch {
+                        val sessionId = intent.getStringExtra(PracticeSessionManager.EXTRA_SESSION_ID)
+                        var microphoneStopped = false
+                        if (!sessionId.isNullOrBlank()) {
+                            val acknowledgement = CompletableDeferred<Boolean>()
+                            pendingMicrophoneStopSessionId = sessionId
+                            pendingMicrophoneStopAck = acknowledgement
+                            sendBroadcast(
+                                Intent(ACTION_SPIRITUAL_MICROPHONE_STOP_REQUEST).apply {
+                                    setPackage(packageName)
+                                    putExtra(PracticeSessionManager.EXTRA_SESSION_ID, sessionId)
+                                    putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+                                }
+                            )
+                            microphoneStopped = withTimeoutOrNull(2_000L) {
+                                acknowledgement.await()
+                            } ?: false
+                            if (pendingMicrophoneStopAck === acknowledgement) {
+                                pendingMicrophoneStopAck = null
+                                pendingMicrophoneStopSessionId = null
+                            }
+                            MustWakeDiagnostics.record(
+                                this@AlarmRingingService,
+                                level = if (microphoneStopped) "INFO" else "WARN",
+                                category = "SPIRITUAL",
+                                event = if (microphoneStopped) "microphone_stop_ack_received" else "microphone_stop_ack_timeout",
+                                details = "alarm_rering_continues=true;session_id_present=true",
+                                alarmId = alarmId
+                            )
+                        } else {
+                            MustWakeDiagnostics.record(
+                                this@AlarmRingingService,
+                                level = "WARN",
+                                category = "SPIRITUAL",
+                                event = "microphone_stop_session_missing",
+                                details = "Alarm rering continues without an explicit microphone-stop acknowledgement",
+                                alarmId = alarmId
+                            )
+                        }
                         val alarm = withContext(Dispatchers.IO) {
                             AlarmDatabase.getDatabase(applicationContext).alarmDao().getAlarmById(alarmId)
                         }
@@ -224,7 +287,13 @@ class AlarmRingingService : Service() {
                             startAudioAndVolumeLock(alarm)
                             if (alarm.vibrate) startVibration()
                             launchRingingActivity(alarmId, false)
-                            MustWakeDiagnostics.record(this@AlarmRingingService, category = "SPIRITUAL", event = "no_detection_alarm_rering_started", details = "Session progress preserved", alarmId = alarmId)
+                            MustWakeDiagnostics.record(
+                                this@AlarmRingingService,
+                                category = "SPIRITUAL",
+                                event = "no_detection_alarm_rering_started",
+                                details = "Session progress preserved;microphone_stopped=$microphoneStopped",
+                                alarmId = alarmId
+                            )
                         }
                     }
                 } else {
@@ -585,6 +654,9 @@ class AlarmRingingService : Service() {
     }
 
     private fun stopAlarmAndShutdown(stopService: Boolean = true) {
+        pendingMicrophoneStopAck?.cancel()
+        pendingMicrophoneStopAck = null
+        pendingMicrophoneStopSessionId = null
         if (currentRingingAlarmId == AlarmPreviewStore.PREVIEW_ALARM_ID) {
             AlarmPreviewStore.clear(applicationContext)
         }
@@ -632,6 +704,9 @@ class AlarmRingingService : Service() {
         if (wakeLock?.isHeld == true) {
             wakeLock?.release()
         }
+        pendingMicrophoneStopAck?.cancel()
+        pendingMicrophoneStopAck = null
+        pendingMicrophoneStopSessionId = null
         serviceScope.cancel()
         super.onDestroy()
     }
