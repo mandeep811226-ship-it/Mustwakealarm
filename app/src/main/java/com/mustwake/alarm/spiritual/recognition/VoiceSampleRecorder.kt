@@ -20,6 +20,7 @@ class VoiceSampleRecorder(private val context: Context) {
     data class Progress(
         val fraction: Float,
         val level: Double,
+        val peakWindowLevel: Double,
         val activeWindows: Int,
         val totalWindows: Int
     )
@@ -28,6 +29,7 @@ class VoiceSampleRecorder(private val context: Context) {
         val features: List<FloatArray>,
         val durationMillis: Long,
         val rmsLevel: Double,
+        val overallRmsLevel: Double,
         val peakLevel: Double,
         val clippedPercent: Double,
         val activeWindows: Int,
@@ -86,7 +88,10 @@ class VoiceSampleRecorder(private val context: Context) {
             var firstActiveSample = -1
             var lastActiveSample = -1
             var peak = 0.0
-            var clippedSamples = 0L
+            var peakWindowLevel = 0.0
+            var activeClippedSamples = 0L
+            var activeSumSquares = 0.0
+            var activeMeasuredSamples = 0L
             var sumSquares = 0.0
             var measuredSamples = 0L
             val chunk = ShortArray(chunkSamples)
@@ -100,11 +105,12 @@ class VoiceSampleRecorder(private val context: Context) {
                 if (read == 0) continue
 
                 var chunkSquares = 0.0
+                var chunkClippedSamples = 0L
                 for (i in 0 until read) {
                     val value = chunk[i].toDouble()
                     val normalized = kotlin.math.abs(value) / 32768.0
                     peak = maxOf(peak, normalized)
-                    if (kotlin.math.abs(value) >= 32_500.0) clippedSamples++
+                    if (kotlin.math.abs(value) >= 32_500.0) chunkClippedSamples++
                     chunkSquares += value * value
                     sumSquares += value * value
                     measuredSamples++
@@ -114,8 +120,12 @@ class VoiceSampleRecorder(private val context: Context) {
                 val level = sqrt(chunkSquares / read) / 32768.0
                 totalWindows++
                 // This is an amplitude-activity indicator, not speech recognition.
+                peakWindowLevel = maxOf(peakWindowLevel, level)
                 if (level >= 0.0035) {
                     activeWindows++
+                    activeSumSquares += chunkSquares
+                    activeMeasuredSamples += read
+                    activeClippedSamples += chunkClippedSamples
                     if (firstActiveSample < 0) firstActiveSample = offset
                     lastActiveSample = offset + read
                 }
@@ -126,6 +136,7 @@ class VoiceSampleRecorder(private val context: Context) {
                         Progress(
                             fraction = (offset.toFloat() / sampleCount).coerceIn(0f, 1f),
                             level = level,
+                            peakWindowLevel = peakWindowLevel,
                             activeWindows = activeWindows,
                             totalWindows = totalWindows
                         )
@@ -145,13 +156,14 @@ class VoiceSampleRecorder(private val context: Context) {
             val end = (lastActiveSample + margin).coerceAtMost(sampleCount)
             trimmed = pcm.copyOfRange(start, end)
 
-            val clippedPercent = if (measuredSamples == 0L) 0.0 else clippedSamples * 100.0 / measuredSamples
+            val clippedPercent = if (activeMeasuredSamples == 0L) 0.0 else activeClippedSamples * 100.0 / activeMeasuredSamples
             if (clippedPercent > 2.0) {
                 val formatted = String.format(java.util.Locale.ROOT, "%.1f", clippedPercent)
                 throw IllegalStateException("Recording is clipping (" + formatted + "%). Move the phone farther away and record again.")
             }
 
-            val rms = sqrt(sumSquares / measuredSamples.coerceAtLeast(1L)) / 32768.0
+            val rms = sqrt(activeSumSquares / activeMeasuredSamples.coerceAtLeast(1L)) / 32768.0
+            val overallRms = sqrt(sumSquares / measuredSamples.coerceAtLeast(1L)) / 32768.0
             val features = withContext(Dispatchers.Default) { VoiceMfcc.extract(trimmed!!) }
             if (features.size < 8) {
                 throw IllegalStateException("Only " + features.size + " stable voice frames were captured. Repeat the phrase for the full capture.")
@@ -160,6 +172,7 @@ class VoiceSampleRecorder(private val context: Context) {
                 features = features,
                 durationMillis = durationMillis,
                 rmsLevel = rms,
+                overallRmsLevel = overallRms,
                 peakLevel = peak,
                 clippedPercent = clippedPercent,
                 activeWindows = activeWindows,
