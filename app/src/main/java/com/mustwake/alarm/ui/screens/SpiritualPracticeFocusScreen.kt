@@ -67,6 +67,8 @@ import com.mustwake.alarm.spiritual.data.PracticeSessionEntity
 import com.mustwake.alarm.spiritual.session.PracticeSessionManager
 import com.mustwake.alarm.spiritual.recognition.WhisperModelManager
 import com.mustwake.alarm.spiritual.recognition.WhisperMicrophonePipeline
+import com.mustwake.alarm.spiritual.recognition.VoiceTemplateStore
+import com.mustwake.alarm.spiritual.recognition.VoiceTemplateMicrophonePipeline
 import com.mustwake.alarm.spiritual.recognition.ExactPhraseValidator
 import com.mustwake.alarm.spiritual.recognition.PhraseRecognitionProfile
 import com.mustwake.alarm.spiritual.recognition.PhraseNormalizer
@@ -228,6 +230,49 @@ fun SpiritualPracticeFocusScreen(
         if ((!practice.voiceRecognitionValidated && !practice.id.startsWith("custom.")) || profile == null) {
             recognitionStatus = "This practice does not have a validated offline voice profile. Voice counting is disabled."
             modelProgress = null
+            return@LaunchedEffect
+        }
+        val enrolledProfile = withContext(Dispatchers.IO) {
+            VoiceTemplateStore(context).load(practice.id)
+        }
+        if (enrolledProfile != null && practice.displayText.length <= 40) {
+            try {
+                recognitionProvider = "On-device enrolled voice"
+                recognitionStatus = "Starting private voice-template detector…"
+                logDiagnostic("INFO", "enrolled_voice_detector_selected", "template_count=${enrolledProfile.templates.size};cloud=false;whisper=false")
+                VoiceTemplateMicrophonePipeline(context).listen(
+                    profile = enrolledProfile,
+                    onLevel = { level ->
+                        scope.launch(Dispatchers.Main.immediate) {
+                            recognitionStatus = "Voice detector active · mic level ${(level * 100).toInt()}%"
+                        }
+                    },
+                    onMatch = { match ->
+                        scope.launch {
+                            val accepted = PracticeSessionManager(context)
+                                .recordValidUtterance(active.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
+                            if (accepted) {
+                                val latest = dao.getSession(active.sessionId)
+                                if (latest != null) {
+                                    session = latest
+                                    count = latest.acceptedRepetitions
+                                    accumulatedMillis = latest.elapsedPracticeMillis
+                                }
+                                recognitionStatus = "Enrolled phrase matched · count updated"
+                                logDiagnostic("INFO", "enrolled_voice_match_accepted", "score=${match.score};template=${match.templateIndex}")
+                            } else {
+                                logDiagnostic("WARN", "enrolled_voice_match_guarded", "score=${match.score}")
+                            }
+                        }
+                    }
+                )
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                isListening = false
+                recognitionStatus = "Voice detector stopped: ${error.message ?: error.javaClass.simpleName}"
+                logDiagnostic("ERROR", "enrolled_voice_detector_failed", "type=${error.javaClass.simpleName}")
+            }
             return@LaunchedEffect
         }
         val manager = WhisperModelManager(context)
