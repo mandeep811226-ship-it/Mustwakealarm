@@ -43,7 +43,7 @@ fun VoiceEnrollmentDialog(
     var positiveSamples by remember { mutableStateOf<List<List<FloatArray>>>(emptyList()) }
     var negativeSamples by remember { mutableStateOf<List<List<FloatArray>>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Record at least 6 positive repetitions and 6 negative samples from another speaker or ordinary speech.") }
+    var status by remember { mutableStateOf("Record at least 6 positive samples of your own voice and 6 samples of a second person saying the SAME target phrase.") }
     var error by remember { mutableStateOf<String?>(null) }
     var permissionGranted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
@@ -80,7 +80,7 @@ fun VoiceEnrollmentDialog(
         if (busy || (isNegative && negativeSamples.size >= 20) || (!isNegative && positiveSamples.size >= 20)) return
         busy = true
         error = null
-        status = if (isNegative) "Record 3 seconds of other speech. Prefer a second speaker; do not say the target phrase." else "Say the complete target phrase once, clearly."
+        status = if (isNegative) "Ask a second person to say the exact same target phrase for this 3-second sample. This is essential for rejecting another speaker." else "Say the complete target phrase once, clearly."
         scope.launch {
             try {
                 val pcm = capture()
@@ -114,10 +114,10 @@ fun VoiceEnrollmentDialog(
                     Button(onClick = { recordSample(false) }, enabled = !busy && positiveSamples.size < 20) { Text("Record my phrase") }
                     OutlinedButton(onClick = { positiveSamples = positiveSamples.dropLast(1) }, enabled = !busy && positiveSamples.isNotEmpty()) { Text("Undo") }
                 }
-                Text("Negative / other speech: ${negativeSamples.size}/20 (minimum 6)", style = MaterialTheme.typography.titleSmall)
+                Text("Second speaker (same phrase): ${negativeSamples.size}/20 (minimum 6)", style = MaterialTheme.typography.titleSmall)
                 LinearProgressIndicator(progress = { (negativeSamples.size / 20f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { recordSample(true) }, enabled = !busy && negativeSamples.size < 20) { Text("Record other voice") }
+                    Button(onClick = { recordSample(true) }, enabled = !busy && negativeSamples.size < 20) { Text("Record second speaker") }
                     OutlinedButton(onClick = { negativeSamples = negativeSamples.dropLast(1) }, enabled = !busy && negativeSamples.isNotEmpty()) { Text("Undo") }
                 }
                 if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -146,7 +146,7 @@ fun VoiceEnrollmentDialog(
                         val positiveThreshold = (calibration.first * 1.35).coerceAtLeast(0.015)
                         val closestNegative = calibration.second
                         check(closestNegative.isFinite() && closestNegative > positiveThreshold * 1.8) {
-                            "Other speech is too similar to the target voice/phrase. Re-record clearer positive and negative samples; profile was not saved."
+                            "The second speaker is not sufficiently separated from your samples. Re-record clearer positive and negative samples; profile was not saved."
                         }
                         val negativeThreshold = (positiveThreshold + closestNegative) / 2.0
                         store.save(VoiceTemplateStore.Profile(practiceId, positiveThreshold, positiveSamples, negativeThreshold, negativeSamples))
