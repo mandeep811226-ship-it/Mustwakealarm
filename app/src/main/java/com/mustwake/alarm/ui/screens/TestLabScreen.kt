@@ -329,7 +329,7 @@ fun TestLabScreen(onBack: () -> Unit) {
         ) {
             Text("Offline voice validation", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "Test the same offline DTW voice-template engine used by Spiritual Practice alarms. Nothing in this lab changes alarm progress or dismisses an alarm.",
+                "Test the same offline DTW voice-template engine used by Spiritual Practice alarms. This is a microphone-only diagnostic: it does not start the scheduled alarm or play alarm audio, and it never changes alarm progress or dismisses an alarm.",
                 style = MaterialTheme.typography.bodyMedium
             )
 
