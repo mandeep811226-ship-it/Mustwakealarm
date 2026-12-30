@@ -186,6 +186,11 @@ class VoiceSampleRecorder(private val context: Context) {
                         "-second capture. Speak the complete phrase at normal phone-use distance."
                 )
             }
+            if (!speechBoundaryReached) {
+                throw IllegalStateException(
+                    "A clear 400 ms silence boundary was not detected after the phrase. Record only one complete phrase, then remain quiet until capture closes."
+                )
+            }
 
             val clippedPercent = if (activeMeasuredSamples == 0L) 0.0
                 else activeClippedSamples * 100.0 / activeMeasuredSamples
