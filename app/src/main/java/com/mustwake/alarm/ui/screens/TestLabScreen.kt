@@ -78,6 +78,11 @@ fun TestLabScreen(onBack: () -> Unit) {
     var lastNegativeScore by remember { mutableStateOf("—") }
     var lastEvaluation by remember { mutableStateOf("No test audio evaluated yet.") }
     var inputLevel by remember { mutableFloatStateOf(0f) }
+    var inputNoiseFloorRms by remember { mutableStateOf(0.0) }
+    var inputSnrDb by remember { mutableStateOf(0.0) }
+    var inputSampleRateHz by remember { mutableIntStateOf(0) }
+    var inputAgcEnabled by remember { mutableStateOf(false) }
+    var activeMicrophones by remember { mutableStateOf("Not measured yet") }
     var totalSamplesCaptured by remember { mutableLongStateOf(0L) }
     var audioActivityWindows by remember { mutableLongStateOf(0L) }
     var featureFramesCaptured by remember { mutableLongStateOf(0L) }
@@ -138,6 +143,11 @@ fun TestLabScreen(onBack: () -> Unit) {
         lastNegativeScore = "—"
         lastEvaluation = "Waiting for your voice…"
         inputLevel = 0f
+        inputNoiseFloorRms = 0.0
+        inputSnrDb = 0.0
+        inputSampleRateHz = 0
+        inputAgcEnabled = false
+        activeMicrophones = "Measuring active input…"
         totalSamplesCaptured = 0L
         audioActivityWindows = 0L
         featureFramesCaptured = 0L
@@ -158,6 +168,11 @@ fun TestLabScreen(onBack: () -> Unit) {
                     onStats = { stats ->
                         scope.launch(Dispatchers.Main.immediate) {
                             inputLevel = stats.rmsLevel.toFloat().coerceIn(0f, 1f)
+                            inputNoiseFloorRms = stats.noiseFloorRms
+                            inputSnrDb = stats.signalToNoiseDb
+                            inputSampleRateHz = stats.inputSampleRateHz
+                            inputAgcEnabled = stats.agcEnabled
+                            activeMicrophones = stats.activeMicrophones
                             totalSamplesCaptured = stats.totalSamplesCaptured
                             audioActivityWindows = stats.audioActivityWindows
                             featureFramesCaptured = stats.featureFramesCaptured
@@ -238,13 +253,13 @@ fun TestLabScreen(onBack: () -> Unit) {
         error = null
         lastEvaluation = "Get ready · test capture starts in 1 second."
         status = "Get ready. Speak the complete enrolled phrase after the ready cue."
-        log("test_clip_capture_started", "duration_ms=5000;ready_delay_ms=1000")
+        log("test_clip_capture_started", "duration_ms=7000;ready_delay_ms=1000")
         scope.launch {
             try {
                 delay(1_000L)
                 capturePreparing = false
                 status = "Recording test clip. Speak the complete phrase now."
-                val captured = VoiceSampleRecorder(context).capture(5_000L) { progress ->
+                val captured = VoiceSampleRecorder(context).capture(7_000L) { progress ->
                     scope.launch(Dispatchers.Main.immediate) {
                         captureProgress = progress.fraction
                         captureLevel = progress.level.toFloat().coerceIn(0f, 1f)
@@ -275,6 +290,9 @@ fun TestLabScreen(onBack: () -> Unit) {
                     "; overall_rms=" + captured.overallRmsLevel +
                     "; peak=" + captured.peakLevel +
                     "; clipped_percent=" + captured.clippedPercent +
+                    "; input_sample_rate_hz=" + captured.inputSampleRateHz +
+                    "; agc_enabled=" + captured.agcEnabled +
+                    "; active_microphones=" + captured.activeMicrophones +
                     "; positive_score=" + positive.score +
                     "; speaker_verification=disabled")
             } catch (failure: Throwable) {
@@ -352,9 +370,9 @@ fun TestLabScreen(onBack: () -> Unit) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("1 · Capture a single test sample", style = MaterialTheme.typography.titleMedium)
-                    Text("Records for 5 seconds, visibly checks input level, then compares the captured clip with your saved profile.")
+                    Text("Records for up to 7 seconds using the same microphone processing as enrollment and live detection.")
                     if (recordingClip) {
-                        Text(if (capturePreparing) "Get ready · capture starts in 1 second" else "Recording test clip · " + (captureProgress * 5f).toInt() + "/5 seconds")
+                        Text(if (capturePreparing) "Get ready · capture starts in 1 second" else "Recording test clip · " + (captureProgress * 7f).toInt() + "/7 seconds")
                         LinearProgressIndicator(progress = { captureProgress }, modifier = Modifier.fillMaxWidth())
                         Text("Input level: " + if (captureLevel < 0.0015f) "very low / no clear input" else "sound activity detected · waiting for feature extraction")
                         LinearProgressIndicator(progress = { captureLevel }, modifier = Modifier.fillMaxWidth())
@@ -367,7 +385,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Default.Mic, contentDescription = null)
-                        Text("Capture 3-second test clip")
+                        Text("Capture 7-second test clip")
                     }
                 }
             }
@@ -377,17 +395,29 @@ fun TestLabScreen(onBack: () -> Unit) {
                     Text("2 · Live microphone test", style = MaterialTheme.typography.titleMedium)
                     Text("The microphone stays active until Stop. The meter and counters confirm audio input, feature extraction and phrase evaluations separately. Sound activity is not the same as a successful phrase match.")
                     Text("Microphone input level")
-                    LinearProgressIndicator(progress = { inputLevel.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(progress = { rmsToMeterProgress(inputLevel) }, modifier = Modifier.fillMaxWidth())
                     Text(
                         when {
                             !running -> "Microphone is not streaming."
-                            inputLevel < VoiceActivityGate.START_RMS.toFloat() -> "Microphone is open, but the current input level is very low."
-                            else -> "Audio input detected."
+                            inputSnrDb < 6.0 || inputLevel < 0.00055f -> "Weak voice signal · move the phone into its normal speaking position and check that the mic opening is clear."
+                            inputSnrDb < 12.0 -> "Usable voice signal · noise is close to the speech level."
+                            else -> "Good speech-to-noise level · phrase matching can use this input."
                         },
                         style = MaterialTheme.typography.bodySmall
                     )
-                    Text("Audio samples captured: " + totalSamplesCaptured)
-                    Text("Sound-activity windows: " + audioActivityWindows)
+                    Text(
+                        "Noise floor: " + String.format(Locale.ROOT, "%.5f", inputNoiseFloorRms) +
+                            " · estimated SNR: " + String.format(Locale.ROOT, "%.1f", inputSnrDb) + " dB",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        "Input: " + if (inputSampleRateHz > 0) "$"+"{inputSampleRateHz / 1000.0} kHz → 16 kHz MFCC" else "detecting sample rate…" +
+                            " · device AGC: " + if (inputAgcEnabled) "on" else "not active",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text("Active microphone: " + activeMicrophones, style = MaterialTheme.typography.bodySmall)
+                    Text("Input audio samples captured: " + totalSamplesCaptured)
+                    Text("Voice-active frames: " + audioActivityWindows)
                     Text("MFCC feature frames: " + featureFramesCaptured)
                     Text("Utterances evaluated: " + utterancesEvaluated)
                     Button(
@@ -445,4 +475,10 @@ private fun evaluationLabel(evaluation: VoiceUtteranceEvaluation): String {
     }
     return reason + " · frames " + evaluation.featureFrames +
         " · positive " + positive + " · speaker verification disabled"
+}
+
+private fun rmsToMeterProgress(rms: Float): Float {
+    if (!rms.isFinite() || rms <= 0f) return 0f
+    val decibels = 20.0 * kotlin.math.log10(rms.toDouble().coerceAtLeast(1e-7))
+    return ((decibels + 75.0) / 60.0).toFloat().coerceIn(0f, 1f)
 }

@@ -56,7 +56,7 @@ fun VoiceEnrollmentDialog(
     var activeWindows by remember { mutableIntStateOf(0) }
     var totalWindows by remember { mutableIntStateOf(0) }
     var status by remember {
-        mutableStateOf("Record at least 6 samples of your own voice. Each capture runs for up to 7 seconds; speak the complete phrase once at a comfortable pace after the ready cue.")
+        mutableStateOf("Record 6–10 samples. Keep the phone at your normal use distance (about 20–50 cm), not touching your mouth. For each capture, say Waheguru once, then stay quiet until it ends. Include a few samples from your usual farther position.")
     }
     var error by remember { mutableStateOf<String?>(null) }
     var invalidSampleIndex by remember { mutableIntStateOf(-1) }
@@ -130,6 +130,9 @@ fun VoiceEnrollmentDialog(
                         "; peak=" + String.format(Locale.ROOT, "%.5f", captured.peakLevel) +
                         "; clipped_percent=" + String.format(Locale.ROOT, "%.3f", captured.clippedPercent) +
                         "; voiced_duration_ms=" + captured.voicedDurationMillis +
+                        "; input_sample_rate_hz=" + captured.inputSampleRateHz +
+                        "; agc_enabled=" + captured.agcEnabled +
+                        "; active_microphones=" + captured.activeMicrophones +
                         "; feature_validation=passed"
                 )
             } catch (failure: Throwable) {
@@ -258,7 +261,7 @@ fun VoiceEnrollmentDialog(
         text = {
             Column(modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "On-device enrollment. Raw recordings are discarded after MFCC extraction. Only derived voice features are saved locally.",
+                    "On-device enrollment. Raw recordings are discarded after MFCC extraction. Only derived voice features are saved locally. Use the same phone position you normally use when the alarm rings; do not train with the microphone pressed against your mouth.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 Text(
@@ -308,7 +311,7 @@ fun VoiceEnrollmentDialog(
                     }
                 }
                 Text(
-                    "Each capture runs for up to 7 seconds. The live input meter confirms sound reached the microphone; “Voice captured N/20” confirms a usable MFCC sample was extracted and added. Sound detection alone does not prove the phrase was recognized.",
+                    "Each 7-second capture uses the same gain and resampling path as live detection. The live input meter confirms sound reached the microphone; “Voice captured N/20” confirms a usable MFCC sample was extracted and added. Sound detection alone does not prove the phrase was recognized.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 if (busy && !capturing) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())

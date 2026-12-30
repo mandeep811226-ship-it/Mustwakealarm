@@ -116,6 +116,11 @@ fun SpiritualPracticeFocusScreen(
     var showVoiceEnrollment by remember { mutableStateOf(false) }
     var voiceTrained by remember(practice.id) { mutableStateOf(false) }
     var micRms by remember { mutableStateOf(0.0) }
+    var micNoiseFloor by remember { mutableStateOf(0.0) }
+    var micSnrDb by remember { mutableStateOf(0.0) }
+    var micSampleRateHz by remember { mutableIntStateOf(0) }
+    var micAgcEnabled by remember { mutableStateOf(false) }
+    var activeMicDescription by remember { mutableStateOf("Not measured") }
     var micSamples by remember { mutableLongStateOf(0L) }
     var micActivityWindows by remember { mutableLongStateOf(0L) }
     var micFeatureFrames by remember { mutableLongStateOf(0L) }
@@ -264,6 +269,11 @@ fun SpiritualPracticeFocusScreen(
             recognitionStatus = "Starting microphone after alarm has been silenced…"
             isListening = false
             micRms = 0.0
+            micNoiseFloor = 0.0
+            micSnrDb = 0.0
+            micSampleRateHz = 0
+            micAgcEnabled = false
+            activeMicDescription = "Measuring active input…"
             micSamples = 0L
             micActivityWindows = 0L
             micFeatureFrames = 0L
@@ -276,6 +286,11 @@ fun SpiritualPracticeFocusScreen(
                 onStats = { stats ->
                     scope.launch(Dispatchers.Main.immediate) {
                         micRms = stats.rmsLevel
+                        micNoiseFloor = stats.noiseFloorRms
+                        micSnrDb = stats.signalToNoiseDb
+                        micSampleRateHz = stats.inputSampleRateHz
+                        micAgcEnabled = stats.agcEnabled
+                        activeMicDescription = stats.activeMicrophones
                         micSamples = stats.totalSamplesCaptured
                         micActivityWindows = stats.audioActivityWindows
                         micFeatureFrames = stats.featureFramesCaptured
@@ -499,8 +514,11 @@ fun SpiritualPracticeFocusScreen(
                         Text(it, color = Color(0xFFB6B0A2), style = MaterialTheme.typography.labelSmall)
                     }
                     if (isListening || micSamples > 0L) {
-                        Text("Mic RMS: " + String.format(java.util.Locale.ROOT, "%.4f", micRms) + " · samples: " + micSamples, style = MaterialTheme.typography.labelSmall, color = Color(0xFFB6B0A2))
-                        Text("Activity windows: $micActivityWindows · MFCC frames: $micFeatureFrames · phrase evaluations: $micUtterances", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB6B0A2))
+                        Text("Mic RMS: " + String.format(java.util.Locale.ROOT, "%.5f", micRms) + " · input samples: " + micSamples, style = MaterialTheme.typography.labelSmall, color = Color(0xFFB6B0A2))
+                        Text("Noise floor: " + String.format(java.util.Locale.ROOT, "%.5f", micNoiseFloor) + " · SNR: " + String.format(java.util.Locale.ROOT, "%.1f", micSnrDb) + " dB", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB6B0A2))
+                        Text("Capture rate: " + if (micSampleRateHz > 0) "$"+"{micSampleRateHz / 1000.0} kHz → 16 kHz · AGC " + if (micAgcEnabled) "on" else "off/unavailable" else "Detecting microphone route…", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB6B0A2))
+                        Text("Active mic: " + activeMicDescription, style = MaterialTheme.typography.labelSmall, color = Color(0xFFB6B0A2))
+                        Text("VAD-active frames: $micActivityWindows · MFCC frames: $micFeatureFrames · phrase scans: $micUtterances", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB6B0A2))
                         Text("Last phrase check: $lastUtteranceResult", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD6C28E))
                     }
                     if (!voiceTrained) {

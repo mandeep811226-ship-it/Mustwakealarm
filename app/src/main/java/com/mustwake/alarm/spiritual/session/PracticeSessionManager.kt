@@ -245,7 +245,7 @@ class PracticeSessionManager(private val context: Context) {
 
     companion object {
         private const val MAX_PAUSE_MILLIS = 60_000L
-        private const val MIN_ACCEPTED_UTTERANCE_GAP_MILLIS = 250L
+        private const val MIN_ACCEPTED_UTTERANCE_GAP_MILLIS = 150L
         const val ACTION_NO_DETECTION_DEADLINE = "com.mustwake.alarm.spiritual.NO_DETECTION_DEADLINE"
         const val EXTRA_SESSION_ID = "spiritual_session_id"
     }
