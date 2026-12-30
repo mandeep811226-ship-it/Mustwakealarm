@@ -168,6 +168,7 @@ fun MustWakeAppContent(
     var showTestLab by remember { mutableStateOf(false) }
     var showSpiritualPractices by remember { mutableStateOf(false) }
     var showAIResearch by remember { mutableStateOf(false) }
+    var showGroqSettings by remember { mutableStateOf(false) }
     var editingAlarm by remember { mutableStateOf<AlarmEntity?>(null) }
     var isCreatingNew by remember { mutableStateOf(false) }
 
@@ -195,6 +196,9 @@ fun MustWakeAppContent(
         }
         showAIResearch -> {
             AIResearchScreen(onBack = { showAIResearch = false })
+        }
+        showGroqSettings -> {
+            GroqSettingsScreen(onBack = { showGroqSettings = false })
         }
         showSpiritualPractices -> {
             SpiritualPracticesScreen(
@@ -310,6 +314,7 @@ fun MustWakeAppContent(
                 onOpenTestLabClick = { showTestLab = true },
                 onOpenSpiritualPracticesClick = { showSpiritualPractices = true },
                 onOpenAIResearchClick = { showAIResearch = true },
+                onOpenGroqSettingsClick = { showGroqSettings = true },
                 onOpenPermissionsClick = {
                     isFirstLaunchOnboarding = false
                     showPermissionScreen = true
