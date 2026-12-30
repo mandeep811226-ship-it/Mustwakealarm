@@ -87,7 +87,7 @@ fun VoiceEnrollmentDialog(
                 val rms = sqrt(pcm.sumOf { it.toDouble() * it.toDouble() } / pcm.size) / 32768.0
                 check(rms in 0.003..0.35) { "Sample is too quiet or clipped. Adjust distance and retry." }
                 val features = withContext(Dispatchers.Default) { VoiceMfcc.extract(pcm) }
-                check(features.size in 8..260) { "No stable speech features found. Record again." }
+                check(features.size in 8..400) { "No stable speech features found. Record again." }
                 if (isNegative) {
                     negativeSamples = negativeSamples + listOf(features)
                     status = "Negative sample ${negativeSamples.size} recorded."
