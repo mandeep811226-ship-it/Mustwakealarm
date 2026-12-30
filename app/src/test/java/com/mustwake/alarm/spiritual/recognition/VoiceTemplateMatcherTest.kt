@@ -76,4 +76,23 @@ class VoiceTemplateMatcherTest {
         assertFalse("Duration-constrained DTW must reject an implausibly short phrase", result.accepted)
     }
 
+
+    @Test
+    fun singleSpeakerProfileWorksWithoutNegativeSamples() {
+        fun feature(index: Int) = FloatArray(13) { if (it == index % 13) 1f else 0f }
+        val phrase = (0 until 14).map { feature(it) }
+        val profile = VoiceTemplateStore.Profile(
+            practiceId = "single-speaker",
+            threshold = 0.02,
+            templates = listOf(phrase, phrase.map { it.copyOf() }),
+            negativeThreshold = 0.04,
+            negativeTemplates = emptyList()
+        )
+        val detection = StreamingVoiceTemplateDetector(profile).detectUtterance(
+            phrase + listOf(feature(3), feature(6), feature(9))
+        )
+        assertTrue("A single-speaker profile must work without negative templates", detection != null)
+    }
+
+
 }

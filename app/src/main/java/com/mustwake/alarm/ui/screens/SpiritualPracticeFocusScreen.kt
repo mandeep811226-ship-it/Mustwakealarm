@@ -216,13 +216,14 @@ fun SpiritualPracticeFocusScreen(
         }
         try {
             recognitionStatus = "Loading your personal voice profile…"
-            val enrolledProfile = withContext(Dispatchers.IO) { VoiceTemplateStore(context).load(practice.id) }
+            val profileLoad = withContext(Dispatchers.IO) { VoiceTemplateStore(context).loadDetailed(practice.id) }
+            val enrolledProfile = profileLoad.profile
             if (enrolledProfile == null) {
                 voiceTrained = false
-                recognitionStatus = "Voice profile missing or outdated. Open Spiritual Practices and record at least 6 samples of your own voice."
+                recognitionStatus = "Voice profile unavailable: " + (profileLoad.failureReason ?: "unknown profile error") + " Open Spiritual Practices and record at least 6 samples of your own voice."
                 recognitionProvider = "DTW · enrollment required"
                 modelProgress = null
-                logDiagnostic("WARN", "dtw_profile_unavailable", "profile_present=false;re_enrollment_required=true")
+                logDiagnostic("WARN", "dtw_profile_unavailable", "profile_present=false;re_enrollment_required=true;reason=${profileLoad.failureReason ?: "unknown"}")
                 return@LaunchedEffect
             }
             modelProgress = null
