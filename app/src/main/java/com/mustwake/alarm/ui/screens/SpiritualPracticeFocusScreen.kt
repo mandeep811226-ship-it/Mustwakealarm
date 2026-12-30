@@ -239,6 +239,7 @@ fun SpiritualPracticeFocusScreen(
             try {
                 recognitionProvider = "On-device enrolled voice"
                 recognitionStatus = "Starting private voice-template detector…"
+                isListening = true
                 logDiagnostic("INFO", "enrolled_voice_detector_selected", "template_count=${enrolledProfile.templates.size};cloud=false;whisper=false")
                 VoiceTemplateMicrophonePipeline(context).listen(
                     profile = enrolledProfile,
