@@ -33,6 +33,15 @@ class StreamingVoiceTemplateDetector(
         profile.threshold,
         minimumTemplateCoverage = SubsequenceDtwMatcher.DEFAULT_MIN_TEMPLATE_COVERAGE
     )
+    // These are explicit non-target utterances (for example "Hello"), not
+    // speaker-identity negatives. A matching negative phrase vetoes a count.
+    private val negativeMatcher = profile.negativeTemplates.takeIf { it.isNotEmpty() }?.let {
+        SubsequenceDtwMatcher(
+            it,
+            profile.negativeThreshold,
+            minimumTemplateCoverage = 1.0
+        )
+    }
     val referenceTemplateFrames = profile.templates.map { it.size }.sorted()[profile.templates.size / 2]
     val minimumFramesForFullEvaluation = kotlin.math.ceil(
         referenceTemplateFrames.toDouble() / SubsequenceDtwMatcher.DEFAULT_MAX_WARP_RATIO
@@ -85,7 +94,7 @@ class StreamingVoiceTemplateDetector(
         if (!evaluation.accepted) return null
         return Detection(
             score = evaluation.positiveScore,
-            negativeScore = Double.POSITIVE_INFINITY,
+            negativeScore = evaluation.negativeScore,
             templateIndex = evaluation.templateIndex,
             frameIndex = evaluation.matchEndFrameExclusive,
             startFrame = evaluation.matchStartFrame,
@@ -113,24 +122,43 @@ class StreamingVoiceTemplateDetector(
         }
 
         val match = if (partial) partialMatcher.score(features) else fullMatcher.score(features)
+        val negativeMatch = if (partial) null else negativeMatcher?.score(features)
+        val negativeScore = negativeMatch?.score ?: Double.POSITIVE_INFINITY
+
+        val matchForRange = if (match.accepted) match else negativeMatch ?: match
+        val matchStart = if (matchForRange.streamStartFrame >= 0) {
+            globalFrameOffset + matchForRange.streamStartFrame
+        } else -1L
+        val matchEnd = if (matchForRange.streamEndFrameExclusive >= 0) {
+            globalFrameOffset + matchForRange.streamEndFrameExclusive
+        } else -1L
+
+        // A non-target phrase such as "Hello" can resemble a target template.
+        // Explicitly enrolled negative speech is checked first and vetoes it.
+        if (negativeMatch?.accepted == true) {
+            return VoiceUtteranceEvaluation(
+                false, match.score, negativeScore, features.size,
+                "NEGATIVE_PHRASE_MATCHED", match.templateIndex,
+                matchStart, matchEnd, negativeMatch.templateCoverage,
+                negativeMatch.supportingTemplates
+            )
+        }
         if (!match.accepted) {
             return VoiceUtteranceEvaluation(
-                false, match.score, Double.POSITIVE_INFINITY, features.size,
+                false, match.score, negativeScore, features.size,
                 if (partial) "NO_PARTIAL_MATCH" else "NO_FULL_MATCH",
                 match.templateIndex,
-                templateCoverage = match.templateCoverage,
-                supportingTemplates = match.supportingTemplates
+                matchStart, matchEnd, match.templateCoverage,
+                match.supportingTemplates
             )
         }
 
-        val matchStart = globalFrameOffset + match.streamStartFrame
-        val matchEnd = globalFrameOffset + match.streamEndFrameExclusive
         // Partial alignment remains visible to diagnostics, but it must never
         // increment Jaap progress. The live stream may contain ordinary speech
         // or only the first/last half of the target phrase.
         if (partial) {
             return VoiceUtteranceEvaluation(
-                false, match.score, Double.POSITIVE_INFINITY, features.size,
+                false, match.score, negativeScore, features.size,
                 "PARTIAL_NOT_COUNTABLE", match.templateIndex,
                 matchStart, matchEnd, match.templateCoverage, match.supportingTemplates
             )
@@ -139,7 +167,7 @@ class StreamingVoiceTemplateDetector(
         // Reject overlap, but permit the immediately following phrase in a continuous stream.
         if (lastAcceptedEndFrame >= 0L && matchStart < lastAcceptedEndFrame - 2L) {
             return VoiceUtteranceEvaluation(
-                false, match.score, Double.POSITIVE_INFINITY, features.size,
+                false, match.score, negativeScore, features.size,
                 "OVERLAPPING_DUPLICATE", match.templateIndex,
                 matchStart, matchEnd, match.templateCoverage, match.supportingTemplates
             )
@@ -151,7 +179,7 @@ class StreamingVoiceTemplateDetector(
             lastAcceptedEndFrame >= 0L && matchStart <= lastAcceptedEndFrame + 2L
         ) {
             return VoiceUtteranceEvaluation(
-                false, match.score, Double.POSITIVE_INFINITY, features.size,
+                false, match.score, negativeScore, features.size,
                 "DEBOUNCED", match.templateIndex,
                 matchStart, matchEnd, match.templateCoverage, match.supportingTemplates
             )
@@ -161,8 +189,8 @@ class StreamingVoiceTemplateDetector(
         lastAcceptedEndFrame = matchEnd
         lastMatchAtMillis = now
         return VoiceUtteranceEvaluation(
-            true, match.score, Double.POSITIVE_INFINITY, features.size,
-            if (partial) "PARTIAL_MATCHED" else "MATCHED",
+            true, match.score, negativeScore, features.size,
+            "MATCHED",
             match.templateIndex,
             matchStart,
             matchEnd,
