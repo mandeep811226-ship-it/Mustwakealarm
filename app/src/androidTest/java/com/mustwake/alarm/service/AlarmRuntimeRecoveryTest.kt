@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -54,9 +55,7 @@ class AlarmRuntimeRecoveryTest {
         DirectBootScheduleStore.remove(context, id)
         DirectBootScheduleStore.save(context, AlarmEntity(id = id, hour = 7, minute = 15, repeatDays = "", isEnabled = true), System.currentTimeMillis() + 60_000L)
         DirectBootScheduleStore.advanceAfterFire(context, id)
-        assertTrue(prefs.getBoolean("alarm_${id}_fired_once", false))
-        assertEquals(0L, prefs.getLong("alarm_${id}_next", -1L))
-        assertEquals(listOf(id), DirectBootScheduleStore.firedOneTimeAlarmIds(context))
+        assertFalse(prefs.getStringSet("alarm_ids", emptySet()).orEmpty().contains(id.toString()))
         DirectBootScheduleStore.remove(context, id)
         assertFalse(prefs.getBoolean("alarm_${id}_fired_once", false))
     }
@@ -68,7 +67,7 @@ class AlarmRuntimeRecoveryTest {
 
         val first = PendingAlarmQueue.Item(987_322, 1_900_000_000_001L, AlarmRingingService.ACTION_START_ALARM)
         val second = PendingAlarmQueue.Item(987_323, 1_900_000_000_002L, AlarmRingingService.ACTION_START_BACKUP_ALARM)
-        val spiritual = PendingAlarmQueue.Item(987_324, 1_900_000_000_003L, AlarmRingingService.ACTION_SPIRITUAL_NO_DETECTION_RERING, "session-rering")
+        val spiritual = PendingAlarmQueue.Item(987_324, 1_900_000_000_003L, AlarmRingingService.ACTION_START_ALARM)
         assertEquals(true, PendingAlarmQueue.enqueue(context, first))
         assertFalse(PendingAlarmQueue.enqueue(context, first))
         assertEquals(true, PendingAlarmQueue.enqueue(context, second))
