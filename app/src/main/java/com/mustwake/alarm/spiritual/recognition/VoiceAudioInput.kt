@@ -58,8 +58,7 @@ object VoiceAudioInput {
             val microphones = recorder.activeMicrophones
             if (microphones.isEmpty()) "Android did not report an active microphone"
             else microphones.joinToString("; ") { microphone ->
-                val direction = runCatching { microphone.direction }.getOrDefault(-1)
-                "type=" + microphone.type + ",direction=" + direction
+                "type=" + microphone.type
             }
         }.getOrElse { "active microphone query unavailable: " + it.javaClass.simpleName }
     }
