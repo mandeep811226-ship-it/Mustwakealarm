@@ -67,6 +67,7 @@ import com.mustwake.alarm.spiritual.data.PracticeSessionEntity
 import com.mustwake.alarm.spiritual.session.PracticeSessionManager
 import com.mustwake.alarm.spiritual.recognition.WhisperModelManager
 import com.mustwake.alarm.spiritual.recognition.WhisperMicrophonePipeline
+import com.mustwake.alarm.spiritual.recognition.VoiceTemplateStore
 import com.mustwake.alarm.spiritual.recognition.ExactPhraseValidator
 import com.mustwake.alarm.spiritual.recognition.PhraseRecognitionProfile
 import com.mustwake.alarm.spiritual.recognition.PhraseNormalizer
@@ -116,6 +117,8 @@ fun SpiritualPracticeFocusScreen(
     var audioRouteLabel by remember { mutableStateOf("Checking audio output…") }
     var voicePermissionGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     var permissionDenied by remember { mutableStateOf(false) }
+    var showVoiceEnrollment by remember { mutableStateOf(false) }
+    var voiceTrained by remember(practice.id) { mutableStateOf(VoiceTemplateStore(context).isTrained(practice.id)) }
     val microphonePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         voicePermissionGranted = granted
         permissionDenied = !granted
@@ -225,8 +228,8 @@ fun SpiritualPracticeFocusScreen(
             return@LaunchedEffect
         }
         val profile = recognitionProfileFor(practice.id, practice.displayText, practice.languageTag)
-        if ((!practice.voiceRecognitionValidated && !practice.id.startsWith("custom.")) || profile == null) {
-            recognitionStatus = "This practice does not have a validated offline voice profile. Voice counting is disabled."
+        if (profile == null) {
+            recognitionStatus = "No supported recognition profile is configured for this practice."
             modelProgress = null
             return@LaunchedEffect
         }
@@ -485,6 +488,15 @@ fun SpiritualPracticeFocusScreen(
                     modelProgress?.let {
                         Text(it, color = Color(0xFFB6B0A2), style = MaterialTheme.typography.labelSmall)
                     }
+                    if (!voiceTrained) {
+                        OutlinedButton(
+                            onClick = { showVoiceEnrollment = true },
+                            border = BorderStroke(1.dp, Color(0xFF5B5139)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFE0C17B))
+                        ) { Text("Train my voice (offline)") }
+                    } else {
+                        Text("Voice template saved on this device. Detector remains in Test Lab until phone validation.", color = Color(0xFF9B9C94), style = MaterialTheme.typography.bodySmall)
+                    }
                     if (recognitionStatus.startsWith("Offline Whisper unavailable")) {
                         OutlinedButton(onClick = {
                             logDiagnostic("INFO", "recognition_retry_tapped", "previousStatus=${recognitionStatus.take(180)}")
@@ -572,6 +584,17 @@ fun SpiritualPracticeFocusScreen(
                 Text("Your progress is saved automatically.", color = Color(0xFF777A73), style = MaterialTheme.typography.bodySmall)
             }
         }
+    }
+    if (showVoiceEnrollment) {
+        VoiceEnrollmentDialog(
+            practiceId = practice.id,
+            practiceName = practice.name,
+            onSaved = {
+                voiceTrained = VoiceTemplateStore(context).isTrained(practice.id)
+                showVoiceEnrollment = false
+            },
+            onDismiss = { showVoiceEnrollment = false }
+        )
     }
 }
 
