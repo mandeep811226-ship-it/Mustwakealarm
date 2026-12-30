@@ -208,7 +208,7 @@ class AIResearchWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val gemKey = ResearchSecrets.get(c, "gemini")
         val ghKey = ResearchSecrets.get(c, "github")
         val gptModel = inputData.getString("openai_model") ?: "gpt-6.2-sol"
-        val gemModel = inputData.getString("gemini_model") ?: "gemini-2.5-flash"
+        val gemModel = inputData.getString("gemini_model") ?: "gemini-3.8-flash"
         ResearchFiles.status(c, "Collecting GitHub repository evidence…")
         val evidence = withContext(Dispatchers.IO) { GitHubEvidence.collect(owner, repo, ghKey) { ResearchFiles.status(c, it) } }
         val seed = runCatching { c.assets.open("initial_mustwake_research.md").bufferedReader().use { it.readText() } }.getOrDefault("No initial research seed supplied.")
