@@ -112,13 +112,13 @@ private object ResearchHttp {
         }.sorted()
     }
     fun openRouter(key: String, model: String, prompt: String): String {
-        val req = JSONObject().put("model", model).put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
+        val req = JSONObject().put("model", model).put("max_tokens", 1400).put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt.take(42000))))
         val out = JSONObject(call("https://openrouter.ai/api/v1/chat/completions", key, "POST", req.toString()))
         return out.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content")?.takeIf { it.isNotBlank() }
             ?: error("OpenRouter returned no output text.")
     }
     fun gemini(key: String, model: String, prompt: String): String {
-        val req = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
+        val req = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt.take(42000)))))).put("generationConfig", JSONObject().put("maxOutputTokens", 1400).put("temperature", 0.2))
         val out = JSONObject(call("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", key, "POST", req.toString(), "x-goog-api-key"))
         val parts = out.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
         return (0 until parts.length()).mapNotNull { parts.optJSONObject(it)?.optString("text") }.joinToString("\n").ifBlank { error("Gemini returned no generation text.") }
@@ -149,13 +149,12 @@ private object GitHubEvidence {
                     val job = jobs.optJSONObject(jobIndex) ?: continue
                     out.append("JOB ").append(job.optString("name")).append(" conclusion=").append(job.optString("conclusion")).append("\\n")
                     runCatching {
-                        val logs = ResearchHttp.jobLogs(base + "/actions/jobs/" + job.optLong("id") + "/logs", token)
-                        out.append(logs.take(10000)).append("\\n")
+                        out.append("STEP SUMMARY ONLY; detailed logs skipped to keep research fast.\\n")
                     }.onFailure { out.append("LOG UNAVAILABLE: ").append(it.message).append("\\n") }
-                    if (out.length > 145000) break
+                    if (out.length > 65000) break
                 }
             }.onFailure { out.append("JOBS UNAVAILABLE: ").append(it.message).append("\\n") }
-            if (out.length > 145000) break
+            if (out.length > 65000) break
         }
         val paths = mutableListOf<String>()
         for (i in 0 until tree.length()) {
@@ -171,13 +170,13 @@ private object GitHubEvidence {
                 path.contains("test") -> 3
                 else -> 4
             }
-        }.take(65)
+        }.take(24)
         ordered.forEachIndexed { index, path ->
             progress("Reading source " + (index + 1) + "/" + ordered.size + ": " + path)
             runCatching {
                 val file = JSONObject(ResearchHttp.call(base + "/contents/" + path + "?ref=" + branch, token, github = true))
                 val bytes = Base64.decode(file.getString("content").replace("\n", ""), Base64.DEFAULT)
-                out.append("\n--- FILE: ").append(path).append(" ---\n").append(String(bytes).take(7000)).append("\n")
+                out.append("\n--- FILE: ").append(path).append(" ---\n").append(String(bytes).take(3500)).append("\n")
             }.onFailure { out.append("\n--- FILE FAILED: ").append(path).append(" : ").append(it.message).append(" ---\n") }
         }
         return out.toString().take(170000)
@@ -202,21 +201,21 @@ class AIResearchWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val gptKey = ResearchSecrets.get(c, "openrouter")
         val gemKey = ResearchSecrets.get(c, "gemini")
         val ghKey = ResearchSecrets.get(c, "github")
-        val gptModel = inputData.getString("openrouter_model").orEmpty()
-        val gemModel = inputData.getString("gemini_model") ?: "gemini-3.8-flash"
+        val gptModel = inputData.getString("openrouter_model") ?: "nvidia/nemotron-3.5-lightning:free"
+        val gemModel = inputData.getString("gemini_model") ?: "gemini-3.5-flash-lite"
         ResearchFiles.status(c, "Collecting GitHub repository evidence…")
-        if (gptKey.isNotBlank() && gptModel.isBlank()) error("Load OpenRouter models and select a model before starting research.")
+        
         val evidence = withContext(Dispatchers.IO) { GitHubEvidence.collect(owner, repo, ghKey) { ResearchFiles.status(c, it) } }
         val seed = runCatching { c.assets.open("initial_mustwake_research.md").bufferedReader().use { it.readText() } }.getOrDefault("No initial research seed supplied.")
         val contextPrompt = "Audit actual repository " + owner + "/" + repo + ". Use only supplied evidence for implementation claims. Cite exact paths, commit SHAs and workflow run IDs. Separate verified facts, assumptions and unknowns. Do not recommend risky alarm changes without validating Android API contracts.\n\nUSER REQUEST:\n" + request + "\n\nUSER INITIAL RESEARCH (hypotheses to verify, not facts):\n" + seed + "\n\nREPOSITORY EVIDENCE:\n" + evidence
         val reviews = mutableListOf<Pair<String, String>>()
         if (gptKey.isNotBlank()) {
             ResearchFiles.status(c, "OpenRouter GPT independent review…")
-            reviews.add("OpenRouter GPT" to withContext(Dispatchers.IO) { ResearchHttp.openRouter(gptKey, gptModel, contextPrompt + "\n\nPerform an independent deep audit with severity, evidence references and prioritized fixes.") })
+            reviews.add("OpenRouter" to withContext(Dispatchers.IO) { ResearchHttp.openRouter(gptKey, gptModel, contextPrompt + "\n\nPerform a concise audit. Return at most 8 findings with severity, exact evidence paths and prioritized fixes.") })
         }
         if (gemKey.isNotBlank()) {
             ResearchFiles.status(c, "Gemini independent review…")
-            reviews.add("Google Gemini" to withContext(Dispatchers.IO) { ResearchHttp.gemini(gemKey, gemModel, contextPrompt + "\n\nPerform an independent deep audit with severity, evidence references and prioritized fixes.") })
+            reviews.add("Google Gemini" to withContext(Dispatchers.IO) { ResearchHttp.gemini(gemKey, gemModel, contextPrompt + "\n\nPerform a concise audit. Return at most 8 findings with severity, exact evidence paths and prioritized fixes.") })
         }
         if (reviews.isEmpty()) error("Configure at least one AI provider.")
         var cross = ""
@@ -228,7 +227,7 @@ class AIResearchWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val report = buildString {
             append("# MustWake Repository Research Audit\n\n")
             append("- Repository: ").append(owner).append("/").append(repo).append("\n- Date: ").append(Date()).append("\n")
-            append("- Evidence: bounded sample of up to 65 source files, latest 20 commits and 10 workflow runs.\n\n")
+            append("- Evidence: bounded sample of up to 24 source files, latest 20 commits and 10 workflow runs.\n\n")
             reviews.forEach { append("## Independent review: ").append(it.first).append("\n\n").append(it.second).append("\n\n") }
             if (cross.isNotBlank()) append("## Cross-check and disagreements\n\n").append(cross).append("\n\n")
             append("## Collection limitations\n\nNot every file, historical workflow log, or artifact was downloaded. Verify cited references in GitHub before changing production alarm behavior.\n")
