@@ -67,13 +67,13 @@ private object ResearchApi {
         }.sorted()
     }
     fun testOpenAi(key: String, model: String): String {
-        val req = JSONObject().put("model", model).put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "Reply with exactly: OpenRouter connection test successful.")))
+        val req = JSONObject().put("model", model).put("max_tokens", 64).put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "Reply with exactly: OpenRouter connection test successful.")))
         val j = JSONObject(get("https://openrouter.ai/api/v1/chat/completions", key, body = req.toString()))
         return j.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content")?.takeIf { it.isNotBlank() }
             ?: error("OpenRouter returned no output text.")
     }
     fun testGemini(key: String, model: String): String {
-        val req = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", "Reply with exactly: Gemini connection test successful.")))))
+        val req = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", "Reply with exactly: OK"))))).put("generationConfig", JSONObject().put("maxOutputTokens", 32))
         val j = JSONObject(get("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", key, "x-goog-api-key", req.toString()))
         val a = j.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
         return (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("text") }.joinToString("\n").ifBlank { error("No output text returned.") }
