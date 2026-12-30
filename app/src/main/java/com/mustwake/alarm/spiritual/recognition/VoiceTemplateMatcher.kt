@@ -333,10 +333,13 @@ class SubsequenceDtwMatcher(
                     if (prevCost[j].isFinite() && prevLen[j] < maxLength &&
                         (prevDir[j] != 2 || prevRun[j] < maxConsecutiveWarpSteps)
                     ) {
-                        val candidateCost = prevCost[j] + local
-                        val candidateSteps = prevSteps[j] + 1
+                        // A fast utterance may advance through template time
+                        // without an input frame for every template frame. Treat
+                        // this as a bounded skip, not as a mismatching repeated frame.
+                        val candidateCost = prevCost[j]
+                        val candidateSteps = prevSteps[j]
                         val chosenAverage = if (chosenSteps > 0) chosenCost / chosenSteps else Double.POSITIVE_INFINITY
-                        if (candidateCost / candidateSteps < chosenAverage) {
+                        if (candidateSteps > 0 && candidateCost / candidateSteps < chosenAverage) {
                             chosenCost = candidateCost
                             chosenLen = prevLen[j]
                             chosenDir = 2
