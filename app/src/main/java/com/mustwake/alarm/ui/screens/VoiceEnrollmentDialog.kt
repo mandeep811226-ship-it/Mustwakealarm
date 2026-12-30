@@ -355,7 +355,12 @@ private fun calibrateVoiceSamples(samples: List<List<FloatArray>>): Pair<Double,
     val scores = samples.indices.map { index ->
         val otherSamples = samples.filterIndexed { sampleIndex, _ -> sampleIndex != index }
         val result = try {
-            SubsequenceDtwMatcher(otherSamples, threshold = 2.0).score(samples[index])
+            SubsequenceDtwMatcher(
+                otherSamples,
+                threshold = 2.0,
+                maxWarpRatio = SubsequenceDtwMatcher.DEFAULT_MAX_WARP_RATIO,
+                minimumTemplateCoverage = 1.0
+            ).score(samples[index])
         } catch (failure: IllegalArgumentException) {
             throw IllegalStateException(
                 "Could not compare sample " + (index + 1) + ": " + (failure.message ?: "invalid voice feature data."),
@@ -373,7 +378,7 @@ private fun calibrateVoiceSamples(samples: List<List<FloatArray>>): Pair<Double,
 
     val sorted = scores.sorted()
     val percentileIndex = ceil((sorted.size - 1) * 0.90).toInt().coerceIn(sorted.indices)
-    val threshold = (sorted[percentileIndex] * 1.35).coerceIn(0.015, 1.5)
+    val threshold = (sorted[percentileIndex] * 1.35).coerceIn(0.0001, 1.5)
     if (!threshold.isFinite() || threshold <= 0.0) {
         throw IllegalStateException("Could not calculate a valid voice-match threshold. Re-record the samples in a quiet room.")
     }
