@@ -60,6 +60,7 @@ fun TestLabScreen(onBack: () -> Unit) {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
     }
     var profile by remember { mutableStateOf<VoiceTemplateStore.Profile?>(null) }
+    var showEnrollmentDialog by remember { mutableStateOf(false) }
     var profileMessage by remember { mutableStateOf("Checking local voice profile…") }
     var refreshNonce by remember { mutableIntStateOf(0) }
     var running by remember { mutableStateOf(false) }
@@ -237,13 +238,13 @@ fun TestLabScreen(onBack: () -> Unit) {
         error = null
         lastEvaluation = "Get ready · test capture starts in 1 second."
         status = "Get ready. Speak the complete enrolled phrase after the ready cue."
-        log("test_clip_capture_started", "duration_ms=3000;ready_delay_ms=1000")
+        log("test_clip_capture_started", "duration_ms=5000;ready_delay_ms=1000")
         scope.launch {
             try {
                 delay(1_000L)
                 capturePreparing = false
                 status = "Recording test clip. Speak the complete phrase now."
-                val captured = VoiceSampleRecorder(context).capture(3_000L) { progress ->
+                val captured = VoiceSampleRecorder(context).capture(5_000L) { progress ->
                     scope.launch(Dispatchers.Main.immediate) {
                         captureProgress = progress.fraction
                         captureLevel = progress.level.toFloat().coerceIn(0f, 1f)
@@ -332,6 +333,9 @@ fun TestLabScreen(onBack: () -> Unit) {
 
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Train or refresh your voice profile", style = MaterialTheme.typography.titleMedium)
+                    Text("You can record your voice here. You do not need to leave Test Lab and return to Spiritual Practices.")
+                    Button(onClick = { showEnrollmentDialog = true }, enabled = !running && !recordingClip && practiceId.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text(if (profile == null) "Record my voice · Create profile" else "Record again · Retrain profile") }
                     Text("Enrollment profile", style = MaterialTheme.typography.titleMedium)
                     Text(profileMessage)
                     Text(
@@ -358,11 +362,11 @@ fun TestLabScreen(onBack: () -> Unit) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("1 · Capture a single test sample", style = MaterialTheme.typography.titleMedium)
-                    Text("Records for 3 seconds, visibly checks input level, then compares the captured clip with your saved profile.")
+                    Text("Records for 5 seconds, visibly checks input level, then compares the captured clip with your saved profile.")
                     if (recordingClip) {
-                        Text(if (capturePreparing) "Get ready · capture starts in 1 second" else "Recording test clip · " + (captureProgress * 3f).toInt() + "/3 seconds")
+                        Text(if (capturePreparing) "Get ready · capture starts in 1 second" else "Recording test clip · " + (captureProgress * 5f).toInt() + "/5 seconds")
                         LinearProgressIndicator(progress = { captureProgress }, modifier = Modifier.fillMaxWidth())
-                        Text("Input level: " + if (captureLevel < VoiceActivityGate.START_RMS.toFloat()) "very low / no clear input" else "sound detected")
+                        Text("Input level: " + if (captureLevel < 0.0015f) "very low / no clear input" else "sound activity detected · waiting for feature extraction")
                         LinearProgressIndicator(progress = { captureLevel }, modifier = Modifier.fillMaxWidth())
                         Text("Peak input level: " + String.format(Locale.ROOT, "%.3f", capturePeakLevel), style = MaterialTheme.typography.bodySmall)
                         Text("Active sound windows: " + captureActiveWindows + "/" + captureTotalWindows)
@@ -381,7 +385,7 @@ fun TestLabScreen(onBack: () -> Unit) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("2 · Live microphone test", style = MaterialTheme.typography.titleMedium)
-                    Text("The microphone stays active until Stop. The meter and counters below confirm whether audio is actually reaching the app.")
+                    Text("The microphone stays active until Stop. The meter and counters confirm audio input, feature extraction and phrase evaluations separately. Sound activity is not the same as a successful phrase match.")
                     Text("Microphone input level")
                     LinearProgressIndicator(progress = { inputLevel.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                     Text(
@@ -422,6 +426,19 @@ fun TestLabScreen(onBack: () -> Unit) {
                 }
             }
         }
+    }
+    if (showEnrollmentDialog) {
+        VoiceEnrollmentDialog(
+            practiceId = practiceId.trim(),
+            practiceName = "Test Lab voice profile",
+            onSaved = {
+                showEnrollmentDialog = false
+                refreshNonce++
+                status = "Voice profile saved. You can now capture a test clip or start live listening."
+                log("test_lab_enrollment_saved", "profile_refresh_requested=true")
+            },
+            onDismiss = { showEnrollmentDialog = false }
+        )
     }
 }
 

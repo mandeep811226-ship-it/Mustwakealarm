@@ -17,6 +17,7 @@ import kotlin.math.sqrt
  * are cleared before returning.
  */
 class VoiceSampleRecorder(private val context: Context) {
+    companion object { const val CAPTURE_ACTIVITY_RMS = 0.0015 }
     data class Progress(
         val fraction: Float,
         val level: Double,
@@ -44,8 +45,8 @@ class VoiceSampleRecorder(private val context: Context) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             throw IllegalStateException("Microphone permission is not granted.")
         }
-        if (durationMillis !in 1_500L..5_000L) {
-            throw IllegalArgumentException("Capture duration must be between 1.5 and 5 seconds.")
+        if (durationMillis !in 1_500L..8_000L) {
+            throw IllegalArgumentException("Capture duration must be between 1.5 and 8 seconds.")
         }
 
         val sampleRate = VoiceMfcc.SAMPLE_RATE
@@ -121,7 +122,7 @@ class VoiceSampleRecorder(private val context: Context) {
                 totalWindows++
                 // This is an amplitude-activity indicator, not speech recognition.
                 peakWindowLevel = maxOf(peakWindowLevel, level)
-                if (level >= VoiceActivityGate.START_RMS) {
+                if (level >= CAPTURE_ACTIVITY_RMS) {
                     activeWindows++
                     activeSumSquares += chunkSquares
                     activeMeasuredSamples += read
