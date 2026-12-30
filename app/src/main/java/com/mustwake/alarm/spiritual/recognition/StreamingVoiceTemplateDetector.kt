@@ -20,7 +20,7 @@ data class VoiceUtteranceEvaluation(
  */
 class StreamingVoiceTemplateDetector(
     profile: VoiceTemplateStore.Profile,
-    private val minimumMatchGapMillis: Long = 140L,
+    private val minimumMatchGapMillis: Long = 300L,
     private val clockMillis: () -> Long = { System.nanoTime() / 1_000_000L }
 ) {
     private val fullMatcher = SubsequenceDtwMatcher(
@@ -73,14 +73,9 @@ class StreamingVoiceTemplateDetector(
         globalFrameOffset: Long
     ): VoiceUtteranceEvaluation = evaluate(features, globalFrameOffset, partial = true)
 
-    /** Compatibility entry point used by tests and single-clip validation. */
+    /** Only a complete target phrase can produce an accepted detection. */
     fun evaluateUtterance(features: List<FloatArray>): VoiceUtteranceEvaluation {
-        // Prefer the complete phrase when it is present. Partial coverage is a
-        // fallback for a genuinely clipped/unclear boundary, not a shortcut
-        // that lets half of a complete phrase define its duplicate range.
-        val full = evaluateFullStream(features, anonymousFrameCursor)
-        val result = if (full.accepted) full
-            else evaluatePartialUtterance(features, anonymousFrameCursor)
+        val result = evaluateFullStream(features, anonymousFrameCursor)
         anonymousFrameCursor += features.size
         return result
     }
@@ -130,6 +125,16 @@ class StreamingVoiceTemplateDetector(
 
         val matchStart = globalFrameOffset + match.streamStartFrame
         val matchEnd = globalFrameOffset + match.streamEndFrameExclusive
+        // Partial alignment remains visible to diagnostics, but it must never
+        // increment Jaap progress. The live stream may contain ordinary speech
+        // or only the first/last half of the target phrase.
+        if (partial) {
+            return VoiceUtteranceEvaluation(
+                false, match.score, Double.POSITIVE_INFINITY, features.size,
+                "PARTIAL_NOT_COUNTABLE", match.templateIndex,
+                matchStart, matchEnd, match.templateCoverage, match.supportingTemplates
+            )
+        }
         // The same phrase may still be present in an overlapping scan window.
         // Reject overlap, but permit the immediately following phrase in a continuous stream.
         if (lastAcceptedEndFrame >= 0L && matchStart < lastAcceptedEndFrame - 2L) {
