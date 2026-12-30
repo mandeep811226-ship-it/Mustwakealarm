@@ -93,6 +93,7 @@ fun TestLabScreen(onBack: () -> Unit) {
     var expectedPhrase by remember { mutableStateOf("Waheguru") }
     var selectedEngine by remember { mutableStateOf("Groq") }
     var activeProvider by remember { mutableStateOf("Not started") }
+    var fallbackDetail by remember { mutableStateOf("No fallback event") }
     var groqModel by remember { mutableStateOf(context.getSharedPreferences("mustwake_groq", android.content.Context.MODE_PRIVATE).getString("model", "whisper-large-v3-turbo") ?: "whisper-large-v3-turbo") }
     var languageTag by remember { mutableStateOf("pa-IN") }
     var errorText by remember { mutableStateOf<String?>(null) }
@@ -157,6 +158,7 @@ fun TestLabScreen(onBack: () -> Unit) {
         isRunning = true
         status = if (selectedEngine == "Groq") "Preparing Groq primary recognition…" else "Preparing offline Whisper recognition…"
         activeProvider = if (selectedEngine == "Groq") "Groq primary" else "Offline Whisper"
+        fallbackDetail = if (selectedEngine == "Groq") "Whisper fallback initializes only if Groq fails." else "Cloud audio upload disabled for this test."
         log("voice_test_started", "language=$languageTag;expected_phrase_length=${expectedPhrase.length}")
         testJob = scope.launch {
             TestLabBackgroundWork.activeJob = kotlinx.coroutines.currentCoroutineContext()[Job]
@@ -198,7 +200,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                             when {
                                 recognitionState.contains("Transcribed by Groq", true) -> activeProvider = "Groq ✓"
                                 recognitionState.contains("Whisper:", true) || recognitionState.contains("Transcribed by Whisper", true) -> activeProvider = "Offline Whisper"
-                                recognitionState.contains("falling back", true) -> activeProvider = "Groq failed · Whisper fallback"
+                                recognitionState.contains("falling back", true) -> { activeProvider = "Groq failed · Whisper fallback"; fallbackDetail = recognitionState }
                             }
                         }
                         log("recognition_state", "state=$recognitionState")
@@ -344,7 +346,8 @@ fun TestLabScreen(onBack: () -> Unit) {
                 }
             }
 
-            Text("VOICE RECOGNITION", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("VOICE RECOGNITION", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Run each recognition engine independently and inspect provider, transcript and exact-phrase result.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Choose which engine to test. Groq runs first only when selected; Whisper is tested separately.", style = MaterialTheme.typography.bodyMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { if (!isRunning) selectedEngine = "Groq" }, modifier = Modifier.weight(1f)) { Text(if (selectedEngine == "Groq") "✓ Groq primary" else "Groq primary") }
@@ -406,7 +409,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                         enabled = !diagnosticBusy && !isRunning,
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(if (modelReady) "Download again / repair model" else "Download & verify Whisper model") }
-                    modelProgress?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary) }
+                    modelProgress?.let { Text("MODEL DOWNLOAD / VERIFICATION: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary) }
                 }
             }
 
@@ -430,7 +433,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("RECORD & REPLAY DIAGNOSTIC", fontWeight = FontWeight.Bold)
                     Text(
-                        "This bypasses live segmentation. It records a 10-second WAV locally, validates its PCM format, then sends the same samples directly to Whisper.",
+                        "This records a 10-second WAV locally. Use the engine selector above for live Groq-primary or Whisper-only tests; this replay action remains an isolated Whisper diagnostic.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(recordingSummary, style = MaterialTheme.typography.bodySmall)
@@ -460,6 +463,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                     Text("EXPECTED PHRASE: $expectedPhrase", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
                     Text("SELECTED ENGINE: $selectedEngine", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     Text("ACTUAL PROVIDER: $activeProvider", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text("FALLBACK / PRIVACY: $fallbackDetail", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     Text(status, style = MaterialTheme.typography.bodyMedium)
                     Text("Microphone level: $liveLevel", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     Text("Transcript", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
