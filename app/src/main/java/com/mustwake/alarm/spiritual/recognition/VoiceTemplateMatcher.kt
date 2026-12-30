@@ -199,7 +199,7 @@ class SubsequenceDtwMatcher(
                     // It is allowed only after a non-vertical move (slope guard).
                     if (prevCost[j].isFinite() && prevLen[j] < maxLength && prevDir[j] != 2) {
                         val c = prevCost[j] + local
-                        if (c < chosenCost) { chosenCost = c; chosenLen = prevLen[j] + 1; chosenDir = 2 }
+                        if (c < chosenCost) { chosenCost = c; chosenLen = prevLen[j]; chosenDir = 2 }
                     }
                     // Horizontal consumes stream time without advancing the template.
                     if (currCost[j - 1].isFinite() && currLen[j - 1] < maxLength && currDir[j - 1] != 3) {
