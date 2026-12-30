@@ -36,7 +36,6 @@ import androidx.core.content.ContextCompat
 import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import com.mustwake.alarm.spiritual.recognition.SubsequenceDtwMatcher
 import com.mustwake.alarm.spiritual.recognition.VoiceMicrophoneStats
-import com.mustwake.alarm.spiritual.recognition.VoiceActivityGate
 import com.mustwake.alarm.spiritual.recognition.VoiceSampleRecorder
 import com.mustwake.alarm.spiritual.recognition.VoiceTemplateMicrophonePipeline
 import com.mustwake.alarm.spiritual.recognition.VoiceTemplateStore
@@ -215,7 +214,11 @@ fun TestLabScreen(onBack: () -> Unit) {
                             log("live_voice_match_accepted", "match_number=" + count +
                                 "; positive_score=" + match.score +
                                 "; speaker_verification=disabled" +
-                                "; template_index=" + match.templateIndex)
+                                "; template_index=" + match.templateIndex +
+                                "; frame_start=" + match.startFrame +
+                                "; frame_end=" + match.endFrameExclusive +
+                                "; template_coverage=" + match.templateCoverage +
+                                "; supporting_templates=" + match.supportingTemplates)
                         }
                     }
                 )
@@ -374,8 +377,8 @@ fun TestLabScreen(onBack: () -> Unit) {
                     if (recordingClip) {
                         Text(if (capturePreparing) "Get ready · capture starts in 1 second" else "Recording test clip · " + (captureProgress * 7f).toInt() + "/7 seconds")
                         LinearProgressIndicator(progress = { captureProgress }, modifier = Modifier.fillMaxWidth())
-                        Text("Input level: " + if (captureLevel < 0.0015f) "very low / no clear input" else "sound activity detected · waiting for feature extraction")
-                        LinearProgressIndicator(progress = { captureLevel }, modifier = Modifier.fillMaxWidth())
+                        Text("Input level: " + if (captureLevel < 0.00055f) "very low / no clear input" else "sound activity detected · waiting for feature extraction")
+                        LinearProgressIndicator(progress = { rmsToMeterProgress(captureLevel) }, modifier = Modifier.fillMaxWidth())
                         Text("Peak input level: " + String.format(Locale.ROOT, "%.3f", capturePeakLevel), style = MaterialTheme.typography.bodySmall)
                         Text("Active sound windows: " + captureActiveWindows + "/" + captureTotalWindows)
                     }

@@ -132,6 +132,8 @@ fun VoiceEnrollmentDialog(
                         "; voiced_duration_ms=" + captured.voicedDurationMillis +
                         "; input_sample_rate_hz=" + captured.inputSampleRateHz +
                         "; agc_enabled=" + captured.agcEnabled +
+                        "; input_sample_rate_hz=" + captured.inputSampleRateHz +
+                        "; agc_enabled=" + captured.agcEnabled +
                         "; active_microphones=" + captured.activeMicrophones +
                         "; feature_validation=passed"
                 )
@@ -280,11 +282,11 @@ fun VoiceEnrollmentDialog(
                     LinearProgressIndicator(progress = { captureProgress }, modifier = Modifier.fillMaxWidth())
                     Text(
                         "Microphone level: " +
-                            (if (captureLevel < 0.0015f) "very low / no clear input" else "sound activity detected · usable sample not confirmed yet") +
+                            (if (captureLevel < 0.00055f) "very low / no clear input" else "sound activity detected · usable sample not confirmed yet") +
                             " · active windows " + activeWindows + "/" + totalWindows,
                         style = MaterialTheme.typography.bodySmall
                     )
-                    LinearProgressIndicator(progress = { captureLevel }, modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(progress = { enrollmentRmsMeterProgress(captureLevel) }, modifier = Modifier.fillMaxWidth())
                     Text(
                         "Peak input level: " + String.format(Locale.ROOT, "%.3f", capturePeakLevel),
                         style = MaterialTheme.typography.bodySmall
@@ -378,4 +380,10 @@ private fun calibrateVoiceSamples(samples: List<List<FloatArray>>): Pair<Double,
         throw IllegalStateException("Could not calculate a valid voice-match threshold. Re-record the samples in a quiet room.")
     }
     return threshold to scores
+}
+
+private fun enrollmentRmsMeterProgress(rms: Float): Float {
+    if (!rms.isFinite() || rms <= 0f) return 0f
+    val decibels = 20.0 * kotlin.math.log10(rms.toDouble().coerceAtLeast(1e-7))
+    return ((decibels + 75.0) / 60.0).toFloat().coerceIn(0f, 1f)
 }

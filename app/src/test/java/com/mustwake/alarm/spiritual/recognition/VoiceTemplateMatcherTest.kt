@@ -101,6 +101,36 @@ class VoiceTemplateMatcherTest {
         } catch (_: IllegalArgumentException) { }
     }
     @Test
+    fun streamingDetectorCountsSeparateRepeatedPhrasesButSuppressesOverlappingRescans() {
+        fun frame(index: Int) = FloatArray(13) { dimension ->
+            if (dimension == index % 13) 1f else if (dimension == (index + 1) % 13) 0.1f else 0f
+        }
+        val template = (0 until 24).map(::frame)
+        val profile = VoiceTemplateStore.Profile(
+            practiceId = "stream-test",
+            threshold = 0.02,
+            templates = List(6) { template.map { it.copyOf() } },
+            negativeThreshold = 0.04,
+            negativeTemplates = emptyList()
+        )
+        val detector = StreamingVoiceTemplateDetector(profile, minimumMatchGapMillis = 0L, clockMillis = { 1_000L })
+        val firstStream = (0 until 9).map(::frame) + template + (24 until 31).map(::frame)
+        val first = detector.evaluateFullStream(firstStream, 0L)
+        assertTrue("The first phrase in the stream should be accepted", first.accepted)
+        assertTrue(first.matchStartFrame >= 0L)
+        assertTrue(first.matchEndFrameExclusive > first.matchStartFrame)
+
+        val duplicate = detector.evaluateFullStream(firstStream, 0L)
+        assertFalse("The same overlapping phrase scan must not count again", duplicate.accepted)
+        assertTrue(duplicate.reason == "OVERLAPPING_DUPLICATE")
+
+        val nextPhraseStream = firstStream.drop(first.matchEndFrameExclusive.toInt()) + template
+        val second = detector.evaluateFullStream(nextPhraseStream, first.matchEndFrameExclusive)
+        assertTrue("The immediately following phrase should be counted", second.accepted)
+        assertTrue(second.matchStartFrame >= first.matchEndFrameExclusive - 2L)
+    }
+
+    @Test
     fun phraseMatcherDoesNotApplyLegacySpeakerNegativeTemplates() {
         fun feature(index: Int) = FloatArray(13) { if (it == index % 13) 1f else 0f }
         val phrase = (0 until 12).map { feature(it) }

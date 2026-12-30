@@ -39,10 +39,12 @@ object VoiceAudioInput {
                 failures += rate.toString() + " Hz " + it.javaClass.simpleName + ": " + (it.message ?: "no message")
                 return@forEach
             }
-            if (recorder.state == AudioRecord.STATE_INITIALIZED && recorder.sampleRate > 0) {
+            if (recorder.state == AudioRecord.STATE_INITIALIZED &&
+                recorder.sampleRate in setOf(16_000, 44_100, 48_000)
+            ) {
                 return recorder
             }
-            failures += rate.toString() + " Hz recorder not initialized"
+            failures += rate.toString() + " Hz recorder not initialized or reported unsupported actual rate " + recorder.sampleRate
             runCatching { recorder.release() }
         }
         throw IllegalStateException(
