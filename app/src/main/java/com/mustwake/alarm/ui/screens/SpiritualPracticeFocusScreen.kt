@@ -536,7 +536,7 @@ fun SpiritualPracticeFocusScreen(
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFE0C17B))
                         ) { Text("Train my voice (offline)") }
                     } else {
-                        Text("Your personal voice template is saved on this device. Live alarm counting uses offline DTW matching.", color = Color(0xFF9B9C94), style = MaterialTheme.typography.bodySmall)
+                        Text("Your target phrase and non-target rejection samples are saved on this device. Live counting uses offline DTW matching; speaker identity is not verified.", color = Color(0xFF9B9C94), style = MaterialTheme.typography.bodySmall)
                     }
                     if (recognitionStatus.startsWith("On-device DTW unavailable")) {
                         OutlinedButton(onClick = {
