@@ -2,9 +2,6 @@ package com.mustwake.alarm.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.media.AudioFormat
-import android.media.AudioRecord
-import android.media.MediaRecorder
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -22,14 +19,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import com.mustwake.alarm.spiritual.recognition.SubsequenceDtwMatcher
-import com.mustwake.alarm.spiritual.recognition.VoiceMfcc
+import com.mustwake.alarm.spiritual.recognition.VoiceSampleRecorder
 import com.mustwake.alarm.spiritual.recognition.VoiceTemplateStore
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.sqrt
+import java.util.Locale
+import kotlin.math.ceil
 
 @Composable
 fun VoiceEnrollmentDialog(
@@ -42,9 +41,17 @@ fun VoiceEnrollmentDialog(
     val scope = rememberCoroutineScope()
     val store = remember { VoiceTemplateStore(context) }
     var positiveSamples by remember { mutableStateOf<List<List<FloatArray>>>(emptyList()) }
-    
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Record at least 6 samples of your own voice saying the complete phrase. Second-speaker samples are not required.") }
+    var capturing by remember { mutableStateOf(false) }
+    var capturePreparing by remember { mutableStateOf(false) }
+    var captureProgress by remember { mutableFloatStateOf(0f) }
+    var captureLevel by remember { mutableFloatStateOf(0f) }
+    var capturePeakLevel by remember { mutableFloatStateOf(0f) }
+    var activeWindows by remember { mutableIntStateOf(0) }
+    var totalWindows by remember { mutableIntStateOf(0) }
+    var status by remember {
+        mutableStateOf("Record at least 6 samples of your own voice. Each capture runs for 3 seconds; say the complete phrase while the progress bar is moving.")
+    }
     var error by remember { mutableStateOf<String?>(null) }
     var permissionGranted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
@@ -54,92 +61,285 @@ fun VoiceEnrollmentDialog(
         if (!it) error = "Microphone permission is required for enrollment."
     }
 
-    suspend fun capture(): ShortArray = withContext(Dispatchers.IO) {
-        val rate = VoiceMfcc.SAMPLE_RATE
-        val minBytes = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        check(minBytes > 0) { "Microphone is unavailable." }
-        val recorder = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBytes, rate * 2))
-        check(recorder.state == AudioRecord.STATE_INITIALIZED) { recorder.release(); "Microphone initialization failed." }
-        val pcm = ShortArray(rate * 3)
-        try {
-            recorder.startRecording()
-            var offset = 0
-            while (offset < pcm.size) {
-                val read = recorder.read(pcm, offset, pcm.size - offset)
-                check(read > 0) { "Microphone capture failed ($read)." }
-                offset += read
+    fun recordSample() {
+        if (!permissionGranted) {
+            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        if (busy || positiveSamples.size >= 20) return
+
+        busy = true
+        capturing = true
+        capturePreparing = true
+        captureProgress = 0f
+        captureLevel = 0f
+        capturePeakLevel = 0f
+        activeWindows = 0
+        totalWindows = 0
+        error = null
+        val sampleNumber = positiveSamples.size + 1
+        status = "Get ready · microphone capture starts in 1 second."
+        MustWakeDiagnostics.record(
+            context = context,
+            category = "VOICE_ENROLLMENT",
+            event = "voice_sample_capture_started",
+            details = "practice_id=" + practiceId + "; sample_index=" + sampleNumber + "; duration_ms=3000; sample_count_before=" + positiveSamples.size
+        )
+
+        scope.launch {
+            try {
+                delay(1_000L)
+                capturePreparing = false
+                status = "Recording sample " + sampleNumber + ". Speak the complete phrase now."
+                val captured = VoiceSampleRecorder(context).capture(3_000L) { progress ->
+                    scope.launch(Dispatchers.Main.immediate) {
+                        captureProgress = progress.fraction
+                        captureLevel = progress.level.toFloat().coerceIn(0f, 1f)
+                        capturePeakLevel = progress.peakWindowLevel.toFloat().coerceIn(0f, 1f)
+                        activeWindows = progress.activeWindows
+                        totalWindows = progress.totalWindows
+                    }
+                }
+
+                positiveSamples = positiveSamples + listOf(captured.features)
+                captureProgress = 1f
+                capturing = false
+                status = "Voice captured " + positiveSamples.size + "/20 ✓ · sound activity " +
+                    captured.activeWindows + "/" + captured.totalWindows + " windows · " +
+                    captured.features.size + " MFCC frames."
+                MustWakeDiagnostics.record(
+                    context = context,
+                    category = "VOICE_ENROLLMENT",
+                    event = "voice_sample_capture_completed",
+                    details = "practice_id=" + practiceId +
+                        "; sample_index=" + positiveSamples.size +
+                        "; feature_frames=" + captured.features.size +
+                        "; active_windows=" + captured.activeWindows +
+                        "; total_windows=" + captured.totalWindows +
+                        "; active_rms=" + String.format(Locale.ROOT, "%.5f", captured.rmsLevel) +
+                        "; overall_rms=" + String.format(Locale.ROOT, "%.5f", captured.overallRmsLevel) +
+                        "; peak=" + String.format(Locale.ROOT, "%.5f", captured.peakLevel) +
+                        "; clipped_percent=" + String.format(Locale.ROOT, "%.3f", captured.clippedPercent) +
+                        "; voiced_duration_ms=" + captured.voicedDurationMillis
+                )
+            } catch (failure: Throwable) {
+                capturing = false
+                capturePreparing = false
+                val reason = failure.message ?: "No error message was provided."
+                error = reason
+                status = "Sample " + sampleNumber + " was not added. Fix the issue and record it again."
+                MustWakeDiagnostics.record(
+                    context = context,
+                    level = "ERROR",
+                    category = "VOICE_ENROLLMENT",
+                    event = "voice_sample_capture_failed",
+                    details = "practice_id=" + practiceId +
+                        "; sample_index=" + sampleNumber +
+                        "; error_type=" + failure.javaClass.simpleName +
+                        "; error=" + reason
+                )
+            } finally {
+                busy = false
             }
-            pcm
-        } finally {
-            runCatching { recorder.stop() }
-            recorder.release()
         }
     }
 
-    fun recordSample() {
-        if (!permissionGranted) { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO); return }
-        if (busy || positiveSamples.size >= 20) return
+    fun validateAndSave() {
+        if (busy) return
+        if (positiveSamples.size < 6) {
+            error = "Record at least 6 valid samples before saving."
+            return
+        }
         busy = true
+        capturing = false
         error = null
-        status = "Say the complete target phrase once, clearly. Keep the phone at a consistent distance."
+        status = "Checking sample consistency and building your local voice profile…"
+        MustWakeDiagnostics.record(
+            context = context,
+            category = "VOICE_ENROLLMENT",
+            event = "voice_profile_validation_started",
+            details = "practice_id=" + practiceId +
+                "; sample_count=" + positiveSamples.size +
+                "; feature_frames=" + positiveSamples.joinToString(",") { it.size.toString() }
+        )
         scope.launch {
+            var phase = "calibration"
             try {
-                val pcm = capture()
-                val rms = sqrt(pcm.sumOf { it.toDouble() * it.toDouble() } / pcm.size) / 32768.0
-                check(rms in 0.003..0.35) { "Sample is too quiet or clipped. Adjust distance and retry." }
-                val features = withContext(Dispatchers.Default) { VoiceMfcc.extract(pcm) }
-                check(features.size in 8..400) { "No stable speech features found. Record again." }
-                positiveSamples = positiveSamples + listOf(features)
-                status = "Voice sample ${positiveSamples.size} recorded."
-            } catch (e: Throwable) {
-                error = e.message ?: "Recording failed."
-                status = "Recording failed. Retry."
-            } finally { busy = false }
+                val calibration = withContext(Dispatchers.Default) {
+                    calibrateVoiceSamples(positiveSamples)
+                }
+                phase = "profile_save"
+                MustWakeDiagnostics.record(
+                    context = context,
+                    category = "VOICE_ENROLLMENT",
+                    event = "voice_profile_calibration_completed",
+                    details = "practice_id=" + practiceId +
+                        "; threshold=" + String.format(Locale.ROOT, "%.6f", calibration.first) +
+                        "; leave_one_out_scores=" + calibration.second.joinToString(",") { String.format(Locale.ROOT, "%.6f", it) }
+                )
+                val threshold = calibration.first
+                store.save(
+                    VoiceTemplateStore.Profile(
+                        practiceId = practiceId,
+                        threshold = threshold,
+                        templates = positiveSamples,
+                        negativeThreshold = threshold * 2.0,
+                        negativeTemplates = emptyList()
+                    )
+                )
+
+                phase = "read_back_verification"
+                val loadResult = store.loadDetailed(practiceId)
+                val saved = loadResult.profile
+                    ?: throw IllegalStateException("Profile read-back failed: " + (loadResult.failureReason ?: "unknown profile validation error."))
+                if (saved.templates.size != positiveSamples.size) {
+                    throw IllegalStateException("Profile verification failed: saved sample count does not match the captured sample count.")
+                }
+                MustWakeDiagnostics.record(
+                    context = context,
+                    category = "VOICE_ENROLLMENT",
+                    event = "voice_profile_saved_and_verified",
+                    details = "practice_id=" + practiceId +
+                        "; sample_count=" + saved.templates.size +
+                        "; threshold=" + String.format(Locale.ROOT, "%.6f", saved.threshold) +
+                        "; format_version=3"
+                )
+                status = "Your voice profile is saved and verified on this device."
+                onSaved()
+            } catch (failure: Throwable) {
+                val reason = failure.message ?: "No error message was provided."
+                error = reason
+                status = "Profile was not saved. Your captured samples are still in this dialog."
+                MustWakeDiagnostics.record(
+                    context = context,
+                    level = "ERROR",
+                    category = "VOICE_ENROLLMENT",
+                    event = "voice_profile_save_failed",
+                    details = "practice_id=" + practiceId +
+                        "; phase=" + phase +
+                        "; sample_count=" + positiveSamples.size +
+                        "; feature_frames=" + positiveSamples.joinToString(",") { it.size.toString() } +
+                        "; error_type=" + failure.javaClass.simpleName +
+                        "; error=" + reason +
+                        "; stack=" + failure.stackTrace.take(4).joinToString(" <- ") {
+                            it.className + "." + it.methodName + ":" + it.lineNumber
+                        }
+                )
+            } finally {
+                busy = false
+            }
         }
     }
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Train voice · $practiceName") },
+        title = { Text("Train voice · " + practiceName) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("On-device enrollment. Raw recordings are discarded; only derived MFCC features are saved locally.", style = MaterialTheme.typography.bodySmall)
-                Text("Your voice: ${positiveSamples.size}/20 (minimum 6)", style = MaterialTheme.typography.titleSmall)
-                LinearProgressIndicator(progress = { (positiveSamples.size / 20f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { recordSample() }, modifier = Modifier.weight(1f), enabled = !busy && positiveSamples.size < 20) { Text("Record my phrase") }
-                    OutlinedButton(onClick = { positiveSamples = positiveSamples.dropLast(1) }, enabled = !busy && positiveSamples.isNotEmpty()) { Text("Undo") }
+                Text(
+                    "On-device enrollment. Raw recordings are discarded after MFCC extraction. Only derived voice features are saved locally.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    "Your voice captured: " + positiveSamples.size + "/20 (minimum 6)",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                LinearProgressIndicator(
+                    progress = { (positiveSamples.size / 20f).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (capturing) {
+                    Text(
+                        if (capturePreparing) "Get ready · capture starts in 1 second"
+                        else "Recording sample " + (positiveSamples.size + 1) + " · " + (captureProgress * 3f).toInt() + "/3 seconds"
+                    )
+                    LinearProgressIndicator(progress = { captureProgress }, modifier = Modifier.fillMaxWidth())
+                    Text(
+                        "Microphone level: " +
+                            (if (captureLevel < 0.0035f) "very low / no clear input" else "sound detected") +
+                            " · active windows " + activeWindows + "/" + totalWindows,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    LinearProgressIndicator(progress = { captureLevel }, modifier = Modifier.fillMaxWidth())
+                    Text(
+                        "Peak input level: " + String.format(Locale.ROOT, "%.3f", capturePeakLevel),
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
-                Text("Only your voice samples are required. If recognition is inconsistent, record a fresh profile in a quiet room.", style = MaterialTheme.typography.bodySmall)
-                if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { recordSample() },
+                        modifier = Modifier.weight(1f),
+                        enabled = !busy && positiveSamples.size < 20
+                    ) { Text("Record my phrase") }
+                    OutlinedButton(
+                        onClick = {
+                            positiveSamples = positiveSamples.dropLast(1)
+                            error = null
+                            status = "Removed the last captured sample. Current count: " + positiveSamples.size + "."
+                        },
+                        enabled = !busy && positiveSamples.isNotEmpty()
+                    ) { Text("Undo") }
+                }
+                Text(
+                    "Each recording stops automatically after 3 seconds. Speak during the progress bar; the 1-second ready cue helps avoid cutting off your first word.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                if (busy && !capturing) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 Text(status, style = MaterialTheme.typography.bodySmall)
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                error?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
             }
         },
         confirmButton = {
-            Button(enabled = !busy && positiveSamples.size >= 6, onClick = {
-                busy = true
-                error = null
-                scope.launch {
-                    try {
-                        val positiveThreshold = withContext(Dispatchers.Default) {
-                            var worst = 0.0
-                            for (i in positiveSamples.indices) {
-                                val others = positiveSamples.filterIndexed { index, _ -> index != i }
-                                val score = SubsequenceDtwMatcher(others, threshold = 2.0).score(positiveSamples[i]).score
-                                worst = maxOf(worst, score)
-                            }
-                            run { check(worst.isFinite()) { "Samples are inconsistent. Record them again in a quiet room, speaking the full phrase each time." }; (worst * 1.35).coerceAtLeast(0.015) }
-                        }
-                        store.save(VoiceTemplateStore.Profile(practiceId, positiveThreshold, positiveSamples, positiveThreshold * 2.0, emptyList()))
-                        status = "Your voice profile saved."
-                        onSaved()
-                    } catch (e: Throwable) {
-                        error = e.message ?: "Could not save voice profile."
-                    } finally { busy = false }
-                }
-            }) { Text("Validate and save my voice") }
+            Button(
+                enabled = !busy && positiveSamples.size >= 6,
+                onClick = { validateAndSave() }
+            ) { Text("Validate and save my voice") }
         },
-        dismissButton = { OutlinedButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") } }
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") }
+        }
     )
+}
+
+private fun calibrateVoiceSamples(samples: List<List<FloatArray>>): Pair<Double, List<Double>> {
+    if (samples.size !in 6..20) {
+        throw IllegalStateException("Enrollment requires 6 to 20 captured samples. Current count: " + samples.size + ".")
+    }
+    samples.forEachIndexed { index, frames ->
+        if (frames.size < 8) {
+            throw IllegalStateException("Sample " + (index + 1) + " contains too few stable voice frames. Undo it and record again.")
+        }
+        if (frames.any { frame -> frame.size != 13 || frame.any { !it.isFinite() } }) {
+            throw IllegalStateException("Sample " + (index + 1) + " contains invalid audio features. Undo it and record again.")
+        }
+    }
+
+    val scores = samples.indices.map { index ->
+        val otherSamples = samples.filterIndexed { sampleIndex, _ -> sampleIndex != index }
+        val result = try {
+            SubsequenceDtwMatcher(otherSamples, threshold = 2.0, maxWarpRatio = 3.0).score(samples[index])
+        } catch (failure: IllegalArgumentException) {
+            throw IllegalStateException(
+                "Could not compare sample " + (index + 1) + ": " + (failure.message ?: "invalid voice feature data."),
+                failure
+            )
+        }
+        if (!result.score.isFinite()) {
+            throw IllegalStateException(
+                "Sample " + (index + 1) + " is too different in duration from the other recordings. Record the full phrase once at a normal pace; do not leave long silence."
+            )
+        }
+        result.score
+    }
+
+    val sorted = scores.sorted()
+    val percentileIndex = ceil((sorted.size - 1) * 0.90).toInt().coerceIn(sorted.indices)
+    val threshold = (sorted[percentileIndex] * 1.35).coerceIn(0.015, 1.5)
+    if (!threshold.isFinite() || threshold <= 0.0) {
+        throw IllegalStateException("Could not calculate a valid voice-match threshold. Re-record the samples in a quiet room.")
+    }
+    return threshold to scores
 }
