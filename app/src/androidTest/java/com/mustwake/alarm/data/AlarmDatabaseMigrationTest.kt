@@ -141,8 +141,7 @@ class AlarmDatabaseMigrationTest {
             val rollbackAt = rollbackSession.updatedAtMillis
             assertEquals(1, migrated.spiritualPracticeDao().beginListeningSession(rollbackSession.sessionId, rollbackAt + 15_000L, rollbackAt))
             assertEquals(1, migrated.spiritualPracticeDao().rollbackBeginListening(
-                rollbackSession.sessionId, rollbackSession.state, rollbackSession.noDetectionDeadlineAtMillis,
-                rollbackSession.alarmRingingForNoDetection, rollbackSession.acceptedRepetitions, rollbackAt, rollbackAt + 1L
+                rollbackSession.sessionId, rollbackSession.state, rollbackSession.acceptedRepetitions, rollbackAt, rollbackAt + 1L
             ))
             val rolledBack = migrated.spiritualPracticeDao().getSession(rollbackSession.sessionId)
             assertEquals("CREATED", rolledBack?.state)
