@@ -64,7 +64,7 @@ class PracticeSessionManager(private val context: Context) {
         if (changed != 1) return false
         cancelDeadline(sessionId, session.alarmId)
         scheduleDeadline(sessionId, session.alarmId, deadline)
-        notifyReringSilenced(session.alarmId)
+        notifyListeningStarted(session.alarmId)
         MustWakeDiagnostics.record(
             context = appContext,
             category = "verification",
@@ -233,6 +233,14 @@ class PracticeSessionManager(private val context: Context) {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+    }
+
+    private fun notifyListeningStarted(alarmId: Int) {
+        val intent = Intent(appContext, com.mustwake.alarm.service.AlarmRingingService::class.java).apply {
+            action = com.mustwake.alarm.service.AlarmRingingService.ACTION_SPIRITUAL_LISTENING_STARTED
+            putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+        }
+        runCatching { appContext.startService(intent) }
     }
 
     private fun notifyReringSilenced(alarmId: Int) {
