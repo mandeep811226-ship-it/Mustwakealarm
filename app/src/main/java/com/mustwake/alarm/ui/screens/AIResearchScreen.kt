@@ -121,10 +121,9 @@ fun AIResearchScreen(onBack: () -> Unit) {
     var github by remember { mutableStateOf(ResearchSecrets.get(context, "github")) }
     val owner = "mandeep811226-ship-it"
     val repo = "Mustwakealarm"
-    var gptModel by remember { mutableStateOf("") }
-    var gemModel by remember { mutableStateOf("gemini-3.8-flash") }
-    var gptModels by remember { mutableStateOf(emptyList<String>()) }
-    var gemModels by remember { mutableStateOf(emptyList<String>()) }
+    val gptModel = "nvidia/nemotron-3.5-lightning:free"
+    val gemModel = "gemini-3.5-flash-lite"
+    var providerStatus by remember { mutableStateOf(context.getSharedPreferences("mustwake_research_ui", android.content.Context.MODE_PRIVATE).getString("provider_status", "Providers not tested yet") ?: "Providers not tested yet") }
     var prompt by remember { mutableStateOf("Audit the MustWake repository for alarm reliability, recognition correctness, security, privacy, background execution, CI failures and regressions. Cite exact files and evidence.") }
     var status by remember { mutableStateOf(ResearchFiles.status(context)) }
     var busy by remember { mutableStateOf(false) }
@@ -153,31 +152,43 @@ fun AIResearchScreen(onBack: () -> Unit) {
             if (busy || status.contains("Running", true) || status.startsWith("Queued", true)) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             }
-            if (status.isNotBlank()) {
-                Text(status, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text("Provider: " + providerStatus, style = MaterialTheme.typography.bodySmall)
+                if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
             }
             when (tab) {
                 0 -> LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item {
-                        Text("OPENROUTER GPT", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        Text("OPENROUTER", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         OutlinedTextField(openAi, { openAi = it }, Modifier.fillMaxWidth(), label = { Text("OpenRouter API key (sk-or-…)") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-                        OutlinedTextField(gptModel, { gptModel = it }, Modifier.fillMaxWidth(), label = { Text("OpenRouter model ID (load models first)") }, singleLine = true)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(enabled = !busy && openAi.isNotBlank(), onClick = { ResearchSecrets.put(context, "openrouter", openAi); launch { status = "Loading OpenRouter models…"; gptModels = withContext(Dispatchers.IO) { ResearchApi.openAiModels(openAi) }; if (gptModel !in gptModels) gptModel = gptModels.firstOrNull { it.startsWith("openai/") } ?: gptModels.firstOrNull().orEmpty(); status = "Loaded " + gptModels.size + " OpenRouter models." } }) { Text("Load models") }
-                            Button(enabled = !busy && openAi.isNotBlank() && gptModel.isNotBlank(), onClick = { ResearchSecrets.put(context, "openrouter", openAi); launch { status = "Testing real OpenRouter generation…"; val out = withContext(Dispatchers.IO) { ResearchApi.testOpenAi(openAi, gptModel) }; status = "OpenRouter test passed: " + out.take(120) } }) { Text("Test generation") }
-                        }
-                        TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://platform.openrouter.com/api-keys"))) }) { Text("Create API key") }
+                        Text("Fixed free model: $gptModel · no model loading or separate test.", style = MaterialTheme.typography.bodySmall)
+                        Button(enabled = !busy && openAi.isNotBlank(), onClick = {
+                            ResearchSecrets.put(context, "openrouter", openAi)
+                            launch {
+                                status = "Checking OpenRouter connection…"
+                                withContext(Dispatchers.IO) { ResearchApi.testOpenAi(openAi, gptModel) }
+                                providerStatus = "OpenRouter connected · $gptModel"
+                                context.getSharedPreferences("mustwake_research_ui", android.content.Context.MODE_PRIVATE).edit().putString("provider_status", providerStatus).apply()
+                                ResearchFiles.status(context, providerStatus); status = providerStatus
+                            }
+                        }) { Text("Save & connect") }
+                        TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://openrouter.ai/keys"))) }) { Text("Create API key") }
                     }
                     item {
                         HorizontalDivider()
                         Text("GOOGLE GEMINI", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         OutlinedTextField(gemini, { gemini = it }, Modifier.fillMaxWidth(), label = { Text("Gemini API key") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-                        OutlinedTextField(gemModel, { gemModel = it }, Modifier.fillMaxWidth(), label = { Text("Gemini model (default: gemini-3.8-flash)") }, singleLine = true)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(enabled = !busy && gemini.isNotBlank(), onClick = { ResearchSecrets.put(context, "gemini", gemini); launch { status = "Loading models supporting generateContent…"; gemModels = withContext(Dispatchers.IO) { ResearchApi.geminiModels(gemini) }; if ("gemini-3.8-flash" in gemModels) gemModel = "gemini-3.8-flash" else if (gemModel !in gemModels) gemModel = gemModels.firstOrNull { it.contains("flash", true) } ?: gemModels.firstOrNull().orEmpty(); status = "Gemini model list loaded: " + gemModels.size + " models. Selected " + gemModel } }) { Text("Load models") }
-                            Button(enabled = !busy && gemini.isNotBlank() && gemModel.isNotBlank(), onClick = { ResearchSecrets.put(context, "gemini", gemini); launch { status = "Testing real Gemini generation…"; val out = withContext(Dispatchers.IO) { ResearchApi.testGemini(gemini, gemModel) }; status = "Gemini test passed: " + out.take(120) } }) { Text("Test generation") }
-                        }
-                        Text("Default is gemini-3.8-flash. Model discovery lists only models supporting generateContent; generation test verifies real API access.", style = MaterialTheme.typography.bodySmall)
+                        Text("Fixed free model: $gemModel · no model loading or separate test.", style = MaterialTheme.typography.bodySmall)
+                        Button(enabled = !busy && gemini.isNotBlank(), onClick = {
+                            ResearchSecrets.put(context, "gemini", gemini)
+                            launch {
+                                status = "Checking Gemini connection…"
+                                withContext(Dispatchers.IO) { ResearchApi.testGemini(gemini, gemModel) }
+                                providerStatus = "Gemini connected · $gemModel"
+                                context.getSharedPreferences("mustwake_research_ui", android.content.Context.MODE_PRIVATE).edit().putString("provider_status", providerStatus).apply()
+                                ResearchFiles.status(context, providerStatus); status = providerStatus
+                            }
+                        }) { Text("Save & connect") }
                         TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey"))) }) { Text("Create Gemini key") }
                     }
                     item { Text("Keys are encrypted with Android Keystore. Client-side keys are not fully secret against a determined attacker.", style = MaterialTheme.typography.bodySmall) }
@@ -198,7 +209,7 @@ fun AIResearchScreen(onBack: () -> Unit) {
                 2 -> LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item { Text("EVIDENCE-BASED AUDIT", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold) }
                     item { OutlinedTextField(prompt, { prompt = it }, Modifier.fillMaxWidth(), label = { Text("Research instructions") }, minLines = 5) }
-                    item { Text("Reads repository source, recent commits and workflow runs. If both APIs are configured, both models review independently and GPT cross-checks the results.", style = MaterialTheme.typography.bodySmall) }
+                    item { Text("Reads a bounded source sample and recent CI evidence. Configured providers review independently; research is kept concise to reduce wait time.", style = MaterialTheme.typography.bodySmall) }
                     item {
                         Button(enabled = !busy && github.isNotBlank() && (openAi.isNotBlank() || gemini.isNotBlank()), onClick = {
                             ResearchSecrets.put(context, "openrouter", openAi); ResearchSecrets.put(context, "gemini", gemini); ResearchSecrets.put(context, "github", github)
