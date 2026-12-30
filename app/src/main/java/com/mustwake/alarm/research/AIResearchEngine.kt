@@ -7,6 +7,7 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
@@ -208,10 +209,16 @@ class AIResearchWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val evidence = withContext(Dispatchers.IO) { GitHubEvidence.collect(owner, repo, ghKey) { ResearchFiles.status(c, it) } }
         val seed = runCatching { c.assets.open("initial_mustwake_research.md").bufferedReader().use { it.readText() } }.getOrDefault("No initial research seed supplied.")
         val contextPrompt = "Audit actual repository " + owner + "/" + repo + ". Use only supplied evidence for implementation claims. Cite exact paths, commit SHAs and workflow run IDs. Separate verified facts, assumptions and unknowns. Do not recommend risky alarm changes without validating Android API contracts.\n\nUSER REQUEST:\n" + request + "\n\nUSER INITIAL RESEARCH (hypotheses to verify, not facts):\n" + seed + "\n\nREPOSITORY EVIDENCE:\n" + evidence
+        val voiceSessionStart = inputData.getLong("voice_session_start", 0L)
+        val voiceDiagnostics = if (voiceSessionStart > 0L) withContext(Dispatchers.IO) {
+            MustWakeDiagnostics.exportJsonLinesSince(c, voiceSessionStart).take(65000)
+        } else ""
+        if (voiceSessionStart > 0L && voiceDiagnostics.isBlank()) error("No diagnostic events were captured in this voice audit session.")
+        val focusedPrompt = contextPrompt + if (voiceDiagnostics.isNotBlank()) "\\n\\nVOICE SESSION DIAGNOSTICS (JSONL; no raw audio/transcript):\\n" + voiceDiagnostics else ""
         val reviews = mutableListOf<Pair<String, String>>()
         if (gptKey.isNotBlank()) {
             ResearchFiles.status(c, "OpenRouter GPT independent review…")
-            reviews.add("OpenRouter" to withContext(Dispatchers.IO) { ResearchHttp.openRouter(gptKey, gptModel, contextPrompt + "\n\nPerform a concise audit. Return at most 8 findings with severity, exact evidence paths and prioritized fixes.") })
+            reviews.add("OpenRouter" to withContext(Dispatchers.IO) { ResearchHttp.openRouter(gptKey, gptModel, focusedPrompt + "\n\nAnalyse ONLY speech/audio recognition. Correlate session events with source code. Return at most 8 findings with severity, exact evidence IDs/paths, root-cause confidence and minimal reproducible tests. Ignore unrelated areas.") })
         }
         if (gemKey.isNotBlank()) {
             ResearchFiles.status(c, "Gemini independent review…")
@@ -221,13 +228,13 @@ class AIResearchWorker(context: Context, params: WorkerParameters) : CoroutineWo
         var cross = ""
         if (reviews.size == 2) {
             ResearchFiles.status(c, "Cross-checking independent findings…")
-            val compare = "Compare these reviews. Identify agreement, disagreement, unsupported assertions, contradictions and tests needed. Do not conceal uncertainty.\nGPT:\n" + reviews[0].second + "\nGEMINI:\n" + reviews[1].second + "\nEVIDENCE:\n" + evidence.take(40000)
+            val compare = "Cross-check ONLY speech recognition findings. Remove unsupported claims, correlate evidence and list disagreements. Return at most 5 concise conclusions.\nOpenRouter:\n" + reviews[0].second + "\nGEMINI:\n" + reviews[1].second + "\nSESSION DIAGNOSTICS:\n" + voiceDiagnostics.take(18000)
             cross = withContext(Dispatchers.IO) { ResearchHttp.openRouter(gptKey, gptModel, compare) }
         }
         val report = buildString {
-            append("# MustWake Repository Research Audit\n\n")
+            append("# MustWake Voice Recognition Audit\n\n")
             append("- Repository: ").append(owner).append("/").append(repo).append("\n- Date: ").append(Date()).append("\n")
-            append("- Evidence: bounded sample of up to 24 source files, latest 20 commits and 10 workflow runs.\n\n")
+            append("- Evidence: bounded source sample, recent CI evidence and selected voice-session diagnostics.\n\n")
             reviews.forEach { append("## Independent review: ").append(it.first).append("\n\n").append(it.second).append("\n\n") }
             if (cross.isNotBlank()) append("## Cross-check and disagreements\n\n").append(cross).append("\n\n")
             append("## Collection limitations\n\nNot every file, historical workflow log, or artifact was downloaded. Verify cited references in GitHub before changing production alarm behavior.\n")
