@@ -55,6 +55,7 @@ class VoiceSampleRecorder(private val context: Context) {
         val chunk = ShortArray(chunkSamples)
         var effects: VoiceAudioEffectsSession? = null
         var started = false
+        var capturedPcm: ShortArray? = null
         var resampled: ShortArray? = null
         var trimmed: ShortArray? = null
 
@@ -66,13 +67,23 @@ class VoiceSampleRecorder(private val context: Context) {
                 "Android did not enter microphone recording state."
             }
 
-            val vad = AdaptiveVoiceActivityDetector()
+            // The first 500 ms are reserved for room-noise calibration. The UI
+            // asks the user to remain quiet during this window, then say the
+            // target phrase once and stay quiet.
+            val calibrationWindowCount = 25 // 25 × 20 ms = 500 ms
+            val calibrationLevels = ArrayList<Double>(calibrationWindowCount)
+            var vad: AdaptiveVoiceActivityDetector? = null
+            var calibrationNoiseFloorRms = 0.0
+            var quietWindowsAfterSpeech = 0
+            val trailingSilenceWindows = 20 // 400 ms closes the first utterance
+            var speechBoundaryReached = false
             var offset = 0
             var activeWindows = 0
             var totalWindows = 0
             var firstActiveSample = -1
             var lastActiveSample = -1
             var inSpeech = false
+            var utteranceStarted = false
             var peak = 0.0
             var peakWindowLevel = 0.0
             var activeClippedSamples = 0L
@@ -105,21 +116,55 @@ class VoiceSampleRecorder(private val context: Context) {
                 val level = sqrt(chunkSquares / read) / 32768.0
                 totalWindows++
                 peakWindowLevel = maxOf(peakWindowLevel, level)
-                val decision = vad.process(level, inSpeech)
-                if (decision.active) {
-                    activeWindows++
-                    activeSumSquares += chunkSquares
-                    activeMeasuredSamples += read
-                    activeClippedSamples += chunkClippedSamples
-                    if (firstActiveSample < 0) firstActiveSample = offset
-                    lastActiveSample = offset + read
-                    inSpeech = true
+
+                if (totalWindows <= calibrationWindowCount) {
+                    calibrationLevels += level
                 } else {
-                    inSpeech = false
+                    if (vad == null) {
+                        val orderedNoise = calibrationLevels.sorted()
+                        calibrationNoiseFloorRms = orderedNoise
+                            .getOrNull((orderedNoise.size * 0.90).toInt().coerceIn(0, orderedNoise.lastIndex))
+                            ?: 0.0
+                        if (calibrationNoiseFloorRms > 0.012) {
+                            throw IllegalStateException(
+                                "Background noise is too high for reliable voice enrollment. Move to a quieter place, keep the phone still, and try again."
+                            )
+                        }
+                        val adaptiveStart = (calibrationNoiseFloorRms * 2.6).coerceAtLeast(0.00055)
+                        vad = AdaptiveVoiceActivityDetector(
+                            initialNoiseFloorRms = calibrationNoiseFloorRms.coerceAtLeast(0.00005),
+                            minimumStartRms = 0.00055,
+                            maximumStartRms = adaptiveStart.coerceAtLeast(0.0032).coerceAtMost(0.025)
+                        )
+                    }
+
+                    val decision = vad!!.process(level, inSpeech)
+                    if (decision.active) {
+                        activeWindows++
+                        activeSumSquares += chunkSquares
+                        activeMeasuredSamples += read
+                        activeClippedSamples += chunkClippedSamples
+                        if (firstActiveSample < 0) firstActiveSample = offset
+                        lastActiveSample = offset + read
+                        inSpeech = true
+                        utteranceStarted = true
+                        quietWindowsAfterSpeech = 0
+                    } else if (utteranceStarted) {
+                        // Keep continuation hysteresis through short phoneme pauses.
+                        // Stop after a stable 400 ms boundary so later speech/noise
+                        // cannot be appended to this enrollment sample.
+                        quietWindowsAfterSpeech++
+                        if (quietWindowsAfterSpeech >= trailingSilenceWindows) {
+                            speechBoundaryReached = true
+                            inSpeech = false
+                        }
+                    } else {
+                        inSpeech = false
+                    }
                 }
 
                 offset += read
-                if (totalWindows % 4 == 0 || offset >= rawSampleCount) {
+                if (totalWindows % 4 == 0 || offset >= rawSampleCount || speechBoundaryReached) {
                     onProgress(
                         Progress(
                             fraction = (offset.toFloat() / rawSampleCount).coerceIn(0f, 1f),
@@ -130,6 +175,7 @@ class VoiceSampleRecorder(private val context: Context) {
                         )
                     )
                 }
+                if (speechBoundaryReached) break
             }
 
             if (activeWindows < 8 || firstActiveSample < 0 || lastActiveSample <= firstActiveSample) {
@@ -149,7 +195,8 @@ class VoiceSampleRecorder(private val context: Context) {
             val rms = sqrt(activeSumSquares / activeMeasuredSamples.coerceAtLeast(1L)) / 32768.0
             val overallRms = sqrt(sumSquares / measuredSamples.coerceAtLeast(1L)) / 32768.0
 
-            val converted = VoicePcm16kResampler(inputRate).process(rawPcm)
+            capturedPcm = rawPcm.copyOf(offset)
+            val converted = VoicePcm16kResampler(inputRate).process(capturedPcm!!)
             resampled = converted
             val inputToTarget = VoiceAudioInput.TARGET_SAMPLE_RATE_HZ.toDouble() / inputRate
             val margin = (VoiceAudioInput.TARGET_SAMPLE_RATE_HZ / 10)
@@ -169,7 +216,7 @@ class VoiceSampleRecorder(private val context: Context) {
 
             Result(
                 features = features,
-                durationMillis = durationMillis,
+                durationMillis = offset * 1_000L / inputRate,
                 rmsLevel = rms,
                 overallRmsLevel = overallRms,
                 peakLevel = peak,
@@ -187,6 +234,7 @@ class VoiceSampleRecorder(private val context: Context) {
             runCatching { recorder.release() }
             rawPcm.fill(0)
             chunk.fill(0)
+            capturedPcm?.fill(0)
             resampled?.fill(0)
             trimmed?.fill(0)
         }
