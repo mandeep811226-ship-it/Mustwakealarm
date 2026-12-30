@@ -23,6 +23,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runBlocking
 import kotlin.math.sqrt
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -42,7 +43,7 @@ class WhisperMicrophonePipeline(
     }
 
     suspend fun listen(
-        modelPath: String,
+        modelPath: String?,
         languageTag: String,
         onTranscript: (String?) -> Unit,
         onListening: () -> Unit = {},
@@ -58,25 +59,28 @@ class WhisperMicrophonePipeline(
         diagnostic("INFO", "permission_checked", "granted=$permissionGranted")
         check(permissionGranted) { "Microphone permission is required." }
 
-        val modelFile = File(modelPath)
-        check(modelFile.isFile && modelFile.canRead()) {
-            diagnostic("ERROR", "whisper_model_file_unavailable", "exists=${modelFile.exists()};is_file=${modelFile.isFile};readable=${modelFile.canRead()}")
-            "Whisper model file is missing or unreadable. Download the model again."
+        var nativeContext = 0L
+        suspend fun ensureWhisperContext(): Long {
+            if (nativeContext != 0L) return nativeContext
+            val path = modelPath ?: error("Whisper model is not downloaded. Groq transcription failed and offline fallback is unavailable.")
+            val modelFile = File(path)
+            check(modelFile.isFile && modelFile.canRead()) {
+                diagnostic("ERROR", "whisper_model_file_unavailable", "exists=${modelFile.exists()};is_file=${modelFile.isFile};readable=${modelFile.canRead()}")
+                "Whisper model is missing or unreadable. Download it to enable offline fallback."
+            }
+            check(modelFile.length() in MIN_MODEL_BYTES..MAX_MODEL_BYTES) {
+                diagnostic("ERROR", "whisper_model_file_size_invalid", "size_bytes=${modelFile.length()}")
+                "Whisper model file has an invalid size. Download the model again."
+            }
+            diagnostic("INFO", "whisper_model_file_validated", "size_bytes=${modelFile.length()}")
+            nativeContext = withContext(Dispatchers.Default) { native.createContextNative(modelFile.absolutePath) }
+            check(nativeContext != 0L) {
+                diagnostic("ERROR", "whisper_context_initialization_failed")
+                "Whisper model could not be initialized."
+            }
+            diagnostic("INFO", "whisper_context_initialized")
+            return nativeContext
         }
-        check(modelFile.length() in MIN_MODEL_BYTES..MAX_MODEL_BYTES) {
-            diagnostic("ERROR", "whisper_model_file_size_invalid", "size_bytes=${modelFile.length()}")
-            "Whisper model file has an invalid size. Download the model again."
-        }
-        diagnostic("INFO", "whisper_model_file_validated", "size_bytes=${modelFile.length()}")
-
-        val nativeContext = withContext(Dispatchers.Default) {
-            native.createContextNative(modelFile.absolutePath)
-        }
-        check(nativeContext != 0L) {
-            diagnostic("ERROR", "whisper_context_initialization_failed")
-            "Whisper model could not be initialized."
-        }
-        diagnostic("INFO", "whisper_context_initialized")
 
         val queue = Channel<ShortArray>(capacity = Channel.UNLIMITED)
         val pendingUtterances = AtomicInteger(0)
@@ -311,7 +315,7 @@ class WhisperMicrophonePipeline(
                     onRecognitionState("Whisper: transcribing on this device…")
                     diagnostic("INFO", "whisper_transcription_started", "fallback_after_groq=${cloudTranscriber != null}")
                     val (whisperText, metrics) = withContext(NonCancellable + Dispatchers.Default) {
-                        val text = native.transcribeNative(nativeContext, utterance, whisperLanguage)
+                        val text = native.transcribeNative(ensureWhisperContext(), utterance, whisperLanguage)
                         text to native.getLastMetricsNative(nativeContext)
                     }
                     transcript = whisperText
@@ -351,7 +355,7 @@ class WhisperMicrophonePipeline(
                 }
                 queue.cancel()
                 withContext(Dispatchers.Default) {
-                    native.releaseContextNative(nativeContext)
+                    if (nativeContext != 0L) native.releaseContextNative(nativeContext)
                 }
                 diagnostic("INFO", "whisper_context_released")
             }
