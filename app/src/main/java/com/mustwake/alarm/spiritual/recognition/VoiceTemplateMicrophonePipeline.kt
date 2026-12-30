@@ -3,11 +3,7 @@ package com.mustwake.alarm.spiritual.recognition
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.media.AudioFormat
 import android.media.AudioRecord
-import android.media.audiofx.AcousticEchoCanceler
-import android.media.audiofx.NoiseSuppressor
-import android.media.MediaRecorder
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -20,10 +16,21 @@ data class VoiceMicrophoneStats(
     val totalSamplesCaptured: Long,
     val audioActivityWindows: Long,
     val featureFramesCaptured: Long,
-    val utterancesEvaluated: Long
+    val utterancesEvaluated: Long,
+    val noiseFloorRms: Double = 0.0,
+    val startThresholdRms: Double = VoiceActivityGate.START_RMS,
+    val signalToNoiseDb: Double = 0.0,
+    val inputSampleRateHz: Int = VoiceAudioInput.TARGET_SAMPLE_RATE_HZ,
+    val agcEnabled: Boolean = false,
+    val activeMicrophones: String = "not reported"
 )
 
-/** Dedicated microphone owner for trained-template detection. */
+/**
+ * Continuous offline phrase scanner. It searches for full templates while speech
+ * is flowing, consumes matched frame ranges, and only uses 50% partial matching
+ * when a speech burst naturally ends. This supports quick repeated Jaap without
+ * waiting for a long silence after every repetition.
+ */
 class VoiceTemplateMicrophonePipeline(private val context: Context) {
     suspend fun listen(
         profile: VoiceTemplateStore.Profile,
@@ -33,45 +40,64 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
         onUtteranceEvaluated: (VoiceUtteranceEvaluation) -> Unit = {},
         onStarted: () -> Unit = {},
         onStopped: () -> Unit = {}
-    ): Nothing = withContext(Dispatchers.IO) {
+    ): Unit = withContext(Dispatchers.IO) {
         check(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             "Microphone permission is required."
         }
-        val rate = VoiceMfcc.SAMPLE_RATE
-        val minBytes = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        check(minBytes > 0) { "Microphone configuration is unavailable at 16 kHz mono." }
-        val recorder = AudioRecord(
-            MediaRecorder.AudioSource.VOICE_RECOGNITION,
-            rate,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            maxOf(minBytes, rate * 2)
-        )
-        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-            recorder.release()
-            throw IllegalStateException("Microphone initialization failed.")
-        }
 
-        val detector = StreamingVoiceTemplateDetector(profile)
-        val echoCanceler = if (AcousticEchoCanceler.isAvailable()) {
-            runCatching { AcousticEchoCanceler.create(recorder.audioSessionId)?.apply { enabled = true } }.getOrNull()
-        } else null
-        val noiseSuppressor = if (NoiseSuppressor.isAvailable()) {
-            runCatching { NoiseSuppressor.create(recorder.audioSessionId)?.apply { enabled = true } }.getOrNull()
-        } else null
-        val readBuffer = ShortArray(320)
+        val recorder = VoiceAudioInput.createRecorder()
+        val inputRate = recorder.sampleRate
+        val effects = VoiceAudioEffectsSession.attach(recorder.audioSessionId)
+        val resampler = VoicePcm16kResampler(inputRate)
+        val readBuffer = ShortArray((inputRate / 50).coerceAtLeast(1))
         val ring = ShortArray(400)
-        var writeIndex = 0
-        var samplesSeen = 0L
-        var samplesSinceFeature = 0
         val orderedFrame = ShortArray(400)
-        val utteranceFeatures = ArrayList<FloatArray>(256)
-        var silenceFrames = 0
-        var insideUtterance = false
-        var activityWindows = 0L
-        var featureFrames = 0L
-        var evaluatedSegments = 0L
+        val detector = StreamingVoiceTemplateDetector(profile)
+        val vad = AdaptiveVoiceActivityDetector()
+        val featureBuffer = ArrayList<FloatArray>(1024)
+
+        var writeIndex = 0
+        var inputSamplesCaptured = 0L
+        var outputSamplesCaptured = 0L
+        var samplesSinceFeature = 0
+        var featureFramesCaptured = 0L
+        var utterancesEvaluated = 0L
+        var audioActivityWindows = 0L
         var lastStatsAt = 0L
+        var lastSpeechLevel = 0.0
+        var noiseFloorRms = vad.currentNoiseFloorRms()
+        var startThresholdRms = VoiceActivityGate.START_RMS
+        var signalToNoiseDb = 0.0
+        var inSpeech = false
+        var silenceHops = 0
+        var framesSinceFullScan = 0
+        var bufferStartFrame = 0L
+        val fullScanIntervalFrames = 12
+        val speechBoundarySilenceFrames = 48 // 480 ms; short intra-phrase pauses do not split fast Jaap
+        val maximumBufferedFrames = (detector.maximumTemplateFrames * 3 + 120).coerceAtMost(2_000)
+
+        fun consumeMatchedFrames(evaluation: VoiceUtteranceEvaluation) {
+            if (!evaluation.accepted) return
+            val consume = (evaluation.matchEndFrameExclusive - bufferStartFrame)
+                .toInt().coerceIn(0, featureBuffer.size)
+            if (consume > 0) {
+                featureBuffer.subList(0, consume).clear()
+                bufferStartFrame += consume
+            }
+            framesSinceFullScan = 0
+            onMatch(
+                StreamingVoiceTemplateDetector.Detection(
+                    score = evaluation.positiveScore,
+                    negativeScore = Double.POSITIVE_INFINITY,
+                    templateIndex = evaluation.templateIndex,
+                    frameIndex = evaluation.matchEndFrameExclusive,
+                    startFrame = evaluation.matchStartFrame,
+                    endFrameExclusive = evaluation.matchEndFrameExclusive,
+                    templateCoverage = evaluation.templateCoverage,
+                    supportingTemplates = evaluation.supportingTemplates
+                )
+            )
+        }
 
         try {
             recorder.startRecording()
@@ -79,104 +105,146 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
                 "Android did not enter microphone recording state."
             }
             onStarted()
+
             while (currentCoroutineContext().isActive) {
                 val read = recorder.read(readBuffer, 0, readBuffer.size, AudioRecord.READ_BLOCKING)
                 if (read == 0) continue
-                check(read > 0) { "Microphone read failed with AudioRecord error " + read + "." }
-                var energy = 0.0
+                if (read < 0) {
+                    if (!currentCoroutineContext().isActive) break
+                    throw IllegalStateException("Microphone read failed with AudioRecord error " + read + ".")
+                }
+                inputSamplesCaptured += read
+                var inputEnergy = 0.0
                 for (i in 0 until read) {
-                    val sample = readBuffer[i]
-                    energy += sample.toDouble() * sample
+                    val sample = readBuffer[i].toDouble()
+                    inputEnergy += sample * sample
+                }
+                val inputLevel = sqrt(inputEnergy / read) / 32768.0
+                onLevel(inputLevel)
+
+                val pcm16k = resampler.process(readBuffer, read)
+                for (sample in pcm16k) {
                     ring[writeIndex] = sample
                     writeIndex = (writeIndex + 1) % ring.size
-                    samplesSeen++
+                    outputSamplesCaptured++
                     samplesSinceFeature++
-                    if (samplesSeen >= ring.size && samplesSinceFeature >= 160) {
+
+                    if (outputSamplesCaptured >= ring.size && samplesSinceFeature >= 160) {
                         samplesSinceFeature = 0
                         for (j in ring.indices) orderedFrame[j] = ring[(writeIndex + j) % ring.size]
                         var frameEnergy = 0.0
-                        for (sample in orderedFrame) {
-                            val value = sample.toDouble()
-                            frameEnergy += value * value
+                        for (value in orderedFrame) {
+                            val normalized = value.toDouble()
+                            frameEnergy += normalized * normalized
                         }
                         val frameRms = sqrt(frameEnergy / orderedFrame.size) / 32768.0
-                        val activeFrame = VoiceActivityGate.isActive(frameRms, insideUtterance)
-                        if (activeFrame) {
+                        val decision = vad.process(frameRms, inSpeech)
+                        noiseFloorRms = decision.noiseFloorRms
+                        startThresholdRms = decision.startThresholdRms
+                        signalToNoiseDb = decision.snrDb
+
+                        if (decision.active) {
                             val feature = VoiceMfcc.extract(orderedFrame).lastOrNull()
                             if (feature != null) {
-                                utteranceFeatures += feature
-                                featureFrames++
-                                silenceFrames = 0
-                                insideUtterance = true
-                            }
-                            if (utteranceFeatures.size >= MAX_UTTERANCE_FEATURE_FRAMES) {
-                                val evaluation = detector.evaluateUtterance(utteranceFeatures)
-                                evaluatedSegments++
-                                onUtteranceEvaluated(evaluation)
-                                if (evaluation.accepted) {
-                                    onMatch(StreamingVoiceTemplateDetector.Detection(
-                                        evaluation.positiveScore, evaluation.negativeScore, evaluation.templateIndex, featureFrames
-                                    ))
+                                if (featureBuffer.isEmpty()) bufferStartFrame = featureFramesCaptured
+                                featureBuffer += feature
+                                featureFramesCaptured++
+                                audioActivityWindows++
+                                lastSpeechLevel = frameRms
+                                inSpeech = true
+                                silenceHops = 0
+                                framesSinceFullScan++
+
+                                if (featureBuffer.size >= detector.minimumFramesForPartialEvaluation &&
+                                    framesSinceFullScan >= fullScanIntervalFrames
+                                ) {
+                                    val evaluation = withContext(Dispatchers.Default) {
+                                        detector.evaluateFullStream(featureBuffer, bufferStartFrame)
+                                    }
+                                    utterancesEvaluated++
+                                    onUtteranceEvaluated(evaluation)
+                                    consumeMatchedFrames(evaluation)
                                 }
-                                utteranceFeatures.clear()
-                                silenceFrames = 0
-                                insideUtterance = false
-                            }
-                        } else if (utteranceFeatures.isNotEmpty()) {
-                            silenceFrames++
-                            if (silenceFrames >= UTTERANCE_SILENCE_HOPS) {
-                                val evaluation = detector.evaluateUtterance(utteranceFeatures)
-                                evaluatedSegments++
-                                onUtteranceEvaluated(evaluation)
-                                if (evaluation.accepted) {
-                                    onMatch(StreamingVoiceTemplateDetector.Detection(
-                                        evaluation.positiveScore, evaluation.negativeScore, evaluation.templateIndex, featureFrames
-                                    ))
+
+                                if (featureBuffer.size > maximumBufferedFrames) {
+                                    val partial = withContext(Dispatchers.Default) {
+                                        detector.evaluatePartialUtterance(featureBuffer, bufferStartFrame)
+                                    }
+                                    utterancesEvaluated++
+                                    onUtteranceEvaluated(partial)
+                                    if (partial.accepted) {
+                                        consumeMatchedFrames(partial)
+                                    } else {
+                                        // A very long stream without a phrase match must not grow unbounded.
+                                        val discard = featureBuffer.size - maximumBufferedFrames / 2
+                                        featureBuffer.subList(0, discard).clear()
+                                        bufferStartFrame += discard
+                                    }
                                 }
-                                utteranceFeatures.clear()
-                                silenceFrames = 0
-                                insideUtterance = false
+                            }
+                        } else if (featureBuffer.isNotEmpty()) {
+                            silenceHops++
+                            if (silenceHops >= speechBoundarySilenceFrames) {
+                                // Final full scan catches the final frames before the partial fallback.
+                                if (featureBuffer.size >= detector.minimumFramesForPartialEvaluation) {
+                                    val full = withContext(Dispatchers.Default) {
+                                        detector.evaluateFullStream(featureBuffer, bufferStartFrame)
+                                    }
+                                    utterancesEvaluated++
+                                    onUtteranceEvaluated(full)
+                                    consumeMatchedFrames(full)
+                                }
+                                if (featureBuffer.size >= detector.minimumFramesForPartialEvaluation) {
+                                    val partial = withContext(Dispatchers.Default) {
+                                        detector.evaluatePartialUtterance(featureBuffer, bufferStartFrame)
+                                    }
+                                    utterancesEvaluated++
+                                    onUtteranceEvaluated(partial)
+                                    consumeMatchedFrames(partial)
+                                }
+                                featureBuffer.forEach { it.fill(0f) }
+                                featureBuffer.clear()
+                                bufferStartFrame = featureFramesCaptured
+                                framesSinceFullScan = 0
+                                silenceHops = 0
+                                inSpeech = false
                             }
                         }
                     }
                 }
-                val level = sqrt(energy / read) / 32768.0
-                if (level >= VoiceActivityGate.START_RMS) activityWindows++
-                onLevel(level)
+
                 val now = System.nanoTime()
                 if (now - lastStatsAt >= 150_000_000L) {
                     lastStatsAt = now
                     onStats(
                         VoiceMicrophoneStats(
-                            rmsLevel = level,
-                            totalSamplesCaptured = samplesSeen,
-                            audioActivityWindows = activityWindows,
-                            featureFramesCaptured = featureFrames,
-                            utterancesEvaluated = evaluatedSegments
+                            rmsLevel = maxOf(inputLevel, lastSpeechLevel),
+                            totalSamplesCaptured = inputSamplesCaptured,
+                            audioActivityWindows = audioActivityWindows,
+                            featureFramesCaptured = featureFramesCaptured,
+                            utterancesEvaluated = utterancesEvaluated,
+                            noiseFloorRms = noiseFloorRms,
+                            startThresholdRms = startThresholdRms,
+                            signalToNoiseDb = signalToNoiseDb,
+                            inputSampleRateHz = inputRate,
+                            agcEnabled = effects.agcEnabled,
+                            activeMicrophones = VoiceAudioInput.describeActiveMicrophones(recorder)
                         )
                     )
                 }
             }
-            error("Microphone capture stopped unexpectedly.")
+            // User-initiated cancellation/Stop is normal and must not be reported as an error.
         } finally {
             runCatching { recorder.stop() }
-            runCatching { echoCanceler?.release() }
-            runCatching { noiseSuppressor?.release() }
+            effects.close()
             runCatching { recorder.release() }
             detector.reset()
             ring.fill(0)
             orderedFrame.fill(0)
-            utteranceFeatures.forEach { it.fill(0f) }
-            utteranceFeatures.clear()
             readBuffer.fill(0)
+            featureBuffer.forEach { it.fill(0f) }
+            featureBuffer.clear()
             onStopped()
         }
-    }
-
-    companion object {
-        // MFCC hop is 10 ms at 16 kHz. A 240 ms quiet boundary tolerates
-        // short intra-phrase pauses without forcing a 6-second truncation.
-        const val UTTERANCE_SILENCE_HOPS = 24
-        const val MAX_UTTERANCE_FEATURE_FRAMES = 900 // 9 seconds of feature frames
     }
 }

@@ -1,56 +1,167 @@
 package com.mustwake.alarm.spiritual.recognition
 
-/** Complete phrase evaluation, including rejected attempts for diagnostics. */
+/** Result of evaluating a live phrase window. Frame positions are global when available. */
 data class VoiceUtteranceEvaluation(
     val accepted: Boolean,
     val positiveScore: Double,
     val negativeScore: Double,
     val featureFrames: Int,
     val reason: String,
-    val templateIndex: Int
+    val templateIndex: Int,
+    val matchStartFrame: Long = -1L,
+    val matchEndFrameExclusive: Long = -1L,
+    val templateCoverage: Double = 0.0,
+    val supportingTemplates: Int = 0
 )
 
-/** Positive phrase-template matching only. Speaker identity checks are intentionally disabled. */
+/**
+ * Full-template streaming detection plus a partial-template fallback at a natural
+ * speech boundary. Speaker identity checks are intentionally disabled.
+ */
 class StreamingVoiceTemplateDetector(
     profile: VoiceTemplateStore.Profile,
-    private val minimumMatchGapMillis: Long = 350L,
+    private val minimumMatchGapMillis: Long = 140L,
     private val clockMillis: () -> Long = { System.nanoTime() / 1_000_000L }
 ) {
-    private val positiveMatcher = SubsequenceDtwMatcher(profile.templates, profile.threshold)
+    private val fullMatcher = SubsequenceDtwMatcher(
+        profile.templates,
+        profile.threshold,
+        minimumTemplateCoverage = 1.0
+    )
+    private val partialMatcher = SubsequenceDtwMatcher(
+        profile.templates,
+        profile.threshold,
+        minimumTemplateCoverage = SubsequenceDtwMatcher.DEFAULT_MIN_TEMPLATE_COVERAGE
+    )
     private val templateFrames = profile.templates.map { it.size }.sorted()[profile.templates.size / 2]
     private val minimumUtteranceFrames = kotlin.math.ceil(
         templateFrames * SubsequenceDtwMatcher.DEFAULT_MIN_TEMPLATE_COVERAGE /
             SubsequenceDtwMatcher.DEFAULT_MAX_WARP_RATIO
     ).toInt().coerceAtLeast(8)
-    private var elapsedFrames = 0L
+
+    private var lastAcceptedStartFrame = -1L
+    private var lastAcceptedEndFrame = -1L
     private var lastMatchAtMillis: Long? = null
+    private var anonymousFrameCursor = 0L
 
-    data class Detection(val score: Double, val negativeScore: Double, val templateIndex: Int, val frameIndex: Long)
+    data class Detection(
+        val score: Double,
+        val negativeScore: Double,
+        val templateIndex: Int,
+        val frameIndex: Long,
+        val startFrame: Long = -1L,
+        val endFrameExclusive: Long = -1L,
+        val templateCoverage: Double = 1.0,
+        val supportingTemplates: Int = 0
+    )
 
+    val minimumFramesForPartialEvaluation: Int
+        get() = minimumUtteranceFrames
+
+    val maximumTemplateFrames: Int = profile.templates.maxOf { it.size }
+
+    fun evaluateFullStream(
+        features: List<FloatArray>,
+        globalFrameOffset: Long
+    ): VoiceUtteranceEvaluation = evaluate(features, globalFrameOffset, partial = false)
+
+    fun evaluatePartialUtterance(
+        features: List<FloatArray>,
+        globalFrameOffset: Long
+    ): VoiceUtteranceEvaluation = evaluate(features, globalFrameOffset, partial = true)
+
+    /** Compatibility entry point used by tests and single-clip validation. */
     fun evaluateUtterance(features: List<FloatArray>): VoiceUtteranceEvaluation {
-        require(features.all { it.size == 13 && it.all(Float::isFinite) }) { "Utterance contains invalid MFCC feature frames." }
-        elapsedFrames += features.size
-        if (features.size < minimumUtteranceFrames) {
-            return VoiceUtteranceEvaluation(false, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, features.size, "TOO_SHORT", -1)
-        }
-        val positive = positiveMatcher.score(features)
-        if (!positive.accepted) {
-            return VoiceUtteranceEvaluation(false, positive.score, Double.POSITIVE_INFINITY, features.size, "NO_POSITIVE_MATCH", positive.templateIndex)
-        }
-        val nowMillis = clockMillis()
-        val lastMillis = lastMatchAtMillis
-        if (lastMillis != null && nowMillis - lastMillis < minimumMatchGapMillis) {
-            return VoiceUtteranceEvaluation(false, positive.score, Double.POSITIVE_INFINITY, features.size, "DEBOUNCED", positive.templateIndex)
-        }
-        lastMatchAtMillis = nowMillis
-        return VoiceUtteranceEvaluation(true, positive.score, Double.POSITIVE_INFINITY, features.size, "MATCHED", positive.templateIndex)
+        val result = evaluatePartialUtterance(features, anonymousFrameCursor)
+        anonymousFrameCursor += features.size
+        return result
     }
 
     fun detectUtterance(features: List<FloatArray>): Detection? {
         val evaluation = evaluateUtterance(features)
         if (!evaluation.accepted) return null
-        return Detection(evaluation.positiveScore, Double.POSITIVE_INFINITY, evaluation.templateIndex, elapsedFrames)
+        return Detection(
+            score = evaluation.positiveScore,
+            negativeScore = Double.POSITIVE_INFINITY,
+            templateIndex = evaluation.templateIndex,
+            frameIndex = evaluation.matchEndFrameExclusive,
+            startFrame = evaluation.matchStartFrame,
+            endFrameExclusive = evaluation.matchEndFrameExclusive,
+            templateCoverage = evaluation.templateCoverage,
+            supportingTemplates = evaluation.supportingTemplates
+        )
     }
 
-    fun reset() { elapsedFrames = 0L; lastMatchAtMillis = null }
+    private fun evaluate(
+        features: List<FloatArray>,
+        globalFrameOffset: Long,
+        partial: Boolean
+    ): VoiceUtteranceEvaluation {
+        require(features.all { it.size == 13 && it.all(Float::isFinite) }) {
+            "Utterance contains invalid MFCC feature frames."
+        }
+        val minRequired = if (partial) minimumUtteranceFrames
+            else kotlin.math.ceil(maximumTemplateFrames.toDouble() / SubsequenceDtwMatcher.DEFAULT_MAX_WARP_RATIO).toInt()
+        if (features.size < minRequired) {
+            return VoiceUtteranceEvaluation(
+                false, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY,
+                features.size, "TOO_SHORT", -1
+            )
+        }
+
+        val match = if (partial) partialMatcher.score(features) else fullMatcher.score(features)
+        if (!match.accepted) {
+            return VoiceUtteranceEvaluation(
+                false, match.score, Double.POSITIVE_INFINITY, features.size,
+                if (partial) "NO_PARTIAL_MATCH" else "NO_FULL_MATCH",
+                match.templateIndex,
+                templateCoverage = match.templateCoverage,
+                supportingTemplates = match.supportingTemplates
+            )
+        }
+
+        val matchStart = globalFrameOffset + match.streamStartFrame
+        val matchEnd = globalFrameOffset + match.streamEndFrameExclusive
+        // The same phrase may still be present in an overlapping scan window.
+        // Reject overlap, but permit the immediately following phrase in a continuous stream.
+        if (lastAcceptedEndFrame >= 0L && matchStart < lastAcceptedEndFrame - 2L) {
+            return VoiceUtteranceEvaluation(
+                false, match.score, Double.POSITIVE_INFINITY, features.size,
+                "OVERLAPPING_DUPLICATE", match.templateIndex,
+                matchStart, matchEnd, match.templateCoverage, match.supportingTemplates
+            )
+        }
+
+        val now = clockMillis()
+        val lastTime = lastMatchAtMillis
+        if (lastTime != null && now - lastTime < minimumMatchGapMillis &&
+            lastAcceptedEndFrame >= 0L && matchStart <= lastAcceptedEndFrame + 2L
+        ) {
+            return VoiceUtteranceEvaluation(
+                false, match.score, Double.POSITIVE_INFINITY, features.size,
+                "DEBOUNCED", match.templateIndex,
+                matchStart, matchEnd, match.templateCoverage, match.supportingTemplates
+            )
+        }
+
+        lastAcceptedStartFrame = matchStart
+        lastAcceptedEndFrame = matchEnd
+        lastMatchAtMillis = now
+        return VoiceUtteranceEvaluation(
+            true, match.score, Double.POSITIVE_INFINITY, features.size,
+            if (partial) "PARTIAL_MATCHED" else "MATCHED",
+            match.templateIndex,
+            matchStart,
+            matchEnd,
+            match.templateCoverage,
+            match.supportingTemplates
+        )
+    }
+
+    fun reset() {
+        lastAcceptedStartFrame = -1L
+        lastAcceptedEndFrame = -1L
+        lastMatchAtMillis = null
+        anonymousFrameCursor = 0L
+    }
 }
