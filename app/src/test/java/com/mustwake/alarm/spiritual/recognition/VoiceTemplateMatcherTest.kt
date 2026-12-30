@@ -158,17 +158,45 @@ class VoiceTemplateMatcherTest {
     }
 
     @Test
-    fun phraseMatcherDoesNotApplyLegacySpeakerNegativeTemplates() {
-        fun feature(index: Int) = FloatArray(13) { if (it == index % 13) 1f else 0f }
-        val phrase = (0 until 12).map { feature(it) }
-        val legacyNegative = (0 until 12).map { feature(12) }
+    fun enrolledNegativeSpeechIsMeasuredAndDoesNotBlockTheTargetPhrase() {
+        fun targetFrame(index: Int) = FloatArray(13) { dimension ->
+            if (dimension == index % 13) 1f else 0f
+        }
+        fun negativeFrame() = FloatArray(13) { dimension -> if (dimension == 12) 1f else 0f }
+        val target = (0 until 30).map(::targetFrame)
+        val negative = List(30) { negativeFrame() }
         val profile = VoiceTemplateStore.Profile(
-            practiceId = "test", threshold = 0.01, templates = listOf(phrase),
-            negativeThreshold = 0.02, negativeTemplates = listOf(legacyNegative)
+            practiceId = "negative-phrase-score",
+            threshold = 0.02,
+            templates = List(6) { target.map { it.copyOf() } },
+            negativeThreshold = 0.04,
+            negativeTemplates = List(3) { negative.map { it.copyOf() } }
         )
-        val result = StreamingVoiceTemplateDetector(profile).detectUtterance(phrase + listOf(feature(4), feature(6), feature(8)))
-        assertTrue("Phrase matching must work without speaker verification", result != null)
-        assertTrue("Negative speaker score must be unused", result?.negativeScore?.isInfinite() == true)
+        val result = StreamingVoiceTemplateDetector(profile).detectUtterance(target)
+        assertTrue("The enrolled target phrase should still count", result != null)
+        assertTrue("Negative speech score should be measured", result?.negativeScore?.isFinite() == true)
+        assertTrue("The target phrase should not match the negative samples", (result?.negativeScore ?: 0.0) > profile.negativeThreshold)
+    }
+
+    @Test
+    fun enrolledNegativePhraseIsRejectedAsNonTargetSpeech() {
+        fun targetFrame(index: Int) = FloatArray(13) { dimension ->
+            if (dimension == index % 13) 1f else 0f
+        }
+        fun negativeFrame() = FloatArray(13) { dimension -> if (dimension == 12) 1f else 0f }
+        val target = (0 until 30).map(::targetFrame)
+        val negative = List(30) { negativeFrame() }
+        val profile = VoiceTemplateStore.Profile(
+            practiceId = "negative-phrase-rejection",
+            threshold = 0.02,
+            templates = List(6) { target.map { it.copyOf() } },
+            negativeThreshold = 0.04,
+            negativeTemplates = List(3) { negative.map { it.copyOf() } }
+        )
+        val result = StreamingVoiceTemplateDetector(profile).evaluateUtterance(negative)
+        assertFalse("A non-target phrase must never count", result.accepted)
+        assertTrue("Negative phrase must be identified explicitly", result.reason == "NEGATIVE_PHRASE_MATCHED")
+        assertTrue("Negative phrase score must be below its rejection threshold", result.negativeScore <= profile.negativeThreshold)
     }
 
     @Test
