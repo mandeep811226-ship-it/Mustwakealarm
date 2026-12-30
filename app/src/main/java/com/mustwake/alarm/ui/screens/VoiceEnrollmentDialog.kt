@@ -47,6 +47,7 @@ fun VoiceEnrollmentDialog(
     val scope = rememberCoroutineScope()
     val store = remember { VoiceTemplateStore(context) }
     var positiveSamples by remember { mutableStateOf<List<List<FloatArray>>>(emptyList()) }
+    var negativeSamples by remember { mutableStateOf<List<List<FloatArray>>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     var capturing by remember { mutableStateOf(false) }
     var capturePreparing by remember { mutableStateOf(false) }
@@ -56,10 +57,13 @@ fun VoiceEnrollmentDialog(
     var activeWindows by remember { mutableIntStateOf(0) }
     var totalWindows by remember { mutableIntStateOf(0) }
     var status by remember {
-        mutableStateOf("Record 6–10 samples. Keep the phone at your normal use distance (about 20–50 cm), not touching your mouth. For each capture, say Waheguru once, then stay quiet until it ends. Include a few samples from your usual farther position.")
+        mutableStateOf("Record at least 6 target samples and 3 negative samples. For negative samples, repeat the exact word that caused false counts (for example, Hello). Keep the phone 20–50 cm away. Stay quiet for the first 0.5 seconds, say the phrase once, then stay quiet until capture stops.")
     }
     var error by remember { mutableStateOf<String?>(null) }
     var invalidSampleIndex by remember { mutableIntStateOf(-1) }
+    var invalidSampleIsNegative by remember { mutableStateOf(false) }
+    var captureSampleKind by remember { mutableStateOf("target") }
+    var captureSampleNumber by remember { mutableIntStateOf(0) }
     var permissionGranted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
     }
@@ -68,12 +72,13 @@ fun VoiceEnrollmentDialog(
         if (!it) error = "Microphone permission is required for enrollment."
     }
 
-    fun recordSample() {
+    fun recordSample(isNegative: Boolean = false) {
         if (!permissionGranted) {
             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             return
         }
-        if (busy || positiveSamples.size >= 20) return
+        val currentSamples = if (isNegative) negativeSamples else positiveSamples
+        if (busy || currentSamples.size >= 20) return
 
         busy = true
         capturing = true
@@ -82,23 +87,36 @@ fun VoiceEnrollmentDialog(
         captureLevel = 0f
         capturePeakLevel = 0f
         invalidSampleIndex = -1
+        invalidSampleIsNegative = isNegative
         activeWindows = 0
         totalWindows = 0
         error = null
-        val sampleNumber = positiveSamples.size + 1
+        val sampleNumber = currentSamples.size + 1
+        captureSampleKind = if (isNegative) "non-target" else "target"
+        captureSampleNumber = sampleNumber
+        val sampleKind = if (isNegative) "negative" else "positive"
+        val captureInstruction = if (isNegative) {
+            "Say the same non-target word once (for example, Hello), then stay quiet."
+        } else {
+            "Say the complete target phrase once, then stay quiet."
+        }
         status = "Get ready · microphone capture starts in 1 second."
         MustWakeDiagnostics.record(
             context = context,
             category = "VOICE_ENROLLMENT",
-            event = "voice_sample_capture_started",
-            details = "practice_id=" + practiceId + "; sample_index=" + sampleNumber + "; duration_ms=7000; sample_count_before=" + positiveSamples.size
+            event = if (isNegative) "voice_negative_sample_capture_started" else "voice_sample_capture_started",
+            details = "practice_id=" + practiceId +
+                "; sample_kind=" + sampleKind +
+                "; sample_index=" + sampleNumber +
+                "; duration_ms=7000; sample_count_before=" + currentSamples.size
         )
 
         scope.launch {
             try {
                 delay(1_000L)
                 capturePreparing = false
-                status = "Recording sample " + sampleNumber + ". Stay quiet for 0.5 seconds, then say Waheguru once and stay quiet."
+                status = "Recording " + sampleKind + " sample " + sampleNumber +
+                    ". Stay quiet for 0.5 seconds. " + captureInstruction
                 val captured = VoiceSampleRecorder(context).capture(7_000L) { progress ->
                     scope.launch(Dispatchers.Main.immediate) {
                         captureProgress = progress.fraction
@@ -109,19 +127,26 @@ fun VoiceEnrollmentDialog(
                     }
                 }
 
-                positiveSamples = positiveSamples + listOf(captured.features)
+                if (isNegative) {
+                    negativeSamples = negativeSamples + listOf(captured.features)
+                } else {
+                    positiveSamples = positiveSamples + listOf(captured.features)
+                }
                 invalidSampleIndex = -1
                 captureProgress = 1f
                 capturing = false
-                status = "VOICE CAPTURE CONFIRMED · sample " + positiveSamples.size + "/20 ✓ · sound activity " +
+                val newCount = if (isNegative) negativeSamples.size else positiveSamples.size
+                status = (if (isNegative) "NEGATIVE SAMPLE CONFIRMED · " else "TARGET SAMPLE CONFIRMED · ") +
+                    sampleKind + " sample " + newCount + "/20 ✓ · sound activity " +
                     captured.activeWindows + "/" + captured.totalWindows + " windows · " +
                     captured.features.size + " MFCC frames."
                 MustWakeDiagnostics.record(
                     context = context,
                     category = "VOICE_ENROLLMENT",
-                    event = "voice_sample_capture_completed",
+                    event = if (isNegative) "voice_negative_sample_capture_completed" else "voice_sample_capture_completed",
                     details = "practice_id=" + practiceId +
-                        "; sample_index=" + positiveSamples.size +
+                        "; sample_kind=" + sampleKind +
+                        "; sample_index=" + newCount +
                         "; feature_frames=" + captured.features.size +
                         "; active_windows=" + captured.activeWindows +
                         "; total_windows=" + captured.totalWindows +
@@ -143,15 +168,18 @@ fun VoiceEnrollmentDialog(
                 capturing = false
                 capturePreparing = false
                 val rawReason = failure.message ?: "No error message was provided."
-                val reason = if (rawReason == "Failed requirement.") "Voice sample capture failed an internal requirement. Your samples remain available; export Diagnostics for the exact stack trace, or re-record this sample." else rawReason
+                val reason = if (rawReason == "Failed requirement.") {
+                    "Voice sample capture failed an internal requirement. Your samples remain available; export Diagnostics for the exact stack trace, or re-record this sample."
+                } else rawReason
                 error = reason
                 status = "Sample " + sampleNumber + " was not added. Fix the issue and record it again."
                 MustWakeDiagnostics.record(
                     context = context,
                     level = "ERROR",
                     category = "VOICE_ENROLLMENT",
-                    event = "voice_sample_capture_failed",
+                    event = if (isNegative) "voice_negative_sample_capture_failed" else "voice_sample_capture_failed",
                     details = "practice_id=" + practiceId +
+                        "; sample_kind=" + sampleKind +
                         "; sample_index=" + sampleNumber +
                         "; error_type=" + failure.javaClass.simpleName +
                         "; error=" + reason +
@@ -166,27 +194,33 @@ fun VoiceEnrollmentDialog(
     fun validateAndSave() {
         if (busy) return
         if (positiveSamples.size < 6) {
-            error = "Record at least 6 valid samples before saving."
+            error = "Record at least 6 valid target-phrase samples before saving."
+            return
+        }
+        if (negativeSamples.size < 3) {
+            error = "Record at least 3 non-target samples. Repeat the exact false-positive word (for example, Hello) in each sample."
             return
         }
         busy = true
         capturing = false
         invalidSampleIndex = -1
         error = null
-        status = "Checking sample consistency and building your local voice profile…"
+        status = "Checking target and non-target voice samples, then building your local rejection profile…"
         MustWakeDiagnostics.record(
             context = context,
             category = "VOICE_ENROLLMENT",
             event = "voice_profile_validation_started",
             details = "practice_id=" + practiceId +
-                "; sample_count=" + positiveSamples.size +
-                "; feature_frames=" + positiveSamples.joinToString(",") { it.size.toString() }
+                "; positive_sample_count=" + positiveSamples.size +
+                "; negative_sample_count=" + negativeSamples.size +
+                "; positive_feature_frames=" + positiveSamples.joinToString(",") { it.size.toString() } +
+                "; negative_feature_frames=" + negativeSamples.joinToString(",") { it.size.toString() }
         )
         scope.launch {
             var phase = "calibration"
             try {
                 val calibration = withContext(Dispatchers.Default) {
-                    calibrateVoiceSamples(positiveSamples)
+                    calibrateVoiceSamples(positiveSamples, negativeSamples)
                 }
                 phase = "profile_save"
                 MustWakeDiagnostics.record(
@@ -194,19 +228,22 @@ fun VoiceEnrollmentDialog(
                     category = "VOICE_ENROLLMENT",
                     event = "voice_profile_calibration_completed",
                     details = "practice_id=" + practiceId +
-                        "; threshold=" + String.format(Locale.ROOT, "%.6f", calibration.first) +
-                        "; leave_one_out_scores=" + calibration.second.joinToString(",") { String.format(Locale.ROOT, "%.6f", it) }
+                        "; positive_threshold=" + String.format(Locale.ROOT, "%.6f", calibration.positiveThreshold) +
+                        "; negative_threshold=" + String.format(Locale.ROOT, "%.6f", calibration.negativeThreshold) +
+                        "; positive_leave_one_out_scores=" + calibration.positiveScores.joinToString(",") { String.format(Locale.ROOT, "%.6f", it) } +
+                        "; negative_leave_one_out_scores=" + calibration.negativeScores.joinToString(",") { String.format(Locale.ROOT, "%.6f", it) } +
+                        "; cross_class_min_positive_to_negative=" + String.format(Locale.ROOT, "%.6f", calibration.positiveToNegativeScores.minOrNull() ?: Double.POSITIVE_INFINITY) +
+                        "; cross_class_min_negative_to_positive=" + String.format(Locale.ROOT, "%.6f", calibration.negativeToPositiveScores.minOrNull() ?: Double.POSITIVE_INFINITY)
                 )
-                val threshold = calibration.first
                 phase = "profile_save_and_read_back"
                 val loadResult = withContext(Dispatchers.IO) {
                     store.save(
                         VoiceTemplateStore.Profile(
                             practiceId = practiceId,
-                            threshold = threshold,
+                            threshold = calibration.positiveThreshold,
                             templates = positiveSamples,
-                            negativeThreshold = threshold * 2.0,
-                            negativeTemplates = emptyList()
+                            negativeThreshold = calibration.negativeThreshold,
+                            negativeTemplates = negativeSamples
                         )
                     )
                     store.loadDetailed(practiceId)
@@ -215,25 +252,28 @@ fun VoiceEnrollmentDialog(
                 phase = "read_back_verification"
                 val saved = loadResult.profile
                     ?: throw IllegalStateException("Profile read-back failed: " + (loadResult.failureReason ?: "unknown profile validation error."))
-                if (saved.templates.size != positiveSamples.size) {
-                    throw IllegalStateException("Profile verification failed: saved sample count does not match the captured sample count.")
+                if (saved.templates.size != positiveSamples.size || saved.negativeTemplates.size != negativeSamples.size) {
+                    throw IllegalStateException("Profile verification failed: saved positive or negative sample count does not match the captured samples.")
                 }
                 MustWakeDiagnostics.record(
                     context = context,
                     category = "VOICE_ENROLLMENT",
                     event = "voice_profile_saved_and_verified",
                     details = "practice_id=" + practiceId +
-                        "; sample_count=" + saved.templates.size +
+                        "; positive_sample_count=" + saved.templates.size +
+                        "; negative_sample_count=" + saved.negativeTemplates.size +
                         "; threshold=" + String.format(Locale.ROOT, "%.6f", saved.threshold) +
+                        "; negative_threshold=" + String.format(Locale.ROOT, "%.6f", saved.negativeThreshold) +
                         "; format_version=7"
                 )
-                status = "Your voice profile is saved and verified on this device."
+                status = "Your target phrase and non-target rejection profile are saved and verified on this device."
                 onSaved()
             } catch (failure: Throwable) {
                 if (failure is CancellationException) throw failure
                 val reason = failure.message ?: "No error message was provided."
                 if (failure is VoiceEnrollmentSampleException) {
                     invalidSampleIndex = failure.sampleNumber - 1
+                    invalidSampleIsNegative = failure.isNegativeSample
                 }
                 error = reason
                 status = "Profile was not saved. Your captured samples are still in this dialog."
@@ -244,8 +284,8 @@ fun VoiceEnrollmentDialog(
                     event = "voice_profile_save_failed",
                     details = "practice_id=" + practiceId +
                         "; phase=" + phase +
-                        "; sample_count=" + positiveSamples.size +
-                        "; feature_frames=" + positiveSamples.joinToString(",") { it.size.toString() } +
+                        "; positive_sample_count=" + positiveSamples.size +
+                        "; negative_sample_count=" + negativeSamples.size +
                         "; error_type=" + failure.javaClass.simpleName +
                         "; error=" + reason +
                         "; stack=" + failure.stackTrace.take(8).joinToString(" <- ") {
@@ -264,26 +304,34 @@ fun VoiceEnrollmentDialog(
         text = {
             Column(modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "On-device enrollment. Raw recordings are discarded after MFCC extraction. Only derived voice features are saved locally. Keep quiet for the first 0.5 seconds so background noise can be measured, then say the full phrase once. The recorder closes the sample after trailing silence, so extra speech is not added. Use your normal alarm phone position; do not press the microphone against your mouth.",
+                    "On-device enrollment. Raw recordings are discarded after MFCC extraction. Only derived voice features are saved locally. Keep quiet for the first 0.5 seconds so background noise can be measured, then say the phrase once. For non-target samples, repeat the exact word that caused false counts (for example, Hello) at least 3 times. Use your normal alarm phone position.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 Text(
-                    "Your voice captured: " + positiveSamples.size + "/20 (minimum 6)",
+                    "Target phrase samples: " + positiveSamples.size + "/20 (minimum 6)",
                     style = MaterialTheme.typography.titleSmall
                 )
                 LinearProgressIndicator(
                     progress = { (positiveSamples.size / 20f).coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth()
                 )
+                Text(
+                    "Non-target rejection samples: " + negativeSamples.size + "/20 (minimum 3)",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                LinearProgressIndicator(
+                    progress = { (negativeSamples.size / 20f).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth()
+                )
                 if (capturing) {
                     Text(
                         if (capturePreparing) "Get ready · capture starts in 1 second"
-                        else "Recording sample " + (positiveSamples.size + 1) + " · " + (captureProgress * 7f).toInt() + "/7 seconds"
+                        else "Recording " + captureSampleKind + " sample " + captureSampleNumber + " · " + (captureProgress * 7f).toInt() + "/7 seconds"
                     )
                     LinearProgressIndicator(progress = { captureProgress }, modifier = Modifier.fillMaxWidth())
                     Text(
                         "Microphone level: " +
-                            (if (captureLevel < 0.00055f) "very low / no clear input" else "sound activity detected · usable sample not confirmed yet") +
+                            (if (captureLevel < 0.00055f) "very low / no clear input" else "sound activity detected · waiting for phrase boundary") +
                             " · active windows " + activeWindows + "/" + totalWindows,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -295,26 +343,50 @@ fun VoiceEnrollmentDialog(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        onClick = { recordSample() },
+                        onClick = { recordSample(isNegative = false) },
                         modifier = Modifier.weight(1f),
                         enabled = !busy && positiveSamples.size < 20
-                    ) { Text("Record my phrase") }
+                    ) { Text("Record target phrase") }
+                    OutlinedButton(
+                        onClick = { recordSample(isNegative = true) },
+                        modifier = Modifier.weight(1f),
+                        enabled = !busy && negativeSamples.size < 20
+                    ) { Text("Record non-target word") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = {
-                            val removeIndex = invalidSampleIndex.takeIf { it in positiveSamples.indices }
-                                ?: positiveSamples.lastIndex
-                            positiveSamples = positiveSamples.filterIndexed { index, _ -> index != removeIndex }
+                            val removeIndex = if (!invalidSampleIsNegative && invalidSampleIndex in positiveSamples.indices) {
+                                invalidSampleIndex
+                            } else positiveSamples.lastIndex
+                            if (removeIndex >= 0) {
+                                positiveSamples = positiveSamples.filterIndexed { index, _ -> index != removeIndex }
+                            }
                             invalidSampleIndex = -1
                             error = null
-                            status = "Removed sample " + (removeIndex + 1) + ". Current count: " + positiveSamples.size + "."
+                            status = "Removed target sample. Current target count: " + positiveSamples.size + "."
                         },
+                        modifier = Modifier.weight(1f),
                         enabled = !busy && positiveSamples.isNotEmpty()
-                    ) {
-                        Text(if (invalidSampleIndex in positiveSamples.indices) "Remove sample " + (invalidSampleIndex + 1) else "Undo last")
-                    }
+                    ) { Text("Undo target") }
+                    OutlinedButton(
+                        onClick = {
+                            val removeIndex = if (invalidSampleIsNegative && invalidSampleIndex in negativeSamples.indices) {
+                                invalidSampleIndex
+                            } else negativeSamples.lastIndex
+                            if (removeIndex >= 0) {
+                                negativeSamples = negativeSamples.filterIndexed { index, _ -> index != removeIndex }
+                            }
+                            invalidSampleIndex = -1
+                            error = null
+                            status = "Removed non-target sample. Current rejection count: " + negativeSamples.size + "."
+                        },
+                        modifier = Modifier.weight(1f),
+                        enabled = !busy && negativeSamples.isNotEmpty()
+                    ) { Text("Undo non-target") }
                 }
                 Text(
-                    "Each 7-second capture uses the same gain and resampling path as live detection. The live input meter confirms sound reached the microphone; “Voice captured N/20” confirms a usable MFCC sample was extracted and added. Sound detection alone does not prove the phrase was recognized.",
+                    "A target sample must contain the full practice phrase. A non-target sample must contain the same unrelated word you want rejected (for example, say Hello once per capture). The matcher now checks both classes; speaker identity is not verified.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 if (busy && !capturing) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -326,9 +398,9 @@ fun VoiceEnrollmentDialog(
         },
         confirmButton = {
             Button(
-                enabled = !busy && positiveSamples.size >= 6,
+                enabled = !busy && positiveSamples.size >= 6 && negativeSamples.size >= 3,
                 onClick = { validateAndSave() }
-            ) { Text("Validate and save my voice") }
+            ) { Text("Validate and save voice profile") }
         },
         dismissButton = {
             OutlinedButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") }
@@ -338,54 +410,125 @@ fun VoiceEnrollmentDialog(
 
 private class VoiceEnrollmentSampleException(
     val sampleNumber: Int,
+    val isNegativeSample: Boolean,
     message: String
 ) : IllegalStateException(message)
 
-private fun calibrateVoiceSamples(samples: List<List<FloatArray>>): Pair<Double, List<Double>> {
-    if (samples.size !in 6..20) {
-        throw IllegalStateException("Enrollment requires 6 to 20 captured samples. Current count: " + samples.size + ".")
+private data class VoiceCalibration(
+    val positiveThreshold: Double,
+    val negativeThreshold: Double,
+    val positiveScores: List<Double>,
+    val negativeScores: List<Double>,
+    val positiveToNegativeScores: List<Double>,
+    val negativeToPositiveScores: List<Double>
+)
+
+private fun calibrateVoiceSamples(
+    positiveSamples: List<List<FloatArray>>,
+    negativeSamples: List<List<FloatArray>>
+): VoiceCalibration {
+    if (positiveSamples.size !in 6..20) {
+        throw IllegalStateException("Enrollment requires 6 to 20 target samples. Current count: " + positiveSamples.size + ".")
     }
-    samples.forEachIndexed { index, frames ->
-        val featureProblem = VoiceMfcc.validateFeatures(frames, minimumFrames = 8)
-        if (featureProblem != null) {
-            throw VoiceEnrollmentSampleException(
-                index + 1,
-                "Sample " + (index + 1) + " failed MFCC validation: " + featureProblem + " Remove that sample and record it again."
-            )
+    if (negativeSamples.size !in 3..20) {
+        throw IllegalStateException("Enrollment requires at least 3 non-target samples. Record the exact false-positive word (for example, Hello) three times.")
+    }
+
+    fun validate(samples: List<List<FloatArray>>, isNegative: Boolean) {
+        samples.forEachIndexed { index, frames ->
+            val featureProblem = VoiceMfcc.validateFeatures(frames, minimumFrames = 8)
+            if (featureProblem != null) {
+                throw VoiceEnrollmentSampleException(
+                    index + 1,
+                    isNegative,
+                    (if (isNegative) "Non-target sample " else "Target sample ") +
+                        (index + 1) + " failed MFCC validation: " + featureProblem + " Remove that sample and record it again."
+                )
+            }
         }
     }
 
-    val scores = samples.indices.map { index ->
-        val otherSamples = samples.filterIndexed { sampleIndex, _ -> sampleIndex != index }
-        val result = try {
-            SubsequenceDtwMatcher(
-                otherSamples,
-                threshold = 2.0,
-                maxWarpRatio = SubsequenceDtwMatcher.DEFAULT_MAX_WARP_RATIO,
-                minimumTemplateCoverage = 1.0
-            ).score(samples[index])
-        } catch (failure: IllegalArgumentException) {
-            throw IllegalStateException(
-                "Could not compare sample " + (index + 1) + ": " + (failure.message ?: "invalid voice feature data."),
-                failure
-            )
+    validate(positiveSamples, isNegative = false)
+    validate(negativeSamples, isNegative = true)
+
+    fun leaveOneOutScores(samples: List<List<FloatArray>>, isNegative: Boolean): List<Double> =
+        samples.indices.map { index ->
+            val otherSamples = samples.filterIndexed { sampleIndex, _ -> sampleIndex != index }
+            val result = try {
+                SubsequenceDtwMatcher(
+                    otherSamples,
+                    threshold = 2.0,
+                    maxWarpRatio = SubsequenceDtwMatcher.DEFAULT_MAX_WARP_RATIO,
+                    minimumTemplateCoverage = 1.0
+                ).score(samples[index])
+            } catch (failure: IllegalArgumentException) {
+                throw IllegalStateException(
+                    "Could not compare " + (if (isNegative) "non-target" else "target") +
+                        " sample " + (index + 1) + ": " + (failure.message ?: "invalid voice feature data."),
+                    failure
+                )
+            }
+            if (!result.score.isFinite()) {
+                throw VoiceEnrollmentSampleException(
+                    index + 1,
+                    isNegative,
+                    (if (isNegative) "Non-target sample " else "Target sample ") +
+                        (index + 1) + " could not align with the other recordings. Record the complete phrase again without long pauses."
+                )
+            }
+            result.score
         }
-        if (!result.score.isFinite()) {
-            throw VoiceEnrollmentSampleException(
-                index + 1,
-                "Sample " + (index + 1) + " could not align with the other recordings across the supported speaking speeds. Record the full phrase again without long pauses."
-            )
-        }
-        result.score
+
+    fun thresholdFromScores(scores: List<Double>): Double {
+        val sorted = scores.sorted()
+        val percentileIndex = ceil((sorted.size - 1) * 0.90).toInt().coerceIn(sorted.indices)
+        return (sorted[percentileIndex] * 1.35).coerceIn(0.0001, 1.5)
     }
 
-    val sorted = scores.sorted()
-    val percentileIndex = ceil((sorted.size - 1) * 0.90).toInt().coerceIn(sorted.indices)
-    val threshold = (sorted[percentileIndex] * 1.35).coerceIn(0.0001, 1.5)
-    if (!threshold.isFinite() || threshold <= 0.0) {
-        throw IllegalStateException("Could not calculate a valid voice-match threshold. Re-record the samples in a quiet room.")
+    val positiveScores = leaveOneOutScores(positiveSamples, isNegative = false)
+    val negativeScores = leaveOneOutScores(negativeSamples, isNegative = true)
+    val positiveThreshold = thresholdFromScores(positiveScores)
+    val negativeWithinThreshold = thresholdFromScores(negativeScores)
+    val negativeThreshold = maxOf(negativeWithinThreshold, positiveThreshold * 1.35).coerceAtMost(1.5)
+
+    if (!positiveThreshold.isFinite() || positiveThreshold <= 0.0 ||
+        !negativeThreshold.isFinite() || negativeThreshold <= positiveThreshold
+    ) {
+        throw IllegalStateException("Could not calculate separated target and non-target thresholds. Re-record clearer examples.")
     }
-    return threshold to scores
+
+    val negativeMatcher = SubsequenceDtwMatcher(
+        negativeSamples,
+        threshold = 2.0,
+        maxWarpRatio = SubsequenceDtwMatcher.DEFAULT_MAX_WARP_RATIO,
+        minimumTemplateCoverage = 1.0
+    )
+    val positiveMatcher = SubsequenceDtwMatcher(
+        positiveSamples,
+        threshold = 2.0,
+        maxWarpRatio = SubsequenceDtwMatcher.DEFAULT_MAX_WARP_RATIO,
+        minimumTemplateCoverage = 1.0
+    )
+    val positiveToNegativeScores = positiveSamples.map { negativeMatcher.score(it).score }
+    val negativeToPositiveScores = negativeSamples.map { positiveMatcher.score(it).score }
+    if (positiveToNegativeScores.any { !it.isFinite() } || negativeToPositiveScores.any { !it.isFinite() }) {
+        throw IllegalStateException("Target and non-target examples could not be compared. Re-record them at similar phone distance.")
+    }
+    if (positiveToNegativeScores.any { it <= negativeThreshold }) {
+        throw IllegalStateException("A target sample is too similar to your non-target examples. Record the target phrase more clearly or use a less similar rejection word.")
+    }
+    if (negativeToPositiveScores.any { it <= positiveThreshold }) {
+        throw IllegalStateException("A non-target sample is too similar to the target phrase and could be counted. Record the exact false-positive word again, clearly and at normal speed.")
+    }
+
+    return VoiceCalibration(
+        positiveThreshold,
+        negativeThreshold,
+        positiveScores,
+        negativeScores,
+        positiveToNegativeScores,
+        negativeToPositiveScores
+    )
 }
 
 private fun enrollmentRmsMeterProgress(rms: Float): Float {
