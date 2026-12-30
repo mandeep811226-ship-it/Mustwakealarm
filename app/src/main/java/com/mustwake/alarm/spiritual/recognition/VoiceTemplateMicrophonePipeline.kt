@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlin.math.sqrt
 
 /** Dedicated microphone owner for trained-template detection. Never run beside Whisper capture. */
 class VoiceTemplateMicrophonePipeline(private val context: Context) {
@@ -36,10 +37,13 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
         }
         val detector = StreamingVoiceTemplateDetector(profile)
         val readBuffer = ShortArray(320)
-        val frame = ShortArray(400)
-        var frameFill = 0
-        val hop = ShortArray(160)
-        var hopFill = 0
+        // A circular 25 ms window with a 10 ms hop. The old implementation shifted
+        // a single sample at a time but left a 5 ms stale gap in each window.
+        val ring = ShortArray(400)
+        var writeIndex = 0
+        var samplesSeen = 0L
+        var samplesSinceFeature = 0
+        val orderedFrame = ShortArray(400)
         try {
             recorder.startRecording()
             check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Microphone did not start." }
@@ -47,37 +51,29 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
                 val read = recorder.read(readBuffer, 0, readBuffer.size)
                 check(read > 0) { "Microphone read failed ($read)." }
                 var energy = 0.0
-                var peak = 0
                 for (i in 0 until read) {
                     val sample = readBuffer[i]
                     energy += sample.toDouble() * sample
-                    peak = maxOf(peak, kotlin.math.abs(sample.toInt()))
-                    if (frameFill < frame.size) {
-                        frame[frameFill++] = sample
-                        if (frameFill == frame.size) {
-                            val feature = VoiceMfcc.extract(frame).lastOrNull()
-                            if (feature != null) detector.accept(feature)?.let(onMatch)
-                        }
-                    } else {
-                        hop[hopFill++] = sample
-                        if (hopFill == hop.size) {
-                            frame.copyInto(frame, 0, 160, 400)
-                            hop.copyInto(frame, 240)
-                            hopFill = 0
-                            val feature = VoiceMfcc.extract(frame).lastOrNull()
-                            if (feature != null) detector.accept(feature)?.let(onMatch)
-                        }
+                    ring[writeIndex] = sample
+                    writeIndex = (writeIndex + 1) % ring.size
+                    samplesSeen++
+                    samplesSinceFeature++
+                    if (samplesSeen >= ring.size && samplesSinceFeature >= 160) {
+                        samplesSinceFeature = 0
+                        for (j in ring.indices) orderedFrame[j] = ring[(writeIndex + j) % ring.size]
+                        val feature = VoiceMfcc.extract(orderedFrame).lastOrNull()
+                        if (feature != null) detector.accept(feature)?.let(onMatch)
                     }
                 }
-                onLevel(kotlin.math.sqrt(energy / read) / 32768.0)
+                onLevel(sqrt(energy / read) / 32768.0)
             }
             error("Microphone capture stopped.")
         } finally {
             runCatching { recorder.stop() }
             recorder.release()
             detector.reset()
-            frame.fill(0)
-            hop.fill(0)
+            ring.fill(0)
+            orderedFrame.fill(0)
             readBuffer.fill(0)
         }
     }
