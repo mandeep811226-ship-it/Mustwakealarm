@@ -80,6 +80,7 @@ fun VoiceEnrollmentDialog(
         captureProgress = 0f
         captureLevel = 0f
         capturePeakLevel = 0f
+        invalidSampleIndex = -1
         activeWindows = 0
         totalWindows = 0
         error = null

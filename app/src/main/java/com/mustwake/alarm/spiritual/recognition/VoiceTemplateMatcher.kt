@@ -288,28 +288,34 @@ class SubsequenceDtwMatcher(
         var prevCost = DoubleArray(m + 1) { Double.POSITIVE_INFINITY }
         var prevLen = IntArray(m + 1)
         var prevDir = IntArray(m + 1)
+        var prevRun = IntArray(m + 1)
         var prevSteps = IntArray(m + 1)
         var currSteps = IntArray(m + 1)
         var currCost = DoubleArray(m + 1) { Double.POSITIVE_INFINITY }
         var currLen = IntArray(m + 1)
         var currDir = IntArray(m + 1)
+        var currRun = IntArray(m + 1)
+        val maxConsecutiveWarpSteps = kotlin.math.ceil(maxWarpRatio).toInt() - 1
 
         for (i in 1..n) {
             currCost.fill(Double.POSITIVE_INFINITY)
             currLen.fill(0)
             currDir.fill(0)
+            currRun.fill(0)
             currSteps.fill(0)
             for (j in 1..m) {
                 val local = cosineDistance(template[i - 1], stream[j - 1])
                 var chosenCost = Double.POSITIVE_INFINITY
                 var chosenLen = 0
                 var chosenDir = 0
+                var chosenRun = 0
                 var chosenSteps = 0
 
                 if (i == 1) {
                     chosenCost = local
                     chosenLen = 1
                     chosenDir = 1
+                    chosenRun = 0
                     chosenSteps = 1
                 } else {
                     if (prevCost[j - 1].isFinite() && prevLen[j - 1] < maxLength) {
@@ -320,10 +326,13 @@ class SubsequenceDtwMatcher(
                             chosenCost = candidateCost
                             chosenLen = prevLen[j - 1] + 1
                             chosenDir = 1
+                            chosenRun = 0
                             chosenSteps = candidateSteps
                         }
                     }
-                    if (prevCost[j].isFinite() && prevLen[j] < maxLength && prevDir[j] != 2) {
+                    if (prevCost[j].isFinite() && prevLen[j] < maxLength &&
+                        (prevDir[j] != 2 || prevRun[j] < maxConsecutiveWarpSteps)
+                    ) {
                         val candidateCost = prevCost[j] + local
                         val candidateSteps = prevSteps[j] + 1
                         val chosenAverage = if (chosenSteps > 0) chosenCost / chosenSteps else Double.POSITIVE_INFINITY
@@ -331,10 +340,13 @@ class SubsequenceDtwMatcher(
                             chosenCost = candidateCost
                             chosenLen = prevLen[j]
                             chosenDir = 2
+                            chosenRun = if (prevDir[j] == 2) prevRun[j] + 1 else 1
                             chosenSteps = candidateSteps
                         }
                     }
-                    if (currCost[j - 1].isFinite() && currLen[j - 1] < maxLength && currDir[j - 1] != 3) {
+                    if (currCost[j - 1].isFinite() && currLen[j - 1] < maxLength &&
+                        (currDir[j - 1] != 3 || currRun[j - 1] < maxConsecutiveWarpSteps)
+                    ) {
                         val candidateCost = currCost[j - 1] + local
                         val candidateSteps = currSteps[j - 1] + 1
                         val chosenAverage = if (chosenSteps > 0) chosenCost / chosenSteps else Double.POSITIVE_INFINITY
@@ -342,6 +354,7 @@ class SubsequenceDtwMatcher(
                             chosenCost = candidateCost
                             chosenLen = currLen[j - 1] + 1
                             chosenDir = 3
+                            chosenRun = if (currDir[j - 1] == 3) currRun[j - 1] + 1 else 1
                             chosenSteps = candidateSteps
                         }
                     }
@@ -351,6 +364,7 @@ class SubsequenceDtwMatcher(
                     currCost[j] = chosenCost
                     currLen[j] = chosenLen
                     currDir[j] = chosenDir
+                    currRun[j] = chosenRun
                     currSteps[j] = chosenSteps
                 } else if (chosenLen > 0 && i < n && chosenLen <= maxLength) {
                     currCost[j] = chosenCost
@@ -362,6 +376,7 @@ class SubsequenceDtwMatcher(
             val costSwap = prevCost; prevCost = currCost; currCost = costSwap
             val lenSwap = prevLen; prevLen = currLen; currLen = lenSwap
             val dirSwap = prevDir; prevDir = currDir; currDir = dirSwap
+            val runSwap = prevRun; prevRun = currRun; currRun = runSwap
             val stepsSwap = prevSteps; prevSteps = currSteps; currSteps = stepsSwap
         }
 

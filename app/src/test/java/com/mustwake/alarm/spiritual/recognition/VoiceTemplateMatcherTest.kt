@@ -99,7 +99,7 @@ class VoiceTemplateMatcherTest {
         val otherTemplates = List(4) { sample ->
             template.map { row -> row.copyOf().also { it[(sample + 7) % 13] += sample * 0.0001f } }
         }
-        val partialUtterance = template.subList(8, 25).map { it.copyOf() } // 17/30 frames
+        val partialUtterance = template.subList(7, 24).map { it.copyOf() } // 17/30 frames
         val match = SubsequenceDtwMatcher(otherTemplates, threshold = 0.03).score(partialUtterance)
         assertTrue("A continuous phrase fragment covering more than half the template should match", match.accepted)
         assertTrue(match.templateCoverage >= 0.50)
@@ -112,7 +112,15 @@ class VoiceTemplateMatcherTest {
             if (dimension == index % 13) 1f else 0f
         }
         val templates = List(4) { sample ->
-            (0 until 20).map { frame(it + sample * 3) }
+            (0 until 20).map { index ->
+                FloatArray(13) { dimension ->
+                    when {
+                        dimension == index % 9 -> 1f
+                        dimension == 9 + sample -> 0.8f
+                        else -> 0f
+                    }
+                }
+            }
         }
         val stream = templates.first().subList(1, 18)
         val result = SubsequenceDtwMatcher(templates, threshold = 0.000001).score(stream)
