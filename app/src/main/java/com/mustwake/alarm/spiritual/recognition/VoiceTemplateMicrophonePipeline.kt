@@ -70,12 +70,12 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
         var noiseFloorRms = vad.currentNoiseFloorRms()
         var startThresholdRms = VoiceActivityGate.START_RMS
         var signalToNoiseDb = 0.0
+        val fullScanIntervalFrames = 12
+        val speechBoundarySilenceFrames = 48 // 480 ms; short intra-phrase pauses do not split fast Jaap
         var inSpeech = false
         val silenceBoundaryTracker = VoiceSilenceBoundaryTracker(speechBoundarySilenceFrames)
         var framesSinceFullScan = 0
         var bufferStartFrame = 0L
-        val fullScanIntervalFrames = 12
-        val speechBoundarySilenceFrames = 48 // 480 ms; short intra-phrase pauses do not split fast Jaap
         val maximumBufferedFrames = (detector.referenceTemplateFrames * 3 + 120).coerceAtMost(1_200)
 
         fun consumeMatchedFrames(evaluation: VoiceUtteranceEvaluation) {
