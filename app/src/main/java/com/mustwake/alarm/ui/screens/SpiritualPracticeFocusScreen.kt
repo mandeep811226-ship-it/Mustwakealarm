@@ -71,6 +71,8 @@ import com.mustwake.alarm.spiritual.recognition.ExactPhraseValidator
 import com.mustwake.alarm.spiritual.recognition.PhraseRecognitionProfile
 import com.mustwake.alarm.spiritual.recognition.PhraseNormalizer
 import com.mustwake.alarm.spiritual.recognition.PhraseRecognitionResult
+import com.mustwake.alarm.spiritual.recognition.GroqSpeechToText
+import com.mustwake.alarm.research.ResearchSecrets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
@@ -246,9 +248,22 @@ fun SpiritualPracticeFocusScreen(
             logDiagnostic("INFO", "whisper_model_ready", "modelPathAvailable=true")
             recognitionStatus = "Starting microphone…"
             logDiagnostic("INFO", "microphone_pipeline_start_requested", "language=${profile.languageTag}")
+            val groqKey = ResearchSecrets.get(context, "groq_api_key").trim()
+            val groqModel = context.getSharedPreferences("mustwake_groq", Context.MODE_PRIVATE)
+                .getString("model", "whisper-large-v3-turbo") ?: "whisper-large-v3-turbo"
+            val cloudTranscriber: (suspend (ShortArray) -> String?)? = if (groqKey.startsWith("gsk_")) {
+                {
+                    samples -> withContext(Dispatchers.IO) {
+                        GroqSpeechToText.transcribe(groqKey, groqModel, profile.languageTag, samples)
+                    }
+                }
+            } else null
+            logDiagnostic("INFO", "recognition_provider_selected", "primary=${if (cloudTranscriber != null) "Groq" else "Whisper"};fallback=Whisper;model=$groqModel")
+            recognitionStatus = if (cloudTranscriber != null) "Groq primary · Whisper offline fallback ready" else "Groq key not configured · Offline Whisper active"
             WhisperMicrophonePipeline(context).listen(
                 modelPath = modelPath,
                 languageTag = profile.languageTag,
+                cloudTranscriber = cloudTranscriber,
                 onRecognitionState = { state ->
                     scope.launch(Dispatchers.Main.immediate) {
                         recognitionStatus = state
@@ -274,7 +289,7 @@ fun SpiritualPracticeFocusScreen(
                                 } else {
                                     logDiagnostic("WARN", "session_missing_after_valid_utterance", "sessionId=${active.sessionId}")
                                 }
-                                recognitionStatus = "Full practice phrase detected. Repetition count updated."
+                                recognitionStatus = "Phrase accepted · count updated (provider shown above in recognition events)."
                             } else {
                                 logDiagnostic("WARN", "valid_utterance_not_persisted", "sessionId=${active.sessionId}")
                             }
@@ -283,13 +298,13 @@ fun SpiritualPracticeFocusScreen(
                     PhraseRecognitionResult.NoMatch -> {
                         logDiagnostic("INFO", "phrase_validation_no_match")
                         scope.launch(Dispatchers.Main.immediate) {
-                            recognitionStatus = "No usable speech text detected. Keep speaking clearly."
+                            recognitionStatus = "Transcription completed, but no usable phrase matched. Count unchanged."
                         }
                     }
                     PhraseRecognitionResult.Uncertain -> {
                         logDiagnostic("WARN", "phrase_validation_uncertain")
                         scope.launch(Dispatchers.Main.immediate) {
-                            recognitionStatus = "Phrase did not match completely. Count unchanged. Try once more."
+                            recognitionStatus = "Transcript did not exactly match the full phrase. Count unchanged. Try once more."
                         }
                     }
                 }
