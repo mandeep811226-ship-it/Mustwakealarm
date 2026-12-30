@@ -114,7 +114,7 @@ class VoiceTemplateStore(context: Context) {
 
     companion object {
         private const val MAGIC = 0x4D574D46
-        private const val VERSION = 6
+        private const val VERSION = 7
         private const val MAX_FILE_BYTES = 4L * 1024L * 1024L
     }
 }
