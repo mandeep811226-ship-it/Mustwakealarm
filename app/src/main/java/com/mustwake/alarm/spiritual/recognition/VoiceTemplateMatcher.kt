@@ -4,15 +4,13 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.ln
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Offline feature extraction and subsequence-DTW matching for enrolled voice templates.
- *
- * Input is 16 kHz mono PCM16. This class has no Android or microphone dependencies;
- * callers must run it off the UI thread and feed complete frames in capture order.
- * It deliberately returns a score only: callers must calibrate a threshold using
- * positive enrollment samples and negative speech/noise before accepting matches.
+ * 16 kHz mono PCM16 -> 13-dimensional log-mel cepstra.
+ * Window, mel bank, DCT and FFT twiddles are cached; each frame uses an O(N log N)
+ * radix-2 FFT instead of the previous O(N^2) direct DFT.
  */
 object VoiceMfcc {
     const val SAMPLE_RATE = 16_000
@@ -21,89 +19,130 @@ object VoiceMfcc {
     private const val FFT_SIZE = 512
     private const val FILTERS = 26
     private const val COEFFICIENTS = 13
-
-    fun extract(pcm16: ShortArray): List<FloatArray> {
-        if (pcm16.size < FRAME) return emptyList()
-        val frames = ArrayList<FloatArray>()
-        val spectrum = DoubleArray(FFT_SIZE / 2 + 1)
-        val mel = Array(FILTERS) { DoubleArray(FFT_SIZE / 2 + 1) }
-        val lowMel = hzToMel(20.0)
-        val highMel = hzToMel(SAMPLE_RATE / 2.0)
+    private val window = DoubleArray(FRAME) { i -> 0.54 - 0.46 * cos(2.0 * PI * i / (FRAME - 1)) }
+    private val melBank: Array<DoubleArray> = run {
+        val bank = Array(FILTERS) { DoubleArray(FFT_SIZE / 2 + 1) }
+        val low = hzToMel(20.0)
+        val high = hzToMel(SAMPLE_RATE / 2.0)
         val points = IntArray(FILTERS + 2) { i ->
-            val hz = melToHz(lowMel + (highMel - lowMel) * i / (FILTERS + 1))
-            (hz * FFT_SIZE / SAMPLE_RATE).toInt().coerceIn(0, FFT_SIZE / 2)
+            (melToHz(low + (high - low) * i / (FILTERS + 1)) * FFT_SIZE / SAMPLE_RATE)
+                .toInt().coerceIn(0, FFT_SIZE / 2)
         }
         for (m in 0 until FILTERS) {
             for (k in points[m] until points[m + 1]) {
-                val width = (points[m + 1] - points[m]).coerceAtLeast(1)
-                mel[m][k] = (k - points[m]).toDouble() / width
+                bank[m][k] = (k - points[m]).toDouble() / (points[m + 1] - points[m]).coerceAtLeast(1)
             }
             for (k in points[m + 1] until points[m + 2]) {
-                val width = (points[m + 2] - points[m + 1]).coerceAtLeast(1)
-                mel[m][k] = (points[m + 2] - k).toDouble() / width
+                bank[m][k] = (points[m + 2] - k).toDouble() / (points[m + 2] - points[m + 1]).coerceAtLeast(1)
             }
         }
-        var previous = 0.0
+        bank
+    }
+    private val dct = Array(COEFFICIENTS) { c ->
+        DoubleArray(FILTERS) { m -> cos(PI * c * (m + 0.5) / FILTERS) }
+    }
+    private val bitReverse = IntArray(FFT_SIZE) { i ->
+        Integer.reverse(i) ushr (32 - Integer.numberOfTrailingZeros(FFT_SIZE))
+    }
+    private val twiddleReal = DoubleArray(FFT_SIZE / 2) { k -> cos(2.0 * PI * k / FFT_SIZE) }
+    private val twiddleImag = DoubleArray(FFT_SIZE / 2) { k -> -sin(2.0 * PI * k / FFT_SIZE) }
+
+    fun extract(pcm16: ShortArray): List<FloatArray> {
+        if (pcm16.size < FRAME) return emptyList()
+        val output = ArrayList<FloatArray>((pcm16.size - FRAME) / HOP + 1)
+        val re = DoubleArray(FFT_SIZE)
+        val im = DoubleArray(FFT_SIZE)
+        val spectrum = DoubleArray(FFT_SIZE / 2 + 1)
         var offset = 0
+        var previousRaw = 0.0
         while (offset + FRAME <= pcm16.size) {
-            val samples = DoubleArray(FRAME)
             var energy = 0.0
             for (i in 0 until FRAME) {
                 val raw = pcm16[offset + i].toDouble() / 32768.0
-                val emphasized = raw - 0.97 * previous
-                previous = raw
-                val windowed = emphasized * (0.54 - 0.46 * cos(2.0 * PI * i / (FRAME - 1)))
-                samples[i] = windowed
-                energy += windowed * windowed
+                val emphasized = (raw - 0.97 * previousRaw) * window[i]
+                previousRaw = raw
+                re[i] = emphasized
+                im[i] = 0.0
+                energy += emphasized * emphasized
             }
             if (energy / FRAME > 1e-8) {
-                for (k in spectrum.indices) {
-                    var re = 0.0
-                    var im = 0.0
-                    for (i in samples.indices) {
-                        val angle = 2.0 * PI * k * i / FFT_SIZE
-                        re += samples[i] * cos(angle)
-                        im -= samples[i] * kotlin.math.sin(angle)
-                    }
-                    spectrum[k] = (re * re + im * im) / FFT_SIZE
-                }
+                fft(re, im)
+                for (k in spectrum.indices) spectrum[k] = (re[k] * re[k] + im[k] * im[k]) / FFT_SIZE
                 val logs = DoubleArray(FILTERS) { m ->
                     var sum = 0.0
-                    for (k in spectrum.indices) sum += spectrum[k] * mel[m][k]
+                    for (k in spectrum.indices) sum += spectrum[k] * melBank[m][k]
                     ln(sum.coerceAtLeast(1e-10))
                 }
                 val feature = FloatArray(COEFFICIENTS) { c ->
                     var value = 0.0
-                    for (m in 0 until FILTERS) value += logs[m] * cos(PI * c * (m + 0.5) / FILTERS)
+                    for (m in 0 until FILTERS) value += logs[m] * dct[c][m]
                     value.toFloat()
                 }
-                // Per-frame cepstral mean/scale normalization reduces loudness dependence.
                 val mean = feature.average().toFloat()
-                val variance = feature.map { (it - mean) * (it - mean) }.average().toFloat()
-                val scale = sqrt(variance.toDouble()).toFloat().coerceAtLeast(1e-4f)
+                var variance = 0.0
+                for (v in feature) variance += (v - mean) * (v - mean)
+                val scale = sqrt(variance / feature.size).toFloat().coerceAtLeast(1e-4f)
                 for (i in feature.indices) feature[i] = (feature[i] - mean) / scale
-                frames += feature
+                output += feature
             }
             offset += HOP
         }
-        return frames
+        return output
+    }
+
+    private fun fft(re: DoubleArray, im: DoubleArray) {
+        for (i in 0 until FFT_SIZE) {
+            val j = bitReverse[i]
+            if (j > i) {
+                val tr = re[i]; re[i] = re[j]; re[j] = tr
+                val ti = im[i]; im[i] = im[j]; im[j] = ti
+            }
+        }
+        var size = 2
+        while (size <= FFT_SIZE) {
+            val half = size / 2
+            val stride = FFT_SIZE / size
+            var base = 0
+            while (base < FFT_SIZE) {
+                for (j in 0 until half) {
+                    val tw = j * stride
+                    val wr = twiddleReal[tw]
+                    val wi = twiddleImag[tw]
+                    val odd = base + j + half
+                    val even = base + j
+                    val tr = wr * re[odd] - wi * im[odd]
+                    val ti = wr * im[odd] + wi * re[odd]
+                    re[odd] = re[even] - tr
+                    im[odd] = im[even] - ti
+                    re[even] += tr
+                    im[even] += ti
+                }
+                base += size
+            }
+            size = size shl 1
+        }
     }
 
     private fun hzToMel(hz: Double) = 2595.0 * ln(1.0 + hz / 700.0)
     private fun melToHz(mel: Double) = 700.0 * (exp(mel / 2595.0) - 1.0)
 }
 
-/** Normalized subsequence DTW. Lower scores indicate a closer enrolled-template match. */
+/**
+ * Subsequence DTW with explicit path-length bounds and restricted slope transitions.
+ * A candidate cannot stretch one frame across an arbitrarily long stream or compress
+ * an entire phrase into a tiny region. Scores are mean cosine distance per path step.
+ */
 class SubsequenceDtwMatcher(
     private val templates: List<List<FloatArray>>,
     private val threshold: Double,
-    private val maxWarpRatio: Double = 2.5
+    private val maxWarpRatio: Double = 2.0
 ) {
     init {
         require(templates.isNotEmpty() && templates.all { it.size >= 5 })
-        require(threshold > 0.0)
-        require(maxWarpRatio >= 1.0)
-        require(templates.all { template -> template.all { it.isNotEmpty() && it.all(Float::isFinite) } })
+        require(threshold > 0.0 && threshold.isFinite())
+        require(maxWarpRatio in 1.0..3.0)
+        require(templates.all { t -> t.all { it.isNotEmpty() && it.all(Float::isFinite) } })
+        require(templates.map { it.first().size }.distinct().size == 1) { "Template feature dimensions must match." }
     }
 
     data class Match(val accepted: Boolean, val score: Double, val templateIndex: Int)
@@ -114,37 +153,81 @@ class SubsequenceDtwMatcher(
         var best = Double.POSITIVE_INFINITY
         var bestIndex = -1
         templates.forEachIndexed { index, template ->
-            val value = subsequenceDistance(template, stream)
+            val value = constrainedSubsequenceDistance(template, stream)
             if (value < best) { best = value; bestIndex = index }
         }
         return Match(best <= threshold, best, bestIndex)
     }
 
-    private fun subsequenceDistance(template: List<FloatArray>, stream: List<FloatArray>): Double {
+    private fun constrainedSubsequenceDistance(template: List<FloatArray>, stream: List<FloatArray>): Double {
         val n = template.size
         val m = stream.size
-        if (m < (n / maxWarpRatio).toInt().coerceAtLeast(1)) return Double.POSITIVE_INFINITY
-        var previous = DoubleArray(m + 1) { 0.0 }
-        var current = DoubleArray(m + 1) { Double.POSITIVE_INFINITY }
+        val minLength = kotlin.math.ceil(n / maxWarpRatio).toInt().coerceAtLeast(n)
+        val maxLength = kotlin.math.floor(n * maxWarpRatio).toInt()
+        if (m < minLength) return Double.POSITIVE_INFINITY
+
+        // Track the best-cost path and its actual number of consumed stream frames.
+        var prevCost = DoubleArray(m + 1) { Double.POSITIVE_INFINITY }
+        var prevLen = IntArray(m + 1)
+        var prevDir = IntArray(m + 1)
+        var currCost = DoubleArray(m + 1) { Double.POSITIVE_INFINITY }
+        var currLen = IntArray(m + 1)
+        var currDir = IntArray(m + 1)
+
         for (i in 1..n) {
-            current[0] = Double.POSITIVE_INFINITY
+            currCost.fill(Double.POSITIVE_INFINITY)
+            currLen.fill(0)
             for (j in 1..m) {
-                val cost = cosineDistance(template[i - 1], stream[j - 1])
-                current[j] = cost + minOf(previous[j], current[j - 1], previous[j - 1])
+                val local = cosineDistance(template[i - 1], stream[j - 1])
+                var chosenCost = Double.POSITIVE_INFINITY
+                var chosenLen = 0
+                var chosenDir = 0
+
+                // A fresh subsequence may begin at any stream frame on template row 1.
+                if (i == 1) {
+                    chosenCost = local
+                    chosenLen = 1
+                    chosenDir = 1
+                } else {
+                    // Diagonal consumes a template and stream frame.
+                    if (prevCost[j - 1].isFinite() && prevLen[j - 1] < maxLength) {
+                        chosenCost = prevCost[j - 1] + local
+                        chosenLen = prevLen[j - 1] + 1
+                        chosenDir = 1
+                    }
+                    // Vertical consumes a template frame without consuming stream time.
+                    // It is allowed only after a non-vertical move (slope guard).
+                    if (prevCost[j].isFinite() && prevLen[j] < maxLength && prevDir[j] != 2) {
+                        val c = prevCost[j] + local
+                        if (c < chosenCost) { chosenCost = c; chosenLen = prevLen[j] + 1; chosenDir = 2 }
+                    }
+                    // Horizontal consumes stream time without advancing the template.
+                    if (currCost[j - 1].isFinite() && currLen[j - 1] < maxLength && currDir[j - 1] != 3) {
+                        val c = currCost[j - 1] + local
+                        if (c < chosenCost) { chosenCost = c; chosenLen = currLen[j - 1] + 1; chosenDir = 3 }
+                    }
+                }
+                if (chosenLen in minLength..maxLength) {
+                    currCost[j] = chosenCost
+                    currLen[j] = chosenLen
+                    currDir[j] = chosenDir
+                } else if (chosenLen > 0 && i < n && chosenLen <= maxLength) {
+                    currCost[j] = chosenCost
+                    currLen[j] = chosenLen
+                    currDir[j] = chosenDir
+                }
             }
-            val swap = previous
-            previous = current
-            current = swap
-            current.fill(Double.POSITIVE_INFINITY)
+            val costSwap = prevCost; prevCost = currCost; currCost = costSwap
+            val lenSwap = prevLen; prevLen = currLen; currLen = lenSwap
+            val dirSwap = prevDir; prevDir = currDir; currDir = dirSwap
         }
+
         var best = Double.POSITIVE_INFINITY
-        for (end in 1..m) {
-            val startMin = (end - n * maxWarpRatio).toInt().coerceAtLeast(0)
-            val startMax = (end - n / maxWarpRatio).toInt().coerceAtLeast(0)
-            if (startMax < startMin) continue
-            val length = end - startMin
-            val normalized = previous[end] / n
-            if (length >= n / maxWarpRatio && length <= n * maxWarpRatio && normalized < best) best = normalized
+        for (j in 1..m) {
+            val length = prevLen[j]
+            if (length in minLength..maxLength && prevCost[j].isFinite()) {
+                best = minOf(best, prevCost[j] / length)
+            }
         }
         return best
     }
