@@ -13,7 +13,7 @@ class StreamingVoiceTemplateDetector(
     private val negativeMatcher = SubsequenceDtwMatcher(profile.negativeTemplates, profile.negativeThreshold)
     private val templateFrames = profile.templates.map { it.size }.sorted()[profile.templates.size / 2]
     private var elapsedFrames = 0L
-    private var lastMatchFrame = Long.MIN_VALUE / 2
+    private var lastMatchAtMillis: Long? = null
 
     data class Detection(val score: Double, val negativeScore: Double, val templateIndex: Int, val frameIndex: Long)
 
@@ -26,15 +26,15 @@ class StreamingVoiceTemplateDetector(
         val negative = negativeMatcher.score(features)
         if (negative.accepted) return null
 
-        val nowMillis = elapsedFrames * 10L
-        val lastMillis = lastMatchFrame * 10L
-        if (nowMillis - lastMillis < maxOf(minimumMatchGapMillis, templateFrames * 8L)) return null
-        lastMatchFrame = elapsedFrames
+        val nowMillis = System.nanoTime() / 1_000_000L
+        val lastMillis = lastMatchAtMillis
+        if (lastMillis != null && nowMillis - lastMillis < maxOf(minimumMatchGapMillis, templateFrames * 8L)) return null
+        lastMatchAtMillis = nowMillis
         return Detection(positive.score, negative.score, positive.templateIndex, elapsedFrames)
     }
 
     fun reset() {
         elapsedFrames = 0L
-        lastMatchFrame = Long.MIN_VALUE / 2
+        lastMatchAtMillis = null
     }
 }
