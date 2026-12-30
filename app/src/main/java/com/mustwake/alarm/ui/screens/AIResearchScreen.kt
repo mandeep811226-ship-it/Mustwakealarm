@@ -153,6 +153,12 @@ fun AIResearchScreen(onBack: () -> Unit) {
             TabRow(selectedTabIndex = tab) {
                 listOf("Providers", "GitHub", "Research", "Reports").forEachIndexed { i, title -> Tab(tab == i, { tab = i }, text = { Text(title) }) }
             }
+            if (busy || status.contains("Running", true) || status.startsWith("Queued", true)) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+            if (status.isNotBlank()) {
+                Text(status, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
+            }
             when (tab) {
                 0 -> LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item {
