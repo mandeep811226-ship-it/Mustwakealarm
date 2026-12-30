@@ -177,11 +177,13 @@ class VoiceTemplateMatcherTest {
             if (dimension == index % 13) 1f else if (dimension == (index + 1) % 13) 0.12f else 0f
         }
         val template = (0 until 24).map(::frame)
-        val slow = template.flatMap { listOf(it.copyOf(), it.copyOf(), it.copyOf()) }
-        val fast = template.filterIndexed { index, _ -> index % 3 == 0 }
+        val slow = template.flatMapIndexed { index, frame ->
+            if (index % 2 == 0) listOf(frame.copyOf(), frame.copyOf()) else listOf(frame.copyOf())
+        }
+        val fast = template.filterIndexed { index, _ -> index % 4 != 3 }
         val matcher = SubsequenceDtwMatcher(listOf(template), threshold = 0.02)
-        assertTrue("A phrase spoken up to 3x slower should align", matcher.score(slow).accepted)
-        assertTrue("A phrase spoken up to 3x faster should align", matcher.score(fast).accepted)
+        assertTrue("A phrase spoken up to 1.5x slower should align", matcher.score(slow).accepted)
+        assertTrue("A phrase spoken at 0.75x duration should align", matcher.score(fast).accepted)
     }
 
     @Test
@@ -232,6 +234,42 @@ class VoiceTemplateMatcherTest {
 
 
     @Test
+    fun detectorNeverAcceptsPartialPhraseAsARepetition() {
+        fun frame(index: Int) = FloatArray(13) { dimension ->
+            if (dimension == index % 13) 1f else if (dimension == (index + 1) % 13) 0.1f else 0f
+        }
+        val template = (0 until 30).map(::frame)
+        val profile = VoiceTemplateStore.Profile(
+            practiceId = "partial-rejection",
+            threshold = 0.03,
+            templates = List(6) { template.map { it.copyOf() } },
+            negativeThreshold = 0.06,
+            negativeTemplates = emptyList()
+        )
+        val detector = StreamingVoiceTemplateDetector(profile, minimumMatchGapMillis = 0L)
+        val partial = template.subList(6, 24).map { it.copyOf() }
+        val result = detector.evaluatePartialUtterance(partial, 0L)
+        assertFalse("A partial phrase must never become an accepted repetition", result.accepted)
+        assertTrue("Partial matches must be explicit in diagnostics", result.reason == "PARTIAL_NOT_COUNTABLE")
+        assertTrue("Single-clip validation must not fall back to partial matching", detector.detectUtterance(partial) == null)
+    }
+
+    @Test
+    fun fullPhraseMatcherRejectsFragmentsShorterThanTheConfiguredWarpLimit() {
+        fun frame(index: Int) = FloatArray(13) { dimension ->
+            if (dimension == index % 13) 1f else if (dimension == (index + 1) % 13) 0.1f else 0f
+        }
+        val template = (0 until 30).map(::frame)
+        val matcher = SubsequenceDtwMatcher(
+            List(6) { template.map { it.copyOf() } },
+            threshold = 0.03,
+            minimumTemplateCoverage = 1.0
+        )
+        val halfPhrase = template.take(15).map { it.copyOf() }
+        assertFalse("A half-length fragment must not align as the full phrase", matcher.score(halfPhrase).accepted)
+    }
+
+    @Test
     fun singleSpeakerProfileWorksWithoutNegativeSamples() {
         fun feature(index: Int) = FloatArray(13) { if (it == index % 13) 1f else 0f }
         val phrase = (0 until 14).map { feature(it) }
@@ -265,9 +303,11 @@ class VoiceTemplateMatcherTest {
     }
 
     @Test
-    fun slowPhraseTempoRemainsWithinDefaultDurationWarpPolicy() {
+    fun normalTempoVariationRemainsWithinDefaultDurationWarpPolicy() {
         val phrase = (0 until 16).map { i -> FloatArray(13) { d -> if (d == i % 13) 1f else 0f } }
-        val slowPhrase = phrase.flatMap { listOf(it.copyOf(), it.copyOf()) }
+        val slowPhrase = phrase.flatMapIndexed { index, frame ->
+            if (index % 2 == 0) listOf(frame.copyOf(), frame.copyOf()) else listOf(frame.copyOf())
+        }
         assertTrue(SubsequenceDtwMatcher(listOf(phrase), threshold = 0.02).score(slowPhrase).accepted)
     }
 
