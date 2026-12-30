@@ -55,6 +55,7 @@ class WhisperAudioEngineInstrumentationTest {
         val voiced = ShortArray(Pcm16UtteranceSegmenter.SAMPLES_PER_FRAME) { index ->
             if (index % 2 == 0) 2_000 else -2_000
         }
+        val silence = ShortArray(Pcm16UtteranceSegmenter.SAMPLES_PER_FRAME)
         repeat(12) { segmenter.acceptFrame(voiced) }
         var emitted: ShortArray? = null
         repeat(25) { emitted = segmenter.acceptFrame(silence) ?: emitted }
