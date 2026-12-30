@@ -46,7 +46,7 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
             "Microphone permission is required."
         }
 
-        val recorder = VoiceAudioInput.createRecorder()
+        val recorder = VoiceAudioInput.createRecorder(context)
         val inputRate = recorder.sampleRate
         val effects = VoiceAudioEffectsSession.attach(recorder.audioSessionId)
         val resampler = VoicePcm16kResampler(inputRate)

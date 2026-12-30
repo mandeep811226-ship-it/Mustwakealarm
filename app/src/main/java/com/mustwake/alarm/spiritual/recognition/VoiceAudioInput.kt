@@ -1,11 +1,15 @@
 package com.mustwake.alarm.spiritual.recognition
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
 import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.AutomaticGainControl
 import android.os.Build
+import androidx.core.content.ContextCompat
 import java.io.Closeable
 import kotlin.math.PI
 import kotlin.math.ceil
@@ -18,7 +22,10 @@ object VoiceAudioInput {
     const val TARGET_SAMPLE_RATE_HZ = 16_000
     private val candidateRates = intArrayOf(48_000, 44_100, 16_000)
 
-    fun createRecorder(): AudioRecord {
+    fun createRecorder(context: Context): AudioRecord {
+        check(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            "Microphone permission is not granted."
+        }
         val failures = ArrayList<String>()
         candidateRates.forEach { rate ->
             val minimum = AudioRecord.getMinBufferSize(

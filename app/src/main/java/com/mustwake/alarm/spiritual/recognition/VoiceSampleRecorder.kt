@@ -47,7 +47,7 @@ class VoiceSampleRecorder(private val context: Context) {
             "Capture duration must be between 1.5 and 8 seconds."
         }
 
-        val recorder = VoiceAudioInput.createRecorder()
+        val recorder = VoiceAudioInput.createRecorder(context)
         val inputRate = recorder.sampleRate
         val rawSampleCount = (inputRate * durationMillis / 1_000L).toInt()
         val chunkSamples = (inputRate / 50).coerceAtLeast(1) // 20 ms input windows
