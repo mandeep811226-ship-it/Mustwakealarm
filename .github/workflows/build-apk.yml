@@ -61,18 +61,44 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics -camera-back none -memory 4096 -cores 4
           disable-animations: true
           script: |
-            set -o pipefail
+            set -euo pipefail
             mkdir -p build-diagnostics
-            adb wait-for-device
+
+            # Resolve the actual booted emulator serial instead of assuming
+            # that the device is always named emulator-5554.
+            adb devices -l | tee build-diagnostics/adb-devices-before-boot.txt
+            SERIAL="${ANDROID_SERIAL:-}"
+            if [ -z "$SERIAL" ]; then
+              SERIAL="$(adb devices | awk 'NR>1 && $2=="device" {print $1; exit}')"
+            fi
+            if [ -z "$SERIAL" ]; then
+              echo "ERROR: No online Android emulator/device was discovered by adb." | tee build-diagnostics/device-discovery-error.txt
+              exit 1
+            fi
+            echo "Selected emulator serial: $SERIAL" | tee build-diagnostics/selected-emulator.txt
+
+            adb -s "$SERIAL" wait-for-device
             boot_wait=0
-            while [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" != "1" ] && [ "$boot_wait" -lt 180 ]; do
+            while [ "$(adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" != "1" ] && [ "$boot_wait" -lt 300 ]; do
               sleep 2
               boot_wait=$((boot_wait + 2))
             done
-            test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
-            adb shell pm grant com.mustwake.alarm android.permission.RECORD_AUDIO
-            adb devices -l | tee build-diagnostics/emulator.txt
-            ./gradlew connectedDebugAndroidTest --no-daemon --max-workers=2 --stacktrace --warning-mode all 2>&1 | tee build-diagnostics/audio-instrumentation.log
+            adb -s "$SERIAL" shell getprop > build-diagnostics/emulator-properties.txt
+            test "$(adb -s "$SERIAL" shell getprop sys.boot_completed | tr -d '\r')" = "1"
+
+            # Build both APKs, then install and launch instrumentation directly.
+            # This bypasses Gradle Managed Device/UTP split-install discovery,
+            # which produced the recurring emulator-5554 installation failure.
+            ./gradlew assembleDebug assembleDebugAndroidTest --no-daemon --max-workers=2 --stacktrace --warning-mode all 2>&1 | tee build-diagnostics/gradle-instrumentation-build.log
+            APP_APK="app/build/outputs/apk/debug/app-debug.apk"
+            TEST_APK="app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+            test -s "$APP_APK"
+            test -s "$TEST_APK"
+            adb -s "$SERIAL" install -r "$APP_APK" 2>&1 | tee build-diagnostics/app-install.log
+            adb -s "$SERIAL" install -r "$TEST_APK" 2>&1 | tee build-diagnostics/test-apk-install.log
+            adb -s "$SERIAL" shell pm grant com.mustwake.alarm android.permission.RECORD_AUDIO
+            adb -s "$SERIAL" shell pm list instrumentation | tee build-diagnostics/instrumentation-components.txt
+            adb -s "$SERIAL" shell am instrument -w -r com.mustwake.alarm.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee build-diagnostics/instrumentation-results.txt
       - name: Upload audio instrumentation diagnostics
         if: always()
         uses: actions/upload-artifact@v4
