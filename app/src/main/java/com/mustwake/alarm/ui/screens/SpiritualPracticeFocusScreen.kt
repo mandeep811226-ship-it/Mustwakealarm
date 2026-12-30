@@ -300,8 +300,13 @@ fun SpiritualPracticeFocusScreen(
                 onUtteranceEvaluated = { evaluation ->
                     scope.launch(Dispatchers.Main.immediate) {
                         lastUtteranceResult = evaluation.reason + " · frames=" + evaluation.featureFrames +
-                            " · score=" + (if (evaluation.positiveScore.isFinite()) String.format(java.util.Locale.ROOT, "%.4f", evaluation.positiveScore) else "n/a")
-                        logDiagnostic(if (evaluation.accepted) "INFO" else "WARN", "dtw_utterance_evaluated", "reason=${evaluation.reason};accepted=${evaluation.accepted};frames=${evaluation.featureFrames};positive_score=${evaluation.positiveScore};speaker_verification=disabled")
+                            " · target=" + (if (evaluation.positiveScore.isFinite()) String.format(java.util.Locale.ROOT, "%.4f", evaluation.positiveScore) else "n/a") +
+                            " · non-target=" + (if (evaluation.negativeScore.isFinite()) String.format(java.util.Locale.ROOT, "%.4f", evaluation.negativeScore) else "no match")
+                        logDiagnostic(
+                            if (evaluation.accepted) "INFO" else "WARN",
+                            "dtw_utterance_evaluated",
+                            "reason=${evaluation.reason};accepted=${evaluation.accepted};frames=${evaluation.featureFrames};positive_score=${evaluation.positiveScore};negative_score=${evaluation.negativeScore};speaker_verification=disabled"
+                        )
                     }
                 },
                 onStarted = {
