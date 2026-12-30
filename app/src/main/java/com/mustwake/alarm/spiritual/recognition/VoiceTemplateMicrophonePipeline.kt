@@ -50,6 +50,8 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
         var samplesSeen = 0L
         var samplesSinceFeature = 0
         val orderedFrame = ShortArray(400)
+        val utteranceFeatures = ArrayList<FloatArray>(256)
+        var silenceFrames = 0
         try {
             recorder.startRecording()
             check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Microphone did not start." }
@@ -68,7 +70,22 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
                         samplesSinceFeature = 0
                         for (j in ring.indices) orderedFrame[j] = ring[(writeIndex + j) % ring.size]
                         val feature = VoiceMfcc.extract(orderedFrame).lastOrNull()
-                        if (feature != null) detector.accept(feature)?.let(onMatch)
+                        if (feature != null) {
+                            utteranceFeatures += feature
+                            silenceFrames = 0
+                            if (utteranceFeatures.size >= 600) {
+                                detector.detectUtterance(utteranceFeatures)?.let(onMatch)
+                                utteranceFeatures.clear()
+                            }
+                        } else if (utteranceFeatures.isNotEmpty()) {
+                            silenceFrames++
+                            // 250 ms of low-energy audio closes one phrase segment.
+                            if (silenceFrames >= 25) {
+                                detector.detectUtterance(utteranceFeatures)?.let(onMatch)
+                                utteranceFeatures.clear()
+                                silenceFrames = 0
+                            }
+                        }
                     }
                 }
                 onLevel(sqrt(energy / read) / 32768.0)
@@ -82,6 +99,8 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
             detector.reset()
             ring.fill(0)
             orderedFrame.fill(0)
+            utteranceFeatures.forEach { it.fill(0f) }
+            utteranceFeatures.clear()
             readBuffer.fill(0)
         }
     }
