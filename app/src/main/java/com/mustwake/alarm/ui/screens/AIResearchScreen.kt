@@ -122,10 +122,10 @@ fun AIResearchScreen(onBack: () -> Unit) {
     var openAi by remember { mutableStateOf(ResearchSecrets.get(context, "openai")) }
     var gemini by remember { mutableStateOf(ResearchSecrets.get(context, "gemini")) }
     var github by remember { mutableStateOf(ResearchSecrets.get(context, "github")) }
-    var owner by remember { mutableStateOf("mandeep811226-ship-it") }
-    var repo by remember { mutableStateOf("Mustwakealarm") }
+    val owner = "mandeep811226-ship-it"
+    val repo = "Mustwakealarm"
     var gptModel by remember { mutableStateOf("gpt-6.2-sol") }
-    var gemModel by remember { mutableStateOf("gemini-2.5-flash") }
+    var gemModel by remember { mutableStateOf("gemini-3.8-flash") }
     var gptModels by remember { mutableStateOf(emptyList<String>()) }
     var gemModels by remember { mutableStateOf(emptyList<String>()) }
     var prompt by remember { mutableStateOf("Audit the MustWake repository for alarm reliability, recognition correctness, security, privacy, background execution, CI failures and regressions. Cite exact files and evidence.") }
@@ -169,25 +169,24 @@ fun AIResearchScreen(onBack: () -> Unit) {
                         HorizontalDivider()
                         Text("GOOGLE GEMINI", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         OutlinedTextField(gemini, { gemini = it }, Modifier.fillMaxWidth(), label = { Text("Gemini API key") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-                        OutlinedTextField(gemModel, { gemModel = it }, Modifier.fillMaxWidth(), label = { Text("Model ID") }, singleLine = true)
+                        OutlinedTextField(gemModel, { gemModel = it }, Modifier.fillMaxWidth(), label = { Text("Gemini model (default: gemini-3.8-flash)") }, singleLine = true)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(enabled = !busy && gemini.isNotBlank(), onClick = { ResearchSecrets.put(context, "gemini", gemini); launch { status = "Loading models supporting generateContent…"; gemModels = withContext(Dispatchers.IO) { ResearchApi.geminiModels(gemini) }; if (gemModel !in gemModels) gemModel = gemModels.firstOrNull { it.contains("flash", true) } ?: gemModels.firstOrNull().orEmpty(); status = "Loaded " + gemModels.size + " Gemini generation models." } }) { Text("Load models") }
+                            Button(enabled = !busy && gemini.isNotBlank(), onClick = { ResearchSecrets.put(context, "gemini", gemini); launch { status = "Loading models supporting generateContent…"; gemModels = withContext(Dispatchers.IO) { ResearchApi.geminiModels(gemini) }; if ("gemini-3.8-flash" in gemModels) gemModel = "gemini-3.8-flash" else if (gemModel !in gemModels) gemModel = gemModels.firstOrNull { it.contains("flash", true) } ?: gemModels.firstOrNull().orEmpty(); status = "Gemini model list loaded: " + gemModels.size + " models. Selected " + gemModel } }) { Text("Load models") }
                             Button(enabled = !busy && gemini.isNotBlank() && gemModel.isNotBlank(), onClick = { ResearchSecrets.put(context, "gemini", gemini); launch { status = "Testing real Gemini generation…"; val out = withContext(Dispatchers.IO) { ResearchApi.testGemini(gemini, gemModel) }; status = "Gemini test passed: " + out.take(120) } }) { Text("Test generation") }
                         }
-                        Text("Model discovery filters for generateContent; generation test verifies actual access.", style = MaterialTheme.typography.bodySmall)
+                        Text("Default is gemini-3.8-flash. Model discovery lists only models supporting generateContent; generation test verifies real API access.", style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey"))) }) { Text("Create Gemini key") }
                     }
                     item { Text("Keys are encrypted with Android Keystore. Client-side keys are not fully secret against a determined attacker.", style = MaterialTheme.typography.bodySmall) }
                 }
                 1 -> LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item { Text("CONNECT MUSTWAKE REPOSITORY", fontWeight = FontWeight.Bold) }
-                    item { OutlinedTextField(owner, { owner = it }, Modifier.fillMaxWidth(), label = { Text("GitHub owner") }, singleLine = true) }
-                    item { OutlinedTextField(repo, { repo = it }, Modifier.fillMaxWidth(), label = { Text("Repository name") }, singleLine = true) }
-                    item { OutlinedTextField(github, { github = it }, Modifier.fillMaxWidth(), label = { Text("Fine-grained GitHub token") }, singleLine = true, visualTransformation = PasswordVisualTransformation()) }
+                    item { OutlinedTextField(github, { github = it }, Modifier.fillMaxWidth(), label = { Text("Fine-grained GitHub token (PAT)") }, singleLine = true, visualTransformation = PasswordVisualTransformation()) }
+                    item { Text("Repository is pre-connected: github.com/mandeep811226-ship-it/Mustwakealarm", style = MaterialTheme.typography.bodySmall) }
                     item { Text("Token permissions: read-only Metadata, Contents and Actions for this repository. This is separate from ChatGPT's GitHub connection.", style = MaterialTheme.typography.bodySmall) }
                     item {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(enabled = !busy && github.isNotBlank(), onClick = { ResearchSecrets.put(context, "github", github); launch { status = withContext(Dispatchers.IO) { ResearchApi.testGithub(github, owner, repo) } } }) { Text("Save & test") }
+                            Button(enabled = !busy && github.isNotBlank(), onClick = { ResearchSecrets.put(context, "github", github); launch { status = "Running GitHub connection test…"; val result = withContext(Dispatchers.IO) { ResearchApi.testGithub(github, owner, repo) }; status = "✓ GitHub connected successfully · " + result } }) { Text("Save token & test connection") }
                             TextButton(onClick = { github = ""; ResearchSecrets.put(context, "github", "") }) { Text("Remove") }
                         }
                         TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/settings/personal-access-tokens/new"))) }) { Text("Create GitHub token") }
@@ -200,7 +199,7 @@ fun AIResearchScreen(onBack: () -> Unit) {
                     item {
                         Button(enabled = !busy && github.isNotBlank() && (openAi.isNotBlank() || gemini.isNotBlank()), onClick = {
                             ResearchSecrets.put(context, "openai", openAi); ResearchSecrets.put(context, "gemini", gemini); ResearchSecrets.put(context, "github", github)
-                            val input = workDataOf("owner" to owner.trim(), "repo" to repo.trim(), "prompt" to prompt, "openai_model" to gptModel, "gemini_model" to gemModel)
+                            val input = workDataOf("owner" to owner, "repo" to repo, "prompt" to prompt, "openai_model" to gptModel, "gemini_model" to gemModel)
                             val request = OneTimeWorkRequestBuilder<AIResearchWorker>().setInputData(input).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS).build()
                             WorkManager.getInstance(context).enqueueUniqueWork("mustwake_repository_audit", ExistingWorkPolicy.KEEP, request)
                             status = "Queued. Research continues when you leave this screen."
