@@ -217,7 +217,7 @@ fun VoiceEnrollmentDialog(
                     details = "practice_id=" + practiceId +
                         "; sample_count=" + saved.templates.size +
                         "; threshold=" + String.format(Locale.ROOT, "%.6f", saved.threshold) +
-                        "; format_version=4"
+                        "; format_version=5"
                 )
                 status = "Your voice profile is saved and verified on this device."
                 onSaved()
@@ -338,11 +338,12 @@ private fun calibrateVoiceSamples(samples: List<List<FloatArray>>): Pair<Double,
         throw IllegalStateException("Enrollment requires 6 to 20 captured samples. Current count: " + samples.size + ".")
     }
     samples.forEachIndexed { index, frames ->
-        if (frames.size < 8) {
-            throw IllegalStateException("Sample " + (index + 1) + " contains too few stable voice frames. Undo it and record again.")
-        }
-        if (frames.any { frame -> frame.size != 13 || frame.any { !it.isFinite() } }) {
-            throw IllegalStateException("Sample " + (index + 1) + " contains invalid audio features. Undo it and record again.")
+        val featureProblem = VoiceMfcc.validateFeatures(frames, minimumFrames = 8)
+        if (featureProblem != null) {
+            throw VoiceEnrollmentSampleException(
+                index + 1,
+                "Sample " + (index + 1) + " failed MFCC validation: " + featureProblem + " Remove that sample and record it again."
+            )
         }
     }
 
