@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import com.mustwake.alarm.spiritual.recognition.SubsequenceDtwMatcher
+import com.mustwake.alarm.spiritual.recognition.StreamingVoiceTemplateDetector
 import com.mustwake.alarm.spiritual.recognition.VoiceMicrophoneStats
 import com.mustwake.alarm.spiritual.recognition.VoiceSampleRecorder
 import com.mustwake.alarm.spiritual.recognition.VoiceTemplateMicrophonePipeline
@@ -214,6 +215,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                             status = "Live match " + count + " detected. Keep speaking naturally or press Stop."
                             log("live_voice_match_accepted", "match_number=" + count +
                                 "; positive_score=" + match.score +
+                                "; negative_score=" + match.negativeScore +
                                 "; speaker_verification=disabled" +
                                 "; template_index=" + match.templateIndex +
                                 "; frame_start=" + match.startFrame +
@@ -272,16 +274,24 @@ fun TestLabScreen(onBack: () -> Unit) {
                         captureTotalWindows = progress.totalWindows
                     }
                 }
-                val positive = withContext(Dispatchers.Default) {
-                    SubsequenceDtwMatcher(activeProfile.templates, activeProfile.threshold).score(captured.features)
+                val evaluation = withContext(Dispatchers.Default) {
+                    StreamingVoiceTemplateDetector(activeProfile).evaluateUtterance(captured.features)
                 }
-                val accepted = positive.accepted
-                lastScore = if (positive.score.isFinite()) String.format(Locale.ROOT, "%.4f", positive.score) else "No finite score"
-                lastNegativeScore = "Not used — phrase matching only"
-                lastEvaluation = if (accepted) {
-                    "TEST CLIP MATCHED · " + captured.features.size + " MFCC frames captured."
-                } else {
-                    "TEST CLIP NOT MATCHED · audio was captured, but it did not meet the phrase threshold."
+                val accepted = evaluation.accepted
+                lastScore = if (evaluation.positiveScore.isFinite()) {
+                    String.format(Locale.ROOT, "%.4f", evaluation.positiveScore)
+                } else "No finite score"
+                lastNegativeScore = if (evaluation.negativeScore.isFinite()) {
+                    String.format(Locale.ROOT, "%.4f", evaluation.negativeScore)
+                } else "No negative match"
+                lastEvaluation = when (evaluation.reason) {
+                    "NEGATIVE_PHRASE_MATCHED" -> "TEST REJECTED · matched enrolled non-target speech."
+                    "PARTIAL_NOT_COUNTABLE" -> "TEST REJECTED · only a partial target-phrase match."
+                    else -> if (accepted) {
+                        "TEST CLIP MATCHED · " + captured.features.size + " MFCC frames captured."
+                    } else {
+                        "TEST CLIP NOT MATCHED · " + evaluation.reason + " · " + captured.features.size + " MFCC frames."
+                    }
                 }
                 status = "Test clip completed · sound activity " + captured.activeWindows +
                     "/" + captured.totalWindows + " windows · captured " + captured.voicedDurationMillis + " ms of sound activity."
