@@ -109,6 +109,7 @@ fun SpiritualPracticeFocusScreen(
     var accumulatedMillis by remember { mutableLongStateOf(0L) }
     var isPaused by remember { mutableStateOf(false) }
     var recognitionStatus by remember { mutableStateOf("Preparing offline voice engine…") }
+    var recognitionProvider by remember { mutableStateOf("Waiting for engine selection") }
     var modelProgress by remember { mutableStateOf<String?>(null) }
     var practiceAudioStatus by remember { mutableStateOf("Practice audio is not configured.") }
     var practiceAudioPlaying by remember { mutableStateOf(false) }
@@ -267,6 +268,13 @@ fun SpiritualPracticeFocusScreen(
                 onRecognitionState = { state ->
                     scope.launch(Dispatchers.Main.immediate) {
                         recognitionStatus = state
+                        when {
+                            state.contains("Transcribed by Groq", ignoreCase = true) -> recognitionProvider = "Groq ✓"
+                            state.contains("Whisper:", ignoreCase = true) || state.contains("Transcribed by Whisper", ignoreCase = true) -> recognitionProvider = "Offline Whisper"
+                            state.contains("falling back to offline Whisper", ignoreCase = true) -> recognitionProvider = "Groq failed · Whisper fallback"
+                            state.contains("Groq not configured", ignoreCase = true) -> recognitionProvider = "Offline Whisper (Groq not configured)"
+                            state.contains("Groq: sending", ignoreCase = true) -> recognitionProvider = "Groq processing…"
+                        }
                     }
                     logDiagnostic("INFO", "recognition_state", "state=$state")
                 },
@@ -462,6 +470,12 @@ fun SpiritualPracticeFocusScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    Text(
+                        "ENGINE: $recognitionProvider",
+                        color = Color(0xFF9CD9B2),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
                     Text(
                         recognitionStatus,
                         color = if (isListening) Color(0xFF9CD9B2) else Color(0xFFD6C28E),
