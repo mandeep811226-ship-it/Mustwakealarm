@@ -200,7 +200,7 @@ class VoiceTemplateMatcherTest {
     }
 
     @Test
-    fun fastAndSlowSpeakingSpeedsAreSupportedUpToThreeX() {
+    fun normalFastAndSlowSpeakingRateVariationsAreSupported() {
         fun frame(index: Int) = FloatArray(13) { dimension ->
             if (dimension == index % 13) 1f else if (dimension == (index + 1) % 13) 0.12f else 0f
         }
