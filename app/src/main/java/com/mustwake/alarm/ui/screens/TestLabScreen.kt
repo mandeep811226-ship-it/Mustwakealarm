@@ -54,6 +54,8 @@ import com.mustwake.alarm.spiritual.recognition.ExactPhraseValidator
 import com.mustwake.alarm.spiritual.recognition.PhraseRecognitionProfile
 import com.mustwake.alarm.spiritual.recognition.PhraseRecognitionResult
 import com.mustwake.alarm.spiritual.recognition.WhisperMicrophonePipeline
+import com.mustwake.alarm.spiritual.recognition.VoiceTemplateStore
+import com.mustwake.alarm.spiritual.recognition.VoiceTemplateMicrophonePipeline
 import com.mustwake.alarm.spiritual.recognition.WhisperModelManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -92,6 +94,9 @@ fun TestLabScreen(onBack: () -> Unit) {
     var liveLevel by remember { mutableStateOf("No audio level yet") }
     var expectedPhrase by remember { mutableStateOf("Waheguru") }
     var selectedEngine by remember { mutableStateOf("Groq") }
+    var enrolledPracticeId by remember { mutableStateOf("builtin.waheguru") }
+    var detectorCount by remember { mutableStateOf(0) }
+    var detectorScore by remember { mutableStateOf("—") }
     var activeProvider by remember { mutableStateOf("Not started") }
     var fallbackDetail by remember { mutableStateOf("No fallback event") }
     var groqModel by remember { mutableStateOf(context.getSharedPreferences("mustwake_groq", android.content.Context.MODE_PRIVATE).getString("model", "whisper-large-v3-turbo") ?: "whisper-large-v3-turbo") }
@@ -156,13 +161,35 @@ fun TestLabScreen(onBack: () -> Unit) {
         transcript = "Listening…"
         matchResult = "Waiting for a recognized phrase"
         isRunning = true
-        status = if (selectedEngine == "Groq") "Preparing Groq primary recognition…" else "Preparing offline Whisper recognition…"
-        activeProvider = if (selectedEngine == "Groq") "Groq primary" else "Offline Whisper"
-        fallbackDetail = if (selectedEngine == "Groq") "Whisper fallback initializes only if Groq fails." else "Cloud audio upload disabled for this test."
+        status = when (selectedEngine) {
+            "Groq" -> "Preparing Groq primary recognition…"
+            "Voice Detector" -> "Preparing enrolled on-device detector…"
+            else -> "Preparing offline Whisper recognition…"
+        }
+        activeProvider = selectedEngine
+        fallbackDetail = if (selectedEngine == "Voice Detector") "Local MFCC templates only · no transcript · no cloud · no session count changes." else if (selectedEngine == "Groq") "Whisper fallback initializes only if Groq fails." else "Cloud audio upload disabled for this test."
         log("voice_test_started", "language=$languageTag;expected_phrase_length=${expectedPhrase.length}")
         testJob = scope.launch {
             TestLabBackgroundWork.activeJob = kotlinx.coroutines.currentCoroutineContext()[Job]
             try {
+                if (selectedEngine == "Voice Detector") {
+                    val enrolled = withContext(Dispatchers.IO) {
+                        VoiceTemplateStore(context).load(enrolledPracticeId.trim())
+                    } ?: error("No trained voice profile found for this Practice ID. Train it in Spiritual Practices first.")
+                    detectorCount = 0
+                    VoiceTemplateMicrophonePipeline(context).listen(
+                        profile = enrolled,
+                        onLevel = { level -> mainHandler.post { liveLevel = "RMS ${"%.3f".format(java.util.Locale.ROOT, level)}" } },
+                        onMatch = { match ->
+                            mainHandler.post {
+                                detectorCount += 1
+                                detectorScore = "%.4f".format(java.util.Locale.ROOT, match.score)
+                                matchResult = "MATCH #$detectorCount · template ${match.templateIndex} · score $detectorScore"
+                            }
+                            log("voice_template_match", "score=${match.score};template=${match.templateIndex};test_only=true")
+                        }
+                    )
+                }
                 val key = ResearchSecrets.get(context, "groq_api_key").trim()
                 if (selectedEngine == "Groq") {
                     check(key.startsWith("gsk_")) { "Groq API key missing. Open Groq API Settings and save your key." }
@@ -352,6 +379,18 @@ fun TestLabScreen(onBack: () -> Unit) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { if (!isRunning) selectedEngine = "Groq" }, modifier = Modifier.weight(1f)) { Text(if (selectedEngine == "Groq") "✓ Groq primary" else "Groq primary") }
                 OutlinedButton(onClick = { if (!isRunning) selectedEngine = "Whisper" }, modifier = Modifier.weight(1f)) { Text(if (selectedEngine == "Whisper") "✓ Whisper" else "Whisper") }
+                OutlinedButton(onClick = { if (!isRunning) selectedEngine = "Voice Detector" }, modifier = Modifier.weight(1f)) { Text(if (selectedEngine == "Voice Detector") "✓ Detector" else "Detector") }
+            }
+            if (selectedEngine == "Voice Detector") {
+                OutlinedTextField(
+                    value = enrolledPracticeId,
+                    onValueChange = { enrolledPracticeId = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Enrolled Practice ID") },
+                    supportingText = { Text("Use the exact ID of a practice trained in Spiritual Practices.") },
+                    singleLine = true
+                )
+                Text("Test-only matches: $detectorCount · Last DTW score: $detectorScore", style = MaterialTheme.typography.bodyMedium)
             }
             Text("Selected Groq model: $groqModel", style = MaterialTheme.typography.bodySmall)
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
