@@ -289,6 +289,9 @@ fun TestLabScreen(onBack: () -> Unit) {
                     "; feature_frames=" + captured.features.size +
                     "; active_windows=" + captured.activeWindows +
                     "; total_windows=" + captured.totalWindows +
+                    "; calibration_noise_floor_rms=" + captured.calibrationNoiseFloorRms +
+                    "; speech_boundary_detected=" + captured.speechBoundaryDetected +
+                    "; captured_duration_ms=" + captured.durationMillis +
                     "; active_rms=" + captured.rmsLevel +
                     "; overall_rms=" + captured.overallRmsLevel +
                     "; peak=" + captured.peakLevel +
