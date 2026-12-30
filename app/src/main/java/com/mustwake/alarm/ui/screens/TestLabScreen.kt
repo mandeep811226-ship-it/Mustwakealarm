@@ -263,7 +263,7 @@ fun TestLabScreen(onBack: () -> Unit) {
             try {
                 delay(1_000L)
                 capturePreparing = false
-                status = "Recording test clip. Speak the complete phrase now."
+                status = "Recording test clip. Stay quiet for 0.5 seconds, say the complete phrase once, then stay quiet for the 400 ms boundary."
                 val captured = VoiceSampleRecorder(context).capture(7_000L) { progress ->
                     scope.launch(Dispatchers.Main.immediate) {
                         captureProgress = progress.fraction
@@ -386,7 +386,7 @@ fun TestLabScreen(onBack: () -> Unit) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("1 · Capture a single test sample", style = MaterialTheme.typography.titleMedium)
-                    Text("Records for up to 7 seconds using the same microphone processing as enrollment and live detection.")
+                    Text("Records until one phrase and a 400 ms silence boundary are captured (up to 7 seconds), using the same microphone processing as enrollment and live detection.")
                     if (recordingClip) {
                         Text(if (capturePreparing) "Get ready · capture starts in 1 second" else "Recording test clip · " + (captureProgress * 7f).toInt() + "/7 seconds")
                         LinearProgressIndicator(progress = { captureProgress }, modifier = Modifier.fillMaxWidth())
