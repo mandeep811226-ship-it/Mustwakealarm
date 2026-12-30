@@ -9,7 +9,8 @@ import androidx.room.PrimaryKey
  * catalog; user entries can be edited without changing their stable IDs.
  *
  * Voice recognition is the only repetition-counting path. The configured mantra
- * text is matched exactly; raw audio is never stored.
+ * text is matched exactly by the transcript engine. Voice-enrolled practices store
+ * derived MFCC templates locally; raw microphone audio is never persisted.
  */
 @Entity(
     tableName = "spiritual_practices",
