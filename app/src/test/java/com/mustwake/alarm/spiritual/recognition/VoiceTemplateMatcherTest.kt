@@ -48,6 +48,25 @@ class VoiceTemplateMatcherTest {
     }
 
     @Test
+    fun dtwReturnsTheMatchedFrameRangeInsideAContinuousStream() {
+        fun frame(index: Int) = FloatArray(13) { dimension ->
+            if (dimension == index % 13) 1f else if (dimension == (index + 1) % 13) 0.15f else 0f
+        }
+        val template = (0 until 24).map(::frame)
+        val stream = (0 until 9).map(::frame) + template + (24 until 31).map(::frame)
+        val match = SubsequenceDtwMatcher(
+            List(4) { template.map { it.copyOf() } },
+            threshold = 0.02,
+            minimumTemplateCoverage = 1.0
+        ).score(stream)
+        assertTrue(match.accepted)
+        assertTrue("The matched start should be within the stream", match.streamStartFrame in 8..10)
+        assertTrue("The matched end should follow the start", match.streamEndFrameExclusive > match.streamStartFrame)
+        assertTrue(match.templateCoverage >= 1.0)
+        assertTrue(match.supportingTemplates >= 2)
+    }
+
+    @Test
     fun unrelatedSequenceIsRejectedByStrictThreshold() {
         val template = (0 until 12).map { i -> floatArrayOf(i.toFloat(), 1f, 0f) }
         val unrelated = (0 until 20).map { i -> floatArrayOf((20 - i).toFloat(), -1f, 3f) }
@@ -175,6 +194,19 @@ class VoiceTemplateMatcherTest {
         val phrase = (0 until 16).map { i -> FloatArray(13) { d -> if (d == i % 13) 1f else 0f } }
         val slowPhrase = phrase.flatMap { listOf(it.copyOf(), it.copyOf()) }
         assertTrue(SubsequenceDtwMatcher(listOf(phrase), threshold = 0.02).score(slowPhrase).accepted)
+    }
+
+    @Test
+    fun adaptiveVoiceActivityGateDetectsQuieterInputAboveTheNoiseFloor() {
+        val detector = AdaptiveVoiceActivityDetector(initialNoiseFloorRms = 0.0002)
+        repeat(80) { detector.process(0.00018, false) }
+        val quietSpeech = detector.process(0.0011, false)
+        assertTrue("Quiet speech should pass the adaptive start gate", quietSpeech.active)
+        assertTrue(quietSpeech.snrDb > 5.0)
+        val quieterTail = detector.process(0.0005, true)
+        assertTrue("Hysteresis should preserve low-level phrase tails", quieterTail.active)
+        val silence = detector.process(0.0001, true)
+        assertFalse(silence.active)
     }
 
     @Test
