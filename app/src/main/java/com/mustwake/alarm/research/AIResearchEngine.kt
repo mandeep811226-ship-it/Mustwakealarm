@@ -202,9 +202,10 @@ class AIResearchWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val gptKey = ResearchSecrets.get(c, "openrouter")
         val gemKey = ResearchSecrets.get(c, "gemini")
         val ghKey = ResearchSecrets.get(c, "github")
-        val gptModel = inputData.getString("openrouter_model") ?: "gpt-6.2-sol"
+        val gptModel = inputData.getString("openrouter_model").orEmpty()
         val gemModel = inputData.getString("gemini_model") ?: "gemini-3.8-flash"
         ResearchFiles.status(c, "Collecting GitHub repository evidence…")
+        if (gptKey.isNotBlank() && gptModel.isBlank()) error("Load OpenRouter models and select a model before starting research.")
         val evidence = withContext(Dispatchers.IO) { GitHubEvidence.collect(owner, repo, ghKey) { ResearchFiles.status(c, it) } }
         val seed = runCatching { c.assets.open("initial_mustwake_research.md").bufferedReader().use { it.readText() } }.getOrDefault("No initial research seed supplied.")
         val contextPrompt = "Audit actual repository " + owner + "/" + repo + ". Use only supplied evidence for implementation claims. Cite exact paths, commit SHAs and workflow run IDs. Separate verified facts, assumptions and unknowns. Do not recommend risky alarm changes without validating Android API contracts.\n\nUSER REQUEST:\n" + request + "\n\nUSER INITIAL RESEARCH (hypotheses to verify, not facts):\n" + seed + "\n\nREPOSITORY EVIDENCE:\n" + evidence
