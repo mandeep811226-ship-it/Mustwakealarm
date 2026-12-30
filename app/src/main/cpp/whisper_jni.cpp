@@ -56,7 +56,11 @@ Java_com_mustwake_alarm_spiritual_recognition_WhisperNativeBridge_transcribeNati
     params.translate = false;
     params.no_context = true;
     params.no_timestamps = true;
-    params.single_segment = false;
+    params.single_segment = true;
+    // Fixed short practice phrases: avoid fallback and multi-hypothesis passes.
+    params.greedy.best_of = 1;
+    params.temperature_inc = 0.0f;
+    params.max_tokens = 48;
     params.print_realtime = false;
     params.print_progress = false;
     params.print_timestamps = false;
@@ -65,7 +69,12 @@ Java_com_mustwake_alarm_spiritual_recognition_WhisperNativeBridge_transcribeNati
     const auto inferenceStarted = std::chrono::steady_clock::now();
     const int rc = whisper_full(ctx, params, samples.data(), static_cast<int>(samples.size()));
     const auto inferenceElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - inferenceStarted).count();
-    LOGI("inference_finished audio_ms=%d inference_ms=%lld return_code=%d", static_cast<int>(n * 1000 / 16000), static_cast<long long>(inferenceElapsed), rc);
+    const whisper_timings *timings = whisper_get_timings(ctx);
+    LOGI("inference_finished audio_ms=%d inference_ms=%lld encode_ms=%.2f decode_ms=%.2f sample_ms=%.2f return_code=%d",
+         static_cast<int>(n * 1000 / 16000), static_cast<long long>(inferenceElapsed),
+         timings ? timings->encode_ms : -1.0f,
+         timings ? timings->decode_ms : -1.0f,
+         timings ? timings->sample_ms : -1.0f, rc);
     if (rc != 0) {
         LOGE("whisper_full failed: %d", rc);
         return nullptr;
