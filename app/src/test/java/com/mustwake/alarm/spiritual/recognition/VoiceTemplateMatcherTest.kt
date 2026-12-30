@@ -33,6 +33,24 @@ class VoiceTemplateMatcherTest {
     }
 
     @Test
+    fun resamplerConverts48KhzTo16KhzAndPreservesSpeechBandTone() {
+        val input = ShortArray(48_000) { index ->
+            (sin(2.0 * Math.PI * 1_000.0 * index / 48_000.0) * 8_000.0).toInt().toShort()
+        }
+        val output = VoicePcm16kResampler(48_000).process(input)
+        assertTrue("The 48 kHz stream should be converted to approximately one second at 16 kHz", output.size in 15_980..16_000)
+        val rms = kotlin.math.sqrt(output.map { it.toDouble() * it }.average())
+        assertTrue("A 1 kHz speech-band tone should survive resampling", rms > 4_000.0)
+    }
+
+    @Test
+    fun direct16KhzResamplingPreservesEveryInputSample() {
+        val input = ShortArray(1_600) { index -> (sin(index * 0.1) * 4_000).toInt().toShort() }
+        val output = VoicePcm16kResampler(16_000).process(input)
+        assertTrue(input.contentEquals(output))
+    }
+
+    @Test
     fun silenceDoesNotProduceSpeechFeatures() {
         assertTrue(VoiceMfcc.extract(ShortArray(16_000)).isEmpty())
     }
