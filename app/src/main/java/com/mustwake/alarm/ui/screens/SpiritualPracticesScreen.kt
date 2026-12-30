@@ -60,6 +60,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
             }
         }
     }
+    var enrollingPractice by remember { mutableStateOf<SpiritualPracticeEntity?>(null) }
     var showEditor by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<SpiritualPracticeEntity?>(null) }
     var name by remember { mutableStateOf("") }
@@ -109,7 +110,11 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                         Text(practice.displayText, style = MaterialTheme.typography.headlineSmall)
                         Text("Built-in practice • Voice recognition only", style = MaterialTheme.typography.bodySmall)
                         Text(if (voiceTemplateStore.isTrained(practice.id)) "Voice trained" else "Voice not trained", style = MaterialTheme.typography.labelMedium)
-                        TextButton(onClick = { openEditor(practice) }) { Text("Edit") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { enrollingPractice = practice }) { Text(if (voiceTemplateStore.isTrained(practice.id)) "Retrain voice" else "Record my voice") }
+                            TextButton(onClick = { voiceTemplateStore.delete(practice.id) }) { Text("Delete voice data", color = MaterialTheme.colorScheme.error) }
+                            TextButton(onClick = { openEditor(practice) }) { Text("Edit") }
+                        }
                     }
                 }
             }
@@ -143,6 +148,8 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { enrollingPractice = custom }) { Text(if (voiceTemplateStore.isTrained(custom.id)) "Retrain voice" else "Record my voice") }
+                            TextButton(onClick = { voiceTemplateStore.delete(custom.id) }) { Text("Delete voice data", color = MaterialTheme.colorScheme.error) }
                             TextButton(onClick = { openEditor(custom) }) { Text("Edit") }
                             TextButton(onClick = {
                                 val timestamp = System.currentTimeMillis()
@@ -164,6 +171,14 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                 }
             }
         }
+    }
+    enrollingPractice?.let { practice ->
+        VoiceEnrollmentDialog(
+            practiceId = practice.id,
+            practiceName = practice.name,
+            onSaved = { enrollingPractice = null },
+            onDismiss = { enrollingPractice = null }
+        )
     }
     if (showEditor) {
         AlertDialog(onDismissRequest = { showEditor = false },
