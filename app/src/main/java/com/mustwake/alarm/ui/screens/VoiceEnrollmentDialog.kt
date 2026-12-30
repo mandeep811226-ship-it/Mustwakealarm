@@ -132,23 +132,31 @@ fun VoiceEnrollmentDialog(
                 scope.launch {
                     try {
                         val calibration = withContext(Dispatchers.Default) {
-                            var worstPositive = 0.0
-                            for (i in positiveSamples.indices) {
-                                val others = positiveSamples.filterIndexed { index, _ -> index != i }
-                                val score = SubsequenceDtwMatcher(others, threshold = 2.0).score(positiveSamples[i]).score
-                                worstPositive = maxOf(worstPositive, score)
+                            fun worstLeaveOneOut(samples: List<List<FloatArray>>): Double {
+                                var worst = 0.0
+                                for (i in samples.indices) {
+                                    val others = samples.filterIndexed { index, _ -> index != i }
+                                    val score = SubsequenceDtwMatcher(others, threshold = 2.0).score(samples[i]).score
+                                    worst = maxOf(worst, score)
+                                }
+                                return worst
                             }
-                            val negativeScores = negativeSamples.map { sample ->
+                            val positiveSelf = worstLeaveOneOut(positiveSamples)
+                            val negativeSelf = worstLeaveOneOut(negativeSamples)
+                            val negativeToPositive = negativeSamples.minOf { sample ->
                                 SubsequenceDtwMatcher(positiveSamples, threshold = 2.0).score(sample).score
                             }
-                            worstPositive to (negativeScores.minOrNull() ?: Double.POSITIVE_INFINITY)
+                            val positiveToNegative = positiveSamples.minOf { sample ->
+                                SubsequenceDtwMatcher(negativeSamples, threshold = 2.0).score(sample).score
+                            }
+                            doubleArrayOf(positiveSelf, negativeSelf, negativeToPositive, positiveToNegative)
                         }
-                        val positiveThreshold = (calibration.first * 1.35).coerceAtLeast(0.015)
-                        val closestNegative = calibration.second
-                        check(closestNegative.isFinite() && closestNegative > positiveThreshold * 1.8) {
-                            "The second speaker is not sufficiently separated from your samples. Re-record clearer positive and negative samples; profile was not saved."
+                        val positiveThreshold = (calibration[0] * 1.35).coerceAtLeast(0.015)
+                        val negativeThreshold = (calibration[1] * 1.35).coerceAtLeast(0.015)
+                        check(calibration[2].isFinite() && calibration[2] > positiveThreshold * 1.8 &&
+                            calibration[3].isFinite() && calibration[3] > negativeThreshold * 1.8) {
+                            "The two speakers are not sufficiently separated. Re-record both voices in a quieter room; profile was not saved."
                         }
-                        val negativeThreshold = (positiveThreshold + closestNegative) / 2.0
                         store.save(VoiceTemplateStore.Profile(practiceId, positiveThreshold, positiveSamples, negativeThreshold, negativeSamples))
                         status = "Positive and negative voice profile saved."
                         onSaved()
