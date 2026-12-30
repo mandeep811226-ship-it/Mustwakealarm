@@ -15,8 +15,8 @@ data class VoiceUtteranceEvaluation(
 )
 
 /**
- * Full-template streaming detection plus a partial-template fallback at a natural
- * speech boundary. Speaker identity checks are intentionally disabled.
+ * Full-template phrase detection with diagnostic-only partial matching and an
+ * explicit non-target speech veto. Speaker identity checks are intentionally disabled.
  */
 class StreamingVoiceTemplateDetector(
     profile: VoiceTemplateStore.Profile,
