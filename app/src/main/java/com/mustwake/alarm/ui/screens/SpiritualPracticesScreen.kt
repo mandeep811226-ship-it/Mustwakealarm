@@ -40,7 +40,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                 languageTag = practice.languageTag, origin = "BUILT_IN",
                 countingMode = "VOICE", targetMode = "COUNT", repetitionTarget = 108,
                 recognitionProfileId = "builtin:" + practice.id.value.removePrefix("builtin."),
-                voiceRecognitionValidated = true,
+                voiceRecognitionValidated = false,
                 noDetectionTimeoutSeconds = 15, createdAtMillis = now, updatedAtMillis = now
             )
             dao.insertBuiltInIfMissing(seeded)
@@ -49,12 +49,12 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
             if (existing != null && (
                 existing.countingMode != "VOICE" ||
                     existing.recognitionProfileId.isNullOrBlank() ||
-                    !existing.voiceRecognitionValidated
+                    existing.voiceRecognitionValidated
             )) {
                 dao.updatePractice(existing.copy(
                     countingMode = "VOICE",
                     recognitionProfileId = seeded.recognitionProfileId,
-                    voiceRecognitionValidated = true,
+                    voiceRecognitionValidated = false,
                     updatedAtMillis = System.currentTimeMillis()
                 ))
             }
