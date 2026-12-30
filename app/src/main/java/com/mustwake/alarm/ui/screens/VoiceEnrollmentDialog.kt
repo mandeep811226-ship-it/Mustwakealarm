@@ -107,7 +107,7 @@ fun VoiceEnrollmentDialog(
                 Text("Your voice: ${positiveSamples.size}/20 (minimum 6)", style = MaterialTheme.typography.titleSmall)
                 LinearProgressIndicator(progress = { (positiveSamples.size / 20f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { recordSample() }, modifier = Modifier.weight(1f), enabled = !busy && positiveSamples.size < 20 { Text("Record my phrase") }
+                    Button(onClick = { recordSample() }, modifier = Modifier.weight(1f), enabled = !busy && positiveSamples.size < 20) { Text("Record my phrase") }
                     OutlinedButton(onClick = { positiveSamples = positiveSamples.dropLast(1) }, enabled = !busy && positiveSamples.isNotEmpty()) { Text("Undo") }
                 }
                 Text("Only your voice samples are required. If recognition is inconsistent, record a fresh profile in a quiet room.", style = MaterialTheme.typography.bodySmall)
