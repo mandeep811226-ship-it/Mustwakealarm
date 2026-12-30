@@ -102,8 +102,8 @@ fun SpiritualPracticeFocusScreen(
     var segmentStartedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var accumulatedMillis by remember { mutableLongStateOf(0L) }
     var isPaused by remember { mutableStateOf(false) }
-    var recognitionStatus by remember { mutableStateOf("Preparing offline voice engine…") }
-    var recognitionProvider by remember { mutableStateOf("Waiting for engine selection") }
+    var recognitionStatus by remember { mutableStateOf("Preparing on-device DTW detector…") }
+    var recognitionProvider by remember { mutableStateOf("On-device DTW") }
     var modelProgress by remember { mutableStateOf<String?>(null) }
     var practiceAudioStatus by remember { mutableStateOf("Practice audio is not configured.") }
     var practiceAudioPlaying by remember { mutableStateOf(false) }
@@ -315,7 +315,7 @@ fun SpiritualPracticeFocusScreen(
                             isPaused -> "PAUSED"
                             !voicePermissionGranted -> "MICROPHONE ACCESS NEEDED"
                             isListening -> "LISTENING"
-                            modelProgress != null -> "PREPARING OFFLINE VOICE"
+                            modelProgress != null -> "PREPARING ON-DEVICE DTW"
                             else -> "GETTING READY"
                         },
                         color = Color(0xFFB9D7C5),
@@ -427,11 +427,11 @@ fun SpiritualPracticeFocusScreen(
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFE0C17B))
                         ) { Text("Train my voice (offline)") }
                     } else {
-                        Text("Voice template saved on this device. Detector remains in Test Lab until phone validation.", color = Color(0xFF9B9C94), style = MaterialTheme.typography.bodySmall)
+                        Text("Positive and negative voice templates saved on this device. Live alarm counting uses this detector.", color = Color(0xFF9B9C94), style = MaterialTheme.typography.bodySmall)
                     }
-                    if (recognitionStatus.startsWith("Offline Whisper unavailable")) {
+                    if (recognitionStatus.startsWith("On-device DTW unavailable")) {
                         OutlinedButton(onClick = {
-                            logDiagnostic("INFO", "recognition_retry_tapped", "previousStatus=${recognitionStatus.take(180)}")
+                            logDiagnostic("INFO", "dtw_recognition_retry_tapped", "previousStatus=${recognitionStatus.take(180)}")
                             retryNonce++
                         }) { Text("Retry") }
                     }
