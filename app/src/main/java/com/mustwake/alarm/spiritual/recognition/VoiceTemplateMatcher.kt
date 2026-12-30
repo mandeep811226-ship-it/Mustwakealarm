@@ -65,7 +65,7 @@ object VoiceMfcc {
                 im[i] = 0.0
                 energy += emphasized * emphasized
             }
-            if (energy / FRAME > 1e-8) {
+            if (energy / FRAME > 1e-6) {
                 fft(re, im)
                 for (k in spectrum.indices) spectrum[k] = (re[k] * re[k] + im[k] * im[k]) / FFT_SIZE
                 val logs = DoubleArray(FILTERS) { m ->
