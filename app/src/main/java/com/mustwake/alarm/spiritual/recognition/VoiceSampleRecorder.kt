@@ -31,6 +31,8 @@ class VoiceSampleRecorder(private val context: Context) {
         val activeWindows: Int,
         val totalWindows: Int,
         val voicedDurationMillis: Long,
+        val calibrationNoiseFloorRms: Double,
+        val speechBoundaryDetected: Boolean,
         val inputSampleRateHz: Int,
         val agcEnabled: Boolean,
         val activeMicrophones: String
@@ -224,6 +226,8 @@ class VoiceSampleRecorder(private val context: Context) {
                 activeWindows = activeWindows,
                 totalWindows = totalWindows,
                 voicedDurationMillis = activeWindows * 20L,
+                calibrationNoiseFloorRms = calibrationNoiseFloorRms,
+                speechBoundaryDetected = speechBoundaryReached,
                 inputSampleRateHz = inputRate,
                 agcEnabled = effects.agcEnabled,
                 activeMicrophones = VoiceAudioInput.describeActiveMicrophones(recorder)
