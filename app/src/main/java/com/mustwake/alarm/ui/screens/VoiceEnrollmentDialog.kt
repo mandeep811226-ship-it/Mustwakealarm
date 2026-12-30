@@ -127,7 +127,7 @@ fun VoiceEnrollmentDialog(
                 capturing = false
                 capturePreparing = false
                 val rawReason = failure.message ?: "No error message was provided."
-                val reason = if (rawReason == "Failed requirement.") "Voice profile validation failed an internal consistency check during " + phase + ". Your samples remain available; export Diagnostics for the exact stack trace, or re-record samples at a steady pace." else rawReason
+                val reason = if (rawReason == "Failed requirement.") "Voice sample capture failed an internal requirement. Your samples remain available; export Diagnostics for the exact stack trace, or re-record this sample." else rawReason
                 error = reason
                 status = "Sample " + sampleNumber + " was not added. Fix the issue and record it again."
                 MustWakeDiagnostics.record(
