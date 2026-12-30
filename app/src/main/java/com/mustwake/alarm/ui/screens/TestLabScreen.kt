@@ -63,6 +63,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.io.File
 import com.mustwake.alarm.spiritual.recognition.WhisperAudioDiagnostic
+import com.mustwake.alarm.spiritual.recognition.GroqSpeechToText
+import com.mustwake.alarm.research.ResearchSecrets
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 
 private object TestLabBackgroundWork {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -87,6 +91,9 @@ fun TestLabScreen(onBack: () -> Unit) {
     var matchResult by remember { mutableStateOf("Waiting for a recognized phrase") }
     var liveLevel by remember { mutableStateOf("No audio level yet") }
     var expectedPhrase by remember { mutableStateOf("Waheguru") }
+    var selectedEngine by remember { mutableStateOf("Groq") }
+    var activeProvider by remember { mutableStateOf("Not started") }
+    var groqModel by remember { mutableStateOf(context.getSharedPreferences("mustwake_groq", android.content.Context.MODE_PRIVATE).getString("model", "whisper-large-v3-turbo") ?: "whisper-large-v3-turbo") }
     var languageTag by remember { mutableStateOf("pa-IN") }
     var errorText by remember { mutableStateOf<String?>(null) }
     var testJob by remember { mutableStateOf(TestLabBackgroundWork.activeJob) }
@@ -148,30 +155,52 @@ fun TestLabScreen(onBack: () -> Unit) {
         transcript = "Listening…"
         matchResult = "Waiting for a recognized phrase"
         isRunning = true
-        status = "Preparing offline voice recognition…"
+        status = if (selectedEngine == "Groq") "Preparing Groq primary recognition…" else "Preparing offline Whisper recognition…"
+        activeProvider = if (selectedEngine == "Groq") "Groq primary" else "Offline Whisper"
         log("voice_test_started", "language=$languageTag;expected_phrase_length=${expectedPhrase.length}")
         testJob = scope.launch {
             TestLabBackgroundWork.activeJob = kotlinx.coroutines.currentCoroutineContext()[Job]
             try {
-                val modelPath = modelManager.modelPathOrNull()
-                    ?: error("Whisper model is not downloaded. Download and verify it above first.")
-                modelReady = true
-                modelProgress = "Whisper model verified"
-                status = "Microphone is starting. Speak the test phrase clearly."
+                val key = ResearchSecrets.get(context, "groq_api_key").trim()
+                if (selectedEngine == "Groq") {
+                    check(key.startsWith("gsk_")) { "Groq API key missing. Open Groq API Settings and save your key." }
+                    val connectivity = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                    val network = connectivity.activeNetwork
+                    val capabilities = network?.let { connectivity.getNetworkCapabilities(it) }
+                    check(capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true) {
+                        "Internet unavailable. Groq primary test cannot run; select Whisper to test offline."
+                    }
+                }
+                val modelPath = if (selectedEngine == "Whisper") {
+                    modelManager.modelPathOrNull() ?: error("Whisper model missing. Download and verify it to run the Whisper test.")
+                } else modelManager.modelPathOrNull()
+                if (modelPath != null) modelReady = true
+                status = if (selectedEngine == "Groq") "Groq primary selected. Whisper initializes only if Groq fails." else "Whisper model ready. Microphone is starting."
                 val profile = PhraseRecognitionProfile(
                     id = "test-lab-custom",
                     languageTag = languageTag,
                     acceptedPhrases = setOf(expectedPhrase)
                 )
+                val cloudTranscriber: (suspend (ShortArray) -> String?)? = if (selectedEngine == "Groq") {
+                    { samples -> kotlinx.coroutines.withContext(Dispatchers.IO) { GroqSpeechToText.transcribe(key, groqModel, languageTag, samples) } }
+                } else null
                 WhisperMicrophonePipeline(context).listen(
                     modelPath = modelPath,
                     languageTag = languageTag,
+                    cloudTranscriber = cloudTranscriber,
                     onListening = {
                         mainHandler.post { status = "Listening — speak the phrase now." }
                         log("audio_capture_listening")
                     },
                     onRecognitionState = { recognitionState ->
-                        mainHandler.post { status = recognitionState }
+                        mainHandler.post {
+                            status = recognitionState
+                            when {
+                                recognitionState.contains("Transcribed by Groq", true) -> activeProvider = "Groq ✓"
+                                recognitionState.contains("Whisper:", true) || recognitionState.contains("Transcribed by Whisper", true) -> activeProvider = "Offline Whisper"
+                                recognitionState.contains("falling back", true) -> activeProvider = "Groq failed · Whisper fallback"
+                            }
+                        }
                         log("recognition_state", "state=$recognitionState")
                     },
                     onAudioLevel = { rms, peak, voicedFrames, totalFrames ->
@@ -316,6 +345,12 @@ fun TestLabScreen(onBack: () -> Unit) {
             }
 
             Text("VOICE RECOGNITION", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Choose which engine to test. Groq runs first only when selected; Whisper is tested separately.", style = MaterialTheme.typography.bodyMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { if (!isRunning) selectedEngine = "Groq" }, modifier = Modifier.weight(1f)) { Text(if (selectedEngine == "Groq") "✓ Groq primary" else "Groq primary") }
+                OutlinedButton(onClick = { if (!isRunning) selectedEngine = "Whisper" }, modifier = Modifier.weight(1f)) { Text(if (selectedEngine == "Whisper") "✓ Whisper" else "Whisper") }
+            }
+            Text("Selected Groq model: $groqModel", style = MaterialTheme.typography.bodySmall)
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -422,6 +457,9 @@ fun TestLabScreen(onBack: () -> Unit) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("LIVE TEST", fontWeight = FontWeight.Bold)
+                    Text("EXPECTED PHRASE: $expectedPhrase", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                    Text("SELECTED ENGINE: $selectedEngine", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text("ACTUAL PROVIDER: $activeProvider", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     Text(status, style = MaterialTheme.typography.bodyMedium)
                     Text("Microphone level: $liveLevel", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     Text("Transcript", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
