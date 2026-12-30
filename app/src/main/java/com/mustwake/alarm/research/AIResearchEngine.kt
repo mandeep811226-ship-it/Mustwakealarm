@@ -165,10 +165,10 @@ private object GitHubEvidence {
         }
         val ordered = paths.sortedBy { path ->
             when {
-                path.contains("AlarmScheduler") || path.contains("AlarmReceiver") || path.contains("RingingService") -> 0
-                path.contains("WakeVerification") || path.contains("PracticeSession") -> 1
+                path.contains("Whisper") || path.contains("recognition") || path.contains("Recognition") || path.contains("Microphone") || path.contains("spiritual") -> 0
+                path.contains("test") -> 1
                 path.contains("AndroidManifest") || path.contains("build.gradle") -> 2
-                path.contains("test") -> 3
+                path.contains("AlarmScheduler") || path.contains("AlarmReceiver") || path.contains("RingingService") -> 3
                 else -> 4
             }
         }.take(24)
@@ -211,17 +211,18 @@ class AIResearchWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val contextPrompt = "Audit actual repository " + owner + "/" + repo + ". Use only supplied evidence for implementation claims. Cite exact paths, commit SHAs and workflow run IDs. Separate verified facts, assumptions and unknowns. Do not recommend risky alarm changes without validating Android API contracts.\n\nUSER REQUEST:\n" + request + "\n\nUSER INITIAL RESEARCH (hypotheses to verify, not facts):\n" + seed + "\n\nREPOSITORY EVIDENCE:\n" + evidence
         val voiceSessionStart = inputData.getLong("voice_session_start", 0L)
         val voiceDiagnostics = if (voiceSessionStart > 0L) withContext(Dispatchers.IO) {
-            MustWakeDiagnostics.exportJsonLinesSince(c, voiceSessionStart).take(65000)
+            kotlinx.coroutines.delay(700)
+            MustWakeDiagnostics.exportJsonLinesSince(c, voiceSessionStart).take(18000)
         } else ""
         if (voiceSessionStart > 0L && voiceDiagnostics.isBlank()) error("No diagnostic events were captured in this voice audit session.")
-        val focusedPrompt = contextPrompt + if (voiceDiagnostics.isNotBlank()) "\\n\\nVOICE SESSION DIAGNOSTICS (JSONL; no raw audio/transcript):\\n" + voiceDiagnostics else ""
+        val focusedPrompt = if (voiceSessionStart > 0L) "VOICE RECOGNITION ONLY. Analyse session diagnostics first; correlate them with the relevant source evidence. Do not audit unrelated features. No raw audio or transcript content is included.\\n\\nSESSION DIAGNOSTICS:\\n" + voiceDiagnostics + "\\n\\nRELEVANT SOURCE EVIDENCE:\\n" + evidence.take(18000) else contextPrompt
         val reviews = mutableListOf<Pair<String, String>>()
         if (gptKey.isNotBlank()) {
-            ResearchFiles.status(c, "OpenRouter GPT independent review…")
+            ResearchFiles.status(c, "OpenRouter voice recognition review…")
             reviews.add("OpenRouter" to withContext(Dispatchers.IO) { ResearchHttp.openRouter(gptKey, gptModel, focusedPrompt + "\n\nAnalyse ONLY speech/audio recognition. Correlate session events with source code. Return at most 8 findings with severity, exact evidence IDs/paths, root-cause confidence and minimal reproducible tests. Ignore unrelated areas.") })
         }
         if (gemKey.isNotBlank()) {
-            ResearchFiles.status(c, "Gemini independent review…")
+            ResearchFiles.status(c, "Gemini voice recognition review…")
             reviews.add("Google Gemini" to withContext(Dispatchers.IO) { ResearchHttp.gemini(gemKey, gemModel, contextPrompt + "\n\nPerform a concise audit. Return at most 8 findings with severity, exact evidence paths and prioritized fixes.") })
         }
         if (reviews.isEmpty()) error("Configure at least one AI provider.")
