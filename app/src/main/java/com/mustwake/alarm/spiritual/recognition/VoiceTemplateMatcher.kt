@@ -242,10 +242,10 @@ class SubsequenceDtwMatcher(
         val ranked = bestByTemplate.indices
             .filter { bestByTemplate[it] != null }
             .sortedBy { bestByTemplate[it]!!.score }
-        // A simple majority of independent enrollment samples must support a
-        // phrase. A 25% quorum lets one or two accidental alignments win.
-        val quorum = kotlin.math.ceil(templates.size * 0.50).toInt()
-            .coerceAtLeast(1).coerceAtMost(templates.size)
+        // Require a strict majority of independent enrollment samples.
+        // Exactly half is not enough: it is too easy for accidental alignments
+        // to become the accepted consensus.
+        val quorum = (templates.size / 2 + 1).coerceAtMost(templates.size)
         val supporting = ranked.take(quorum)
         val score = supporting.maxOfOrNull { bestByTemplate[it]!!.score } ?: Double.POSITIVE_INFINITY
         val bestIndex = supporting.firstOrNull() ?: -1
