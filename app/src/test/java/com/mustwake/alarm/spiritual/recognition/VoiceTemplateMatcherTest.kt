@@ -17,6 +17,22 @@ class VoiceTemplateMatcherTest {
     }
 
     @Test
+    fun variedOverlappingFramesRemainFiniteAndDeterministic() {
+        val pcm = ShortArray(32_000) { i ->
+            val t = i.toDouble() / 16_000.0
+            val chirp = sin(2.0 * Math.PI * (110.0 + 95.0 * t) * t)
+            val harmonic = sin(2.0 * Math.PI * 310.0 * t) * 0.35
+            ((chirp + harmonic) * 7_000).toInt().coerceIn(-32_000, 32_000).toShort()
+        }
+        val first = VoiceMfcc.extract(pcm)
+        val second = VoiceMfcc.extract(pcm)
+        assertTrue(first.size > 100)
+        assertTrue(first.all { it.size == 13 && it.all(Float::isFinite) })
+        assertTrue(first.indices.all { index -> first[index].contentEquals(second[index]) })
+        assertTrue(VoiceMfcc.validateFeatures(first) == null)
+    }
+
+    @Test
     fun silenceDoesNotProduceSpeechFeatures() {
         assertTrue(VoiceMfcc.extract(ShortArray(16_000)).isEmpty())
     }
@@ -62,11 +78,54 @@ class VoiceTemplateMatcherTest {
     }
 
     @Test
-    fun constrainedDtwRejectsCandidateThatIsTooShort() {
-        val template = (0 until 12).map { i -> floatArrayOf(i.toFloat(), 1f, 0f) }
-        val tooShort = (0 until 6).map { i -> template[i * 2] }
-        val result = SubsequenceDtwMatcher(listOf(template), threshold = 0.01, maxWarpRatio = 1.2).score(tooShort)
-        assertFalse("Duration-constrained DTW must reject an implausibly short phrase", result.accepted)
+    fun fastAndSlowSpeakingSpeedsAreSupportedUpToThreeX() {
+        fun frame(index: Int) = FloatArray(13) { dimension ->
+            if (dimension == index % 13) 1f else if (dimension == (index + 1) % 13) 0.12f else 0f
+        }
+        val template = (0 until 24).map(::frame)
+        val slow = template.flatMap { listOf(it.copyOf(), it.copyOf(), it.copyOf()) }
+        val fast = template.filterIndexed { index, _ -> index % 3 == 0 }
+        val matcher = SubsequenceDtwMatcher(listOf(template), threshold = 0.02)
+        assertTrue("A phrase spoken up to 3x slower should align", matcher.score(slow).accepted)
+        assertTrue("A phrase spoken up to 3x faster should align", matcher.score(fast).accepted)
+    }
+
+    @Test
+    fun continuousPartialPhraseCoverageOfAtLeastHalfCanMatch() {
+        fun frame(index: Int) = FloatArray(13) { dimension ->
+            if (dimension == index % 13) 1f else if (dimension == (index + 1) % 13) 0.10f else 0f
+        }
+        val template = (0 until 30).map(::frame)
+        val otherTemplates = List(4) { sample ->
+            template.map { row -> row.copyOf().also { it[(sample + 7) % 13] += sample * 0.0001f } }
+        }
+        val partialUtterance = template.subList(8, 25).map { it.copyOf() } // 17/30 frames
+        val match = SubsequenceDtwMatcher(otherTemplates, threshold = 0.03).score(partialUtterance)
+        assertTrue("A continuous phrase fragment covering more than half the template should match", match.accepted)
+        assertTrue(match.templateCoverage >= 0.50)
+        assertTrue(match.supportingTemplates >= 2)
+    }
+
+    @Test
+    fun aSingleTemplateAccidentalFragmentIsNotEnoughForMultiSampleProfiles() {
+        fun frame(index: Int) = FloatArray(13) { dimension ->
+            if (dimension == index % 13) 1f else 0f
+        }
+        val templates = List(4) { sample ->
+            (0 until 20).map { frame(it + sample * 3) }
+        }
+        val stream = templates.first().subList(1, 18)
+        val result = SubsequenceDtwMatcher(templates, threshold = 0.000001).score(stream)
+        assertFalse("At least two enrolled samples must independently support a match", result.accepted)
+    }
+
+    @Test
+    fun rejectsUtterancesTooShortForTheMinimumSpeedAdjustedWindow() {
+        fun frame(index: Int) = FloatArray(13) { dimension -> if (dimension == index % 13) 1f else 0f }
+        val template = (0 until 24).map(::frame)
+        val tooShort = listOf(frame(1), frame(2))
+        val result = SubsequenceDtwMatcher(listOf(template), threshold = 0.01).score(tooShort)
+        assertFalse("A tiny fragment below the speed-adjusted minimum must be rejected", result.accepted)
     }
 
 

@@ -54,8 +54,15 @@ object VoiceMfcc {
         val im = DoubleArray(FFT_SIZE)
         val spectrum = DoubleArray(FFT_SIZE / 2 + 1)
         var offset = 0
-        var previousRaw = 0.0
         while (offset + FRAME <= pcm16.size) {
+            // FFT mutates every bin. Clear all bins on every overlapping frame so
+            // the 112 zero-padding bins never retain transformed values from a
+            // previous frame.
+            re.fill(0.0)
+            im.fill(0.0)
+            // Frames overlap by 240 samples. Use the true preceding PCM sample,
+            // not the final sample of the previous overlapping frame.
+            var previousRaw = if (offset > 0) pcm16[offset - 1].toDouble() / 32768.0 else 0.0
             var energy = 0.0
             for (i in 0 until FRAME) {
                 val raw = pcm16[offset + i].toDouble() / 32768.0
@@ -88,6 +95,23 @@ object VoiceMfcc {
             offset += HOP
         }
         return output
+    }
+
+    /** Returns null only when every extracted MFCC frame is structurally and numerically valid. */
+    fun validateFeatures(features: List<FloatArray>, minimumFrames: Int = 8): String? {
+        if (features.size < minimumFrames) {
+            return "Only " + features.size + " feature frames were extracted; at least " + minimumFrames + " are required."
+        }
+        features.forEachIndexed { frameIndex, frame ->
+            if (frame.size != COEFFICIENTS) {
+                return "Frame " + (frameIndex + 1) + " has " + frame.size + " coefficients; expected " + COEFFICIENTS + "."
+            }
+            val invalidCoefficient = frame.indexOfFirst { !it.isFinite() }
+            if (invalidCoefficient >= 0) {
+                return "Frame " + (frameIndex + 1) + ", coefficient " + (invalidCoefficient + 1) + " is not finite."
+            }
+        }
+        return null
     }
 
     private fun fft(re: DoubleArray, im: DoubleArray) {
@@ -135,40 +159,132 @@ object VoiceMfcc {
 class SubsequenceDtwMatcher(
     private val templates: List<List<FloatArray>>,
     private val threshold: Double,
-    private val maxWarpRatio: Double = DEFAULT_MAX_WARP_RATIO
+    private val maxWarpRatio: Double = DEFAULT_MAX_WARP_RATIO,
+    private val minimumTemplateCoverage: Double = DEFAULT_MIN_TEMPLATE_COVERAGE
 ) {
-    companion object { const val DEFAULT_MAX_WARP_RATIO = 2.0 }
+    companion object {
+        const val DEFAULT_MAX_WARP_RATIO = 3.0
+        const val DEFAULT_MIN_TEMPLATE_COVERAGE = 0.50
+    }
+
+    data class Match(
+        val accepted: Boolean,
+        val score: Double,
+        val templateIndex: Int,
+        val templateCoverage: Double = 1.0,
+        val supportingTemplates: Int = 0
+    )
+
+    private data class CandidateWindow(
+        val originalTemplateIndex: Int,
+        val frames: List<FloatArray>,
+        val coverage: Double
+    )
 
     init {
-        require(templates.isNotEmpty() && templates.all { it.size >= 5 }) { "DTW needs at least one template with 5 or more feature frames." }
-        require(threshold > 0.0 && threshold.isFinite()) { "DTW threshold must be finite and greater than zero." }
-        require(maxWarpRatio in 1.0..3.0) { "DTW duration tolerance must be between 1x and 3x." }
-        require(templates.all { t -> t.all { it.size == t.first().size && it.isNotEmpty() && it.all(Float::isFinite) } }) { "DTW template frames contain inconsistent dimensions or non-finite values." }
-        require(templates.map { it.first().size }.distinct().size == 1) { "Template feature dimensions must match." }
-    }
-
-    data class Match(val accepted: Boolean, val score: Double, val templateIndex: Int)
-
-    fun score(stream: List<FloatArray>): Match {
-        require(stream.all { it.isNotEmpty() && it.size == templates.first().first().size && it.all(Float::isFinite) }) { "DTW input frames contain invalid dimensions or non-finite values." }
-        if (stream.isEmpty()) return Match(false, Double.POSITIVE_INFINITY, -1)
-        var best = Double.POSITIVE_INFINITY
-        var bestIndex = -1
-        templates.forEachIndexed { index, template ->
-            val value = constrainedSubsequenceDistance(template, stream)
-            if (value < best) { best = value; bestIndex = index }
+        require(templates.isNotEmpty() && templates.all { it.size >= 8 }) {
+            "DTW needs at least one template with 8 or more feature frames."
         }
-        return Match(best <= threshold, best, bestIndex)
+        require(threshold > 0.0 && threshold.isFinite()) {
+            "DTW threshold must be finite and greater than zero."
+        }
+        require(maxWarpRatio in 1.0..3.0) {
+            "DTW duration tolerance must be between 1x and 3x."
+        }
+        require(minimumTemplateCoverage in 0.50..1.0) {
+            "Partial phrase coverage must be between 50% and 100%."
+        }
+        require(templates.all { t ->
+            t.all { it.size == t.first().size && it.isNotEmpty() && it.all(Float::isFinite) }
+        }) { "DTW template frames contain inconsistent dimensions or non-finite values." }
+        require(templates.map { it.first().size }.distinct().size == 1) {
+            "Template feature dimensions must match."
+        }
     }
 
-    private fun constrainedSubsequenceDistance(template: List<FloatArray>, stream: List<FloatArray>): Double {
+    private val candidateWindows: List<CandidateWindow> =
+        templates.flatMapIndexed { templateIndex, template ->
+            buildCandidateWindows(template, templateIndex)
+        }
+
+    /**
+     * Match against full templates and continuous 50%, 75%, and 100% windows.
+     * Partial windows tolerate a clipped/unclear start or ending, while a
+     * cross-sample quorum prevents one accidental fragment match from counting.
+     */
+    fun score(stream: List<FloatArray>): Match {
+        require(stream.all {
+            it.size == templates.first().first().size && it.all(Float::isFinite)
+        }) { "DTW input frames contain invalid dimensions or non-finite values." }
+        if (stream.isEmpty()) return Match(false, Double.POSITIVE_INFINITY, -1, 0.0, 0)
+
+        val bestByTemplate = DoubleArray(templates.size) { Double.POSITIVE_INFINITY }
+        val coverageByTemplate = DoubleArray(templates.size)
+        candidateWindows.forEach { candidate ->
+            val value = constrainedSubsequenceDistance(candidate.frames, stream)
+            val index = candidate.originalTemplateIndex
+            if (value < bestByTemplate[index]) {
+                bestByTemplate[index] = value
+                coverageByTemplate[index] = candidate.coverage
+            }
+        }
+
+        val ranked = bestByTemplate.indices.sortedBy { bestByTemplate[it] }
+        val quorum = if (templates.size == 1) 1
+            else kotlin.math.ceil(templates.size * 0.25).toInt().coerceAtLeast(2).coerceAtMost(templates.size)
+        val supporting = ranked.take(quorum)
+        val score = supporting.maxOfOrNull { bestByTemplate[it] } ?: Double.POSITIVE_INFINITY
+        val bestIndex = supporting.firstOrNull() ?: -1
+        val supportingCount = bestByTemplate.count { it.isFinite() && it <= threshold }
+        val coverage = if (bestIndex >= 0) coverageByTemplate[bestIndex] else 0.0
+        return Match(score <= threshold, score, bestIndex, coverage, supportingCount)
+    }
+
+    private fun buildCandidateWindows(
+        template: List<FloatArray>,
+        templateIndex: Int
+    ): List<CandidateWindow> {
+        val result = ArrayList<CandidateWindow>()
+        val seen = HashSet<String>()
+        val lengths = listOf(0.50, 0.75, 1.0).map { fraction ->
+            kotlin.math.ceil(template.size * fraction).toInt().coerceAtLeast(8).coerceAtMost(template.size)
+        }.distinct()
+        lengths.forEach { length ->
+            val finalStart = template.size - length
+            val starts = if (length == template.size) listOf(0)
+                else if (length.toDouble() / template.size <= 0.55) {
+                    listOf(0, finalStart / 2, finalStart)
+                } else {
+                    listOf(0, finalStart)
+                }
+            starts.distinct().forEach { start ->
+                val key = "$start:$length"
+                if (seen.add(key)) {
+                    result += CandidateWindow(
+                        originalTemplateIndex = templateIndex,
+                        frames = template.subList(start, start + length),
+                        coverage = length.toDouble() / template.size
+                    )
+                }
+            }
+        }
+        return result
+    }
+
+    /**
+     * Constrained subsequence DTW. Every frame in the selected template window
+     * must align, while the spoken stream may run from 1/3x to 3x its duration.
+     */
+    private fun constrainedSubsequenceDistance(
+        template: List<FloatArray>,
+        stream: List<FloatArray>
+    ): Double {
         val n = template.size
         val m = stream.size
         val minLength = kotlin.math.ceil(n / maxWarpRatio).toInt().coerceAtLeast(1)
         val maxLength = kotlin.math.floor(n * maxWarpRatio).toInt()
         if (m < minLength) return Double.POSITIVE_INFINITY
 
-        // Track the best-cost path and actual stream frames consumed (vertical steps consume none).
         var prevCost = DoubleArray(m + 1) { Double.POSITIVE_INFINITY }
         var prevLen = IntArray(m + 1)
         var prevDir = IntArray(m + 1)
@@ -190,44 +306,39 @@ class SubsequenceDtwMatcher(
                 var chosenDir = 0
                 var chosenSteps = 0
 
-                // A fresh subsequence may begin at any stream frame on template row 1.
                 if (i == 1) {
                     chosenCost = local
                     chosenLen = 1
                     chosenDir = 1
                     chosenSteps = 1
                 } else {
-                    // Diagonal consumes a template and stream frame.
                     if (prevCost[j - 1].isFinite() && prevLen[j - 1] < maxLength) {
                         val candidateCost = prevCost[j - 1] + local
                         val candidateSteps = prevSteps[j - 1] + 1
                         val chosenAverage = if (chosenSteps > 0) chosenCost / chosenSteps else Double.POSITIVE_INFINITY
-                        if (candidateSteps > 0 && candidateCost / candidateSteps < chosenAverage) {
+                        if (candidateCost / candidateSteps < chosenAverage) {
                             chosenCost = candidateCost
                             chosenLen = prevLen[j - 1] + 1
                             chosenDir = 1
                             chosenSteps = candidateSteps
                         }
                     }
-                    // Vertical consumes a template frame without consuming stream time.
-                    // It is allowed only after a non-vertical move (slope guard).
                     if (prevCost[j].isFinite() && prevLen[j] < maxLength && prevDir[j] != 2) {
                         val candidateCost = prevCost[j] + local
                         val candidateSteps = prevSteps[j] + 1
                         val chosenAverage = if (chosenSteps > 0) chosenCost / chosenSteps else Double.POSITIVE_INFINITY
-                        if (candidateSteps > 0 && candidateCost / candidateSteps < chosenAverage) {
+                        if (candidateCost / candidateSteps < chosenAverage) {
                             chosenCost = candidateCost
                             chosenLen = prevLen[j]
                             chosenDir = 2
                             chosenSteps = candidateSteps
                         }
                     }
-                    // Horizontal consumes stream time without advancing the template.
                     if (currCost[j - 1].isFinite() && currLen[j - 1] < maxLength && currDir[j - 1] != 3) {
                         val candidateCost = currCost[j - 1] + local
                         val candidateSteps = currSteps[j - 1] + 1
                         val chosenAverage = if (chosenSteps > 0) chosenCost / chosenSteps else Double.POSITIVE_INFINITY
-                        if (candidateSteps > 0 && candidateCost / candidateSteps < chosenAverage) {
+                        if (candidateCost / candidateSteps < chosenAverage) {
                             chosenCost = candidateCost
                             chosenLen = currLen[j - 1] + 1
                             chosenDir = 3
@@ -235,6 +346,7 @@ class SubsequenceDtwMatcher(
                         }
                     }
                 }
+
                 if (chosenLen in minLength..maxLength) {
                     currCost[j] = chosenCost
                     currLen[j] = chosenLen

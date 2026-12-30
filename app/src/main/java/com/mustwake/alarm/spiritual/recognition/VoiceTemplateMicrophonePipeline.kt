@@ -109,7 +109,7 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
                                 silenceFrames = 0
                                 insideUtterance = true
                             }
-                            if (utteranceFeatures.size >= 600) {
+                            if (utteranceFeatures.size >= MAX_UTTERANCE_FEATURE_FRAMES) {
                                 val evaluation = detector.evaluateUtterance(utteranceFeatures)
                                 evaluatedSegments++
                                 onUtteranceEvaluated(evaluation)
@@ -174,7 +174,9 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
     }
 
     companion object {
-        // MFCC hop is 10 ms at 16 kHz; 18 quiet hops form a 180 ms phrase boundary.
-        const val UTTERANCE_SILENCE_HOPS = 18
+        // MFCC hop is 10 ms at 16 kHz. A 240 ms quiet boundary tolerates
+        // short intra-phrase pauses without forcing a 6-second truncation.
+        const val UTTERANCE_SILENCE_HOPS = 24
+        const val MAX_UTTERANCE_FEATURE_FRAMES = 900 // 9 seconds of feature frames
     }
 }

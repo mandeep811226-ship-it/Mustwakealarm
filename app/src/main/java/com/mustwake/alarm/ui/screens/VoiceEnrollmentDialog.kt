@@ -55,9 +55,10 @@ fun VoiceEnrollmentDialog(
     var activeWindows by remember { mutableIntStateOf(0) }
     var totalWindows by remember { mutableIntStateOf(0) }
     var status by remember {
-        mutableStateOf("Record at least 6 samples of your own voice. Each capture runs for up to 5 seconds; speak the complete phrase after the ready cue.")
+        mutableStateOf("Record at least 6 samples of your own voice. Each capture runs for up to 7 seconds; speak the complete phrase once at a comfortable pace after the ready cue.")
     }
     var error by remember { mutableStateOf<String?>(null) }
+    var invalidSampleIndex by remember { mutableIntStateOf(-1) }
     var permissionGranted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
     }
@@ -88,7 +89,7 @@ fun VoiceEnrollmentDialog(
             context = context,
             category = "VOICE_ENROLLMENT",
             event = "voice_sample_capture_started",
-            details = "practice_id=" + practiceId + "; sample_index=" + sampleNumber + "; duration_ms=5000; sample_count_before=" + positiveSamples.size
+            details = "practice_id=" + practiceId + "; sample_index=" + sampleNumber + "; duration_ms=7000; sample_count_before=" + positiveSamples.size
         )
 
         scope.launch {
@@ -96,7 +97,7 @@ fun VoiceEnrollmentDialog(
                 delay(1_000L)
                 capturePreparing = false
                 status = "Recording sample " + sampleNumber + ". Speak the complete phrase now."
-                val captured = VoiceSampleRecorder(context).capture(5_000L) { progress ->
+                val captured = VoiceSampleRecorder(context).capture(7_000L) { progress ->
                     scope.launch(Dispatchers.Main.immediate) {
                         captureProgress = progress.fraction
                         captureLevel = progress.level.toFloat().coerceIn(0f, 1f)
@@ -107,6 +108,7 @@ fun VoiceEnrollmentDialog(
                 }
 
                 positiveSamples = positiveSamples + listOf(captured.features)
+                invalidSampleIndex = -1
                 captureProgress = 1f
                 capturing = false
                 status = "VOICE CAPTURE CONFIRMED · sample " + positiveSamples.size + "/20 ✓ · sound activity " +
@@ -125,7 +127,8 @@ fun VoiceEnrollmentDialog(
                         "; overall_rms=" + String.format(Locale.ROOT, "%.5f", captured.overallRmsLevel) +
                         "; peak=" + String.format(Locale.ROOT, "%.5f", captured.peakLevel) +
                         "; clipped_percent=" + String.format(Locale.ROOT, "%.3f", captured.clippedPercent) +
-                        "; voiced_duration_ms=" + captured.voicedDurationMillis
+                        "; voiced_duration_ms=" + captured.voicedDurationMillis +
+                        "; feature_validation=passed"
                 )
             } catch (failure: Throwable) {
                 if (failure is CancellationException) throw failure
@@ -160,6 +163,7 @@ fun VoiceEnrollmentDialog(
         }
         busy = true
         capturing = false
+        invalidSampleIndex = -1
         error = null
         status = "Checking sample consistency and building your local voice profile…"
         MustWakeDiagnostics.record(
@@ -220,8 +224,10 @@ fun VoiceEnrollmentDialog(
             } catch (failure: Throwable) {
                 if (failure is CancellationException) throw failure
                 val reason = failure.message ?: "No error message was provided."
-                val stackSummary = failure.stackTrace.take(3).joinToString(" ← ") { it.className.substringAfterLast(".") + "." + it.methodName + ":" + it.lineNumber }
-                error = reason + if (stackSummary.isNotBlank()) " · " + stackSummary else ""
+                if (failure is VoiceEnrollmentSampleException) {
+                    invalidSampleIndex = failure.sampleNumber - 1
+                }
+                error = reason
                 status = "Profile was not saved. Your captured samples are still in this dialog."
                 MustWakeDiagnostics.record(
                     context = context,
@@ -264,7 +270,7 @@ fun VoiceEnrollmentDialog(
                 if (capturing) {
                     Text(
                         if (capturePreparing) "Get ready · capture starts in 1 second"
-                        else "Recording sample " + (positiveSamples.size + 1) + " · " + (captureProgress * 5f).toInt() + "/5 seconds"
+                        else "Recording sample " + (positiveSamples.size + 1) + " · " + (captureProgress * 7f).toInt() + "/7 seconds"
                     )
                     LinearProgressIndicator(progress = { captureProgress }, modifier = Modifier.fillMaxWidth())
                     Text(
@@ -287,15 +293,20 @@ fun VoiceEnrollmentDialog(
                     ) { Text("Record my phrase") }
                     OutlinedButton(
                         onClick = {
-                            positiveSamples = positiveSamples.dropLast(1)
+                            val removeIndex = invalidSampleIndex.takeIf { it in positiveSamples.indices }
+                                ?: positiveSamples.lastIndex
+                            positiveSamples = positiveSamples.filterIndexed { index, _ -> index != removeIndex }
+                            invalidSampleIndex = -1
                             error = null
-                            status = "Removed the last captured sample. Current count: " + positiveSamples.size + "."
+                            status = "Removed sample " + (removeIndex + 1) + ". Current count: " + positiveSamples.size + "."
                         },
                         enabled = !busy && positiveSamples.isNotEmpty()
-                    ) { Text("Undo") }
+                    ) {
+                        Text(if (invalidSampleIndex in positiveSamples.indices) "Remove sample " + (invalidSampleIndex + 1) else "Undo last")
+                    }
                 }
                 Text(
-                    "Each capture ends after 5 seconds. The live input meter confirms sound reached the microphone; “Voice captured N/20” confirms a usable MFCC sample was extracted and added. Sound detection alone does not prove the phrase was recognized.",
+                    "Each capture runs for up to 7 seconds. The live input meter confirms sound reached the microphone; “Voice captured N/20” confirms a usable MFCC sample was extracted and added. Sound detection alone does not prove the phrase was recognized.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 if (busy && !capturing) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -316,6 +327,11 @@ fun VoiceEnrollmentDialog(
         }
     )
 }
+
+private class VoiceEnrollmentSampleException(
+    val sampleNumber: Int,
+    message: String
+) : IllegalStateException(message)
 
 private fun calibrateVoiceSamples(samples: List<List<FloatArray>>): Pair<Double, List<Double>> {
     if (samples.size !in 6..20) {
@@ -341,8 +357,9 @@ private fun calibrateVoiceSamples(samples: List<List<FloatArray>>): Pair<Double,
             )
         }
         if (!result.score.isFinite()) {
-            throw IllegalStateException(
-                "Sample " + (index + 1) + " is too different in duration from the other recordings. Record the full phrase once at a normal pace; do not leave long silence."
+            throw VoiceEnrollmentSampleException(
+                index + 1,
+                "Sample " + (index + 1) + " could not align with the other recordings across the supported speaking speeds. Record the full phrase again without long pauses."
             )
         }
         result.score

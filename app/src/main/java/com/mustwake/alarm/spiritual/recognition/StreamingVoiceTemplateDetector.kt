@@ -18,6 +18,10 @@ class StreamingVoiceTemplateDetector(
 ) {
     private val positiveMatcher = SubsequenceDtwMatcher(profile.templates, profile.threshold)
     private val templateFrames = profile.templates.map { it.size }.sorted()[profile.templates.size / 2]
+    private val minimumUtteranceFrames = kotlin.math.ceil(
+        templateFrames * SubsequenceDtwMatcher.DEFAULT_MIN_TEMPLATE_COVERAGE /
+            SubsequenceDtwMatcher.DEFAULT_MAX_WARP_RATIO
+    ).toInt().coerceAtLeast(8)
     private var elapsedFrames = 0L
     private var lastMatchAtMillis: Long? = null
 
@@ -26,7 +30,7 @@ class StreamingVoiceTemplateDetector(
     fun evaluateUtterance(features: List<FloatArray>): VoiceUtteranceEvaluation {
         require(features.all { it.size == 13 && it.all(Float::isFinite) }) { "Utterance contains invalid MFCC feature frames." }
         elapsedFrames += features.size
-        if (features.size < (templateFrames / 2).coerceAtLeast(1)) {
+        if (features.size < minimumUtteranceFrames) {
             return VoiceUtteranceEvaluation(false, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, features.size, "TOO_SHORT", -1)
         }
         val positive = positiveMatcher.score(features)

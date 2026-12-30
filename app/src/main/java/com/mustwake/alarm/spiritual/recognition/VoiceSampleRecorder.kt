@@ -163,8 +163,9 @@ class VoiceSampleRecorder(private val context: Context) {
             val rms = sqrt(activeSumSquares / activeMeasuredSamples.coerceAtLeast(1L)) / 32768.0
             val overallRms = sqrt(sumSquares / measuredSamples.coerceAtLeast(1L)) / 32768.0
             val features = withContext(Dispatchers.Default) { VoiceMfcc.extract(trimmed!!) }
-            if (features.size < 8) {
-                throw IllegalStateException("Only " + features.size + " stable voice frames were captured. Repeat the phrase for the full capture.")
+            val featureProblem = VoiceMfcc.validateFeatures(features, minimumFrames = 8)
+            if (featureProblem != null) {
+                throw IllegalStateException("Captured audio failed MFCC quality validation: " + featureProblem + " Move the phone to a quiet place and record the complete phrase again.")
             }
             Result(
                 features = features,
