@@ -30,7 +30,8 @@ import java.util.UUID
 fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
     val savedPractices by dao.observePractices().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
-    val voiceTemplateStore = remember { VoiceTemplateStore(androidx.compose.ui.platform.LocalContext.current) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val voiceTemplateStore = remember { VoiceTemplateStore(context) }
     val now = remember { System.currentTimeMillis() }
     LaunchedEffect(Unit) {
         dao.migrateCustomPracticesToVoiceOnly(System.currentTimeMillis())
@@ -85,7 +86,6 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
         audioMode = item?.audioMode ?: "NONE"
         showEditor = true
     }
-    val context = androidx.compose.ui.platform.LocalContext.current
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
