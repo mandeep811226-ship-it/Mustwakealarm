@@ -129,12 +129,12 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
             items(savedPractices.filter { it.origin == "USER_CREATED" }, key = { it.id }) { custom ->
                 Card(shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val customVoiceTrained = remember(custom.id, voiceProfileUiRevision) { voiceTemplateStore.isTrained(custom.id) }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column(Modifier.weight(1f)) {
                                 Text(custom.name, style = MaterialTheme.typography.titleMedium)
                                 Text(custom.displayText, style = MaterialTheme.typography.headlineSmall)
                                 Text("Custom practice • " + custom.languageTag, style = MaterialTheme.typography.bodySmall)
-                                val customVoiceTrained = remember(custom.id, voiceProfileUiRevision) { voiceTemplateStore.isTrained(custom.id) }
                                 Text(if (customVoiceTrained) "Voice trained" else "Voice not trained", style = MaterialTheme.typography.labelMedium)
                             }
                             IconButton(onClick = {
