@@ -55,7 +55,7 @@ private object ResearchApi {
         } finally { c.disconnect() }
     }
     fun openAiModels(key: String): List<String> {
-        val a = JSONObject(get("https://api.openrouter.com/v1/models", key)).optJSONArray("data") ?: JSONArray()
+        val a = JSONObject(get("https://openrouter.ai/api/v1/models", key)).optJSONArray("data") ?: JSONArray()
         return (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("id")?.takeIf { id -> id.isNotBlank() } }.sorted()
     }
     fun geminiModels(key: String): List<String> {
@@ -68,12 +68,9 @@ private object ResearchApi {
     }
     fun testOpenAi(key: String, model: String): String {
         val req = JSONObject().put("model", model).put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "Reply with exactly: OpenRouter connection test successful.")))
-        val j = JSONObject(get("https://api.openrouter.com/v1/responses", key, body = req.toString()))
-        val out = j.optJSONArray("output") ?: JSONArray()
-        return (0 until out.length()).mapNotNull { i ->
-            val a = out.optJSONObject(i)?.optJSONArray("content") ?: return@mapNotNull null
-            (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("text") }.joinToString("\n")
-        }.joinToString("\n").ifBlank { error("No output text returned.") }
+        val j = JSONObject(get("https://openrouter.ai/api/v1/chat/completions", key, body = req.toString()))
+        return j.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content")?.takeIf { it.isNotBlank() }
+            ?: error("OpenRouter returned no output text.")
     }
     fun testGemini(key: String, model: String): String {
         val req = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", "Reply with exactly: Gemini connection test successful.")))))
@@ -124,7 +121,7 @@ fun AIResearchScreen(onBack: () -> Unit) {
     var github by remember { mutableStateOf(ResearchSecrets.get(context, "github")) }
     val owner = "mandeep811226-ship-it"
     val repo = "Mustwakealarm"
-    var gptModel by remember { mutableStateOf("gpt-6.2-sol") }
+    var gptModel by remember { mutableStateOf("") }
     var gemModel by remember { mutableStateOf("gemini-3.8-flash") }
     var gptModels by remember { mutableStateOf(emptyList<String>()) }
     var gemModels by remember { mutableStateOf(emptyList<String>()) }
@@ -164,10 +161,10 @@ fun AIResearchScreen(onBack: () -> Unit) {
                     item {
                         Text("OPENROUTER GPT", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         OutlinedTextField(openAi, { openAi = it }, Modifier.fillMaxWidth(), label = { Text("OpenRouter API key (sk-or-…)") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-                        OutlinedTextField(gptModel, { gptModel = it }, Modifier.fillMaxWidth(), label = { Text("Model ID") }, singleLine = true)
+                        OutlinedTextField(gptModel, { gptModel = it }, Modifier.fillMaxWidth(), label = { Text("OpenRouter model ID (load models first)") }, singleLine = true)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(enabled = !busy && openAi.isNotBlank(), onClick = { ResearchSecrets.put(context, "openrouter", openAi); launch { status = "Loading OpenRouter models…"; gptModels = withContext(Dispatchers.IO) { ResearchApi.openAiModels(openAi) }; if (gptModel !in gptModels) gptModel = gptModels.firstOrNull { it.contains("gpt") } ?: gptModels.firstOrNull().orEmpty(); status = "Loaded " + gptModels.size + " OpenRouter models." } }) { Text("Load models") }
-                            Button(enabled = !busy && openAi.isNotBlank() && gptModel.isNotBlank(), onClick = { ResearchSecrets.put(context, "openrouter", openAi); launch { status = "Testing real GPT generation…"; val out = withContext(Dispatchers.IO) { ResearchApi.testOpenAi(openAi, gptModel) }; status = "GPT test passed: " + out.take(120) } }) { Text("Test generation") }
+                            Button(enabled = !busy && openAi.isNotBlank(), onClick = { ResearchSecrets.put(context, "openrouter", openAi); launch { status = "Loading OpenRouter models…"; gptModels = withContext(Dispatchers.IO) { ResearchApi.openAiModels(openAi) }; if (gptModel !in gptModels) gptModel = gptModels.firstOrNull { it.startsWith("openai/") } ?: gptModels.firstOrNull().orEmpty(); status = "Loaded " + gptModels.size + " OpenRouter models." } }) { Text("Load models") }
+                            Button(enabled = !busy && openAi.isNotBlank() && gptModel.isNotBlank(), onClick = { ResearchSecrets.put(context, "openrouter", openAi); launch { status = "Testing real OpenRouter generation…"; val out = withContext(Dispatchers.IO) { ResearchApi.testOpenAi(openAi, gptModel) }; status = "OpenRouter test passed: " + out.take(120) } }) { Text("Test generation") }
                         }
                         TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://platform.openrouter.com/api-keys"))) }) { Text("Create API key") }
                     }
