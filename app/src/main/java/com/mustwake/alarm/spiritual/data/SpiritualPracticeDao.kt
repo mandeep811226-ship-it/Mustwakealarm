@@ -54,10 +54,10 @@ interface SpiritualPracticeDao {
     @Query("SELECT * FROM practice_sessions WHERE alarmId = :alarmId AND (occurrenceId = :occurrenceId OR occurrenceId IS NULL) AND state IN ('CREATED','LISTENING','PAUSED','INTERRUPTED','TARGET_COMPLETED') ORDER BY CASE WHEN occurrenceId = :occurrenceId THEN 0 ELSE 1 END, updatedAtMillis DESC LIMIT 1")
     suspend fun getActiveSession(alarmId: Int, occurrenceId: String?): PracticeSessionEntity?
 
-    @Query("UPDATE practice_sessions SET state = 'LISTENING', noDetectionDeadlineAtMillis = :deadlineAtMillis, alarmRingingForNoDetection = 0, updatedAtMillis = :nowMillis WHERE sessionId = :sessionId AND ((state = 'CREATED') OR (state = 'LISTENING' AND alarmRingingForNoDetection = 1))")
+    @Query("UPDATE practice_sessions SET state = 'LISTENING', noDetectionDeadlineAtMillis = :deadlineAtMillis, alarmRingingForNoDetection = 0, updatedAtMillis = :nowMillis WHERE sessionId = :sessionId AND ((state IN ('CREATED','PAUSED','INTERRUPTED')) OR (state = 'LISTENING' AND alarmRingingForNoDetection = 1))")
     suspend fun beginListeningSession(sessionId: String, deadlineAtMillis: Long, nowMillis: Long): Int
 
-    @Query("UPDATE practice_sessions SET acceptedRepetitions = acceptedRepetitions + 1, lastValidDetectionAtMillis = :detectedAtMillis, noDetectionDeadlineAtMillis = :nextDeadlineAtMillis, alarmRingingForNoDetection = 0, state = 'LISTENING', updatedAtMillis = :detectedAtMillis WHERE sessionId = :sessionId AND state = 'LISTENING' AND (lastValidDetectionAtMillis IS NULL OR lastValidDetectionAtMillis <= :minimumPreviousDetectionMillis)")
+    @Query("UPDATE practice_sessions SET acceptedRepetitions = acceptedRepetitions + 1, lastValidDetectionAtMillis = :detectedAtMillis, noDetectionDeadlineAtMillis = :nextDeadlineAtMillis, alarmRingingForNoDetection = 0, state = 'LISTENING', updatedAtMillis = :detectedAtMillis WHERE sessionId = :sessionId AND state = 'LISTENING' AND alarmRingingForNoDetection = 0 AND noDetectionDeadlineAtMillis >= :detectedAtMillis AND (lastValidDetectionAtMillis IS NULL OR lastValidDetectionAtMillis <= :minimumPreviousDetectionMillis)")
     suspend fun acceptDetectedRepetition(sessionId: String, detectedAtMillis: Long, nextDeadlineAtMillis: Long, minimumPreviousDetectionMillis: Long): Int
 
     @Query("UPDATE practice_sessions SET alarmRingingForNoDetection = 1, updatedAtMillis = :nowMillis WHERE sessionId = :sessionId AND noDetectionDeadlineAtMillis <= :nowMillis AND state IN ('LISTENING','PAUSED') AND alarmRingingForNoDetection = 0")
