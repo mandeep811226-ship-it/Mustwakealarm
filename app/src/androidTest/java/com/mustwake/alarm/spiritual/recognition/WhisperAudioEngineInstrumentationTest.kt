@@ -55,14 +55,12 @@ class WhisperAudioEngineInstrumentationTest {
         val voiced = ShortArray(Pcm16UtteranceSegmenter.SAMPLES_PER_FRAME) { index ->
             if (index % 2 == 0) 2_000 else -2_000
         }
-        val silence = ShortArray(Pcm16UtteranceSegmenter.SAMPLES_PER_FRAME)
         repeat(12) { segmenter.acceptFrame(voiced) }
-        repeat(25) { segmenter.acceptFrame(silence) }
-        val utterance = segmenter.finishPending()
-        // The final silence frame completes the segment; finishPending is null
-        // after the segmenter has already emitted it, so assert via the regular
-        // completion path below using a fresh segmenter.
-        assertTrue("Segmenter must reset cleanly after a complete utterance", utterance == null)
+        var emitted: ShortArray? = null
+        repeat(25) { emitted = segmenter.acceptFrame(silence) ?: emitted }
+        assertNotNull("Speech plus trailing silence must emit a complete utterance", emitted)
+        assertTrue("Completed utterance must contain PCM16 samples", emitted!!.isNotEmpty())
+        emitted!!.fill(0)
         val second = Pcm16UtteranceSegmenter()
         repeat(12) { second.acceptFrame(voiced) }
         val pending = second.finishPending()
