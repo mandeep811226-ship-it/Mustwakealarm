@@ -484,15 +484,22 @@ private fun evaluationLabel(evaluation: VoiceUtteranceEvaluation): String {
     val positive = if (evaluation.positiveScore.isFinite()) {
         String.format(Locale.ROOT, "%.4f", evaluation.positiveScore)
     } else "not available"
+    val negative = if (evaluation.negativeScore.isFinite()) {
+        String.format(Locale.ROOT, "%.4f", evaluation.negativeScore)
+    } else "no negative match"
     val reason = when (evaluation.reason) {
-        "MATCHED" -> "MATCH ACCEPTED"
-        "NO_POSITIVE_MATCH" -> "Sound found, but phrase did not match your profile"
+        "MATCHED" -> "TARGET PHRASE ACCEPTED"
+        "NEGATIVE_PHRASE_MATCHED" -> "NON-TARGET SPEECH REJECTED"
+        "PARTIAL_NOT_COUNTABLE" -> "PARTIAL PHRASE · NOT COUNTED"
+        "NO_FULL_MATCH" -> "Full target phrase not matched"
         "TOO_SHORT" -> "Utterance too short to evaluate"
         "DEBOUNCED" -> "Duplicate match suppressed by debounce"
+        "OVERLAPPING_DUPLICATE" -> "Overlapping match suppressed"
         else -> evaluation.reason
     }
     return reason + " · frames " + evaluation.featureFrames +
-        " · positive " + positive + " · speaker verification disabled"
+        " · target " + positive + " · non-target " + negative +
+        " · speaker identity not verified"
 }
 
 private fun rmsToMeterProgress(rms: Float): Float {
