@@ -38,7 +38,8 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
         val readBuffer = ShortArray(320)
         val frame = ShortArray(400)
         var frameFill = 0
-        var samplesSinceFeature = 0
+        val hop = ShortArray(160)
+        var hopFill = 0
         try {
             recorder.startRecording()
             check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Microphone did not start." }
@@ -53,15 +54,16 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
                     peak = maxOf(peak, kotlin.math.abs(sample.toInt()))
                     if (frameFill < frame.size) {
                         frame[frameFill++] = sample
+                        if (frameFill == frame.size) {
+                            val feature = VoiceMfcc.extract(frame).lastOrNull()
+                            if (feature != null) detector.accept(feature)?.let(onMatch)
+                        }
                     } else {
-                        frame.copyInto(frame, 0, 160, 400)
-                        frame[240] = sample
-                        frameFill = 400
-                    }
-                    if (frameFill == 400) {
-                        samplesSinceFeature++
-                        if (samplesSinceFeature >= 160) {
-                            samplesSinceFeature = 0
+                        hop[hopFill++] = sample
+                        if (hopFill == hop.size) {
+                            frame.copyInto(frame, 0, 160, 400)
+                            hop.copyInto(frame, 240)
+                            hopFill = 0
                             val feature = VoiceMfcc.extract(frame).lastOrNull()
                             if (feature != null) detector.accept(feature)?.let(onMatch)
                         }
@@ -75,6 +77,7 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
             recorder.release()
             detector.reset()
             frame.fill(0)
+            hop.fill(0)
             readBuffer.fill(0)
         }
     }
