@@ -23,7 +23,7 @@ class VoiceTemplateStore(context: Context) {
         require(profile.threshold > 0.0 && profile.threshold.isFinite())
         require(profile.negativeThreshold > profile.threshold && profile.negativeThreshold.isFinite())
         require(profile.templates.size in 6..20) { "Enrollment requires 6–20 positive samples." }
-        require(profile.negativeTemplates.size in 6..20) { "Enrollment requires 6–20 negative samples." }
+        require(profile.negativeTemplates.size in 0..20) { "Enrollment allows 0–20 optional negative samples." }
         require((profile.templates + profile.negativeTemplates).all { it.size in 5..1_000 })
         val target = fileFor(profile.practiceId)
         val temp = File(root, target.name + ".tmp")
@@ -49,15 +49,16 @@ class VoiceTemplateStore(context: Context) {
         return runCatching {
             DataInputStream(file.inputStream().buffered()).use { input ->
                 require(input.readInt() == MAGIC)
-                require(input.readInt() == VERSION) { "Voice profile needs re-enrollment." }
+                val version = input.readInt()
+                require(version in 2..VERSION) { "Voice profile needs re-enrollment." }
                 require(input.readUTF() == practiceId)
                 val threshold = input.readDouble()
                 val negativeThreshold = input.readDouble()
                 require(threshold > 0.0 && threshold.isFinite())
                 require(negativeThreshold > threshold && negativeThreshold.isFinite())
                 val positive = readTemplates(input)
-                val negative = readTemplates(input)
-                require(positive.size in 6..20 && negative.size in 6..20)
+                val negative = readTemplates(input, allowEmpty = version >= 3)
+                require(positive.size in 6..20 && negative.size in (if (version >= 3) 0..20 else 6..20))
                 require(input.available() == 0)
                 Profile(practiceId, threshold, positive, negativeThreshold, negative)
             }
@@ -75,9 +76,9 @@ class VoiceTemplateStore(context: Context) {
         }
     }
 
-    private fun readTemplates(input: DataInputStream): List<List<FloatArray>> {
+    private fun readTemplates(input: DataInputStream, allowEmpty: Boolean = false): List<List<FloatArray>> {
         val count = input.readInt()
-        require(count in 6..20)
+        require(count in (if (allowEmpty) 0..20 else 6..20))
         return List(count) {
             val frames = input.readInt()
             require(frames in 5..1_000)
@@ -97,7 +98,7 @@ class VoiceTemplateStore(context: Context) {
 
     companion object {
         private const val MAGIC = 0x4D574D46
-        private const val VERSION = 2
+        private const val VERSION = 3
         private const val MAX_FILE_BYTES = 4L * 1024L * 1024L
     }
 }

@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Mic
@@ -78,12 +80,12 @@ fun TestLabScreen(onBack: () -> Unit) {
         }
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).padding(20.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text("Offline DTW validation", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "This screen tests the same positive/negative template detector used by Spiritual Practice alarms. It is isolated from session counting and cannot dismiss or change an alarm.",
+                "This screen tests the same offline voice-template detector used by Spiritual Practice alarms. It is isolated from session counting and cannot dismiss or change an alarm.",
                 style = MaterialTheme.typography.bodyMedium
             )
             OutlinedTextField(
@@ -98,9 +100,9 @@ fun TestLabScreen(onBack: () -> Unit) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Enrollment profile", style = MaterialTheme.typography.titleMedium)
-                    Text(if (profileReady) "Positive and negative samples available" else "Profile missing or needs re-enrollment")
-                    Text("Minimum enrollment: 6 positive samples + 6 negative samples.", style = MaterialTheme.typography.bodySmall)
-                    Text("Second-speaker false-count validation must still be performed on the physical phone.", style = MaterialTheme.typography.bodySmall)
+                    Text(if (profileReady) "Your voice profile is ready" else "Profile missing or needs re-enrollment")
+                    Text("Minimum enrollment: 6 samples of your voice. Second-speaker samples are not required.", style = MaterialTheme.typography.bodySmall)
+                    Text("This profile is trained from your voice. Other speakers are not guaranteed to match reliably.", style = MaterialTheme.typography.bodySmall)
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -111,8 +113,8 @@ fun TestLabScreen(onBack: () -> Unit) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Live DTW results", style = MaterialTheme.typography.titleMedium)
                     Text("Test matches: $count", style = MaterialTheme.typography.headlineMedium)
-                    Text("Positive score: $lastScore")
-                    Text("Negative score: $lastNegativeScore")
+                    Text("Voice-match score: $lastScore")
+                    if (lastNegativeScore != "—") Text("Optional rejection score: $lastNegativeScore")
                     Text(status)
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (running) {
@@ -136,7 +138,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                                 job = scope.launch {
                                     try {
                                         val profile = withContext(Dispatchers.IO) { store.load(practiceId.trim()) }
-                                            ?: throw IllegalStateException("No valid positive/negative profile. Re-enroll this practice.")
+                                            ?: throw IllegalStateException("No valid voice profile. Record at least 6 samples in Spiritual Practices.")
                                         status = "Listening with local DTW. Speak only the enrolled phrase."
                                         VoiceTemplateMicrophonePipeline(context).listen(
                                             profile = profile,
@@ -145,7 +147,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                                                     count += 1
                                                     lastScore = "%.4f".format(java.util.Locale.ROOT, match.score)
                                                     lastNegativeScore = "%.4f".format(java.util.Locale.ROOT, match.negativeScore)
-                                                    status = "Positive template matched; negative set rejected this segment."
+                                                    status = "Your enrolled voice pattern matched the phrase."
                                                 }
                                             }
                                         )

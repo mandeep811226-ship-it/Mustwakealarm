@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.weight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
@@ -41,9 +42,9 @@ fun VoiceEnrollmentDialog(
     val scope = rememberCoroutineScope()
     val store = remember { VoiceTemplateStore(context) }
     var positiveSamples by remember { mutableStateOf<List<List<FloatArray>>>(emptyList()) }
-    var negativeSamples by remember { mutableStateOf<List<List<FloatArray>>>(emptyList()) }
+    
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Record at least 6 positive samples of your own voice and 6 samples of a second person saying the SAME target phrase.") }
+    var status by remember { mutableStateOf("Record at least 6 samples of your own voice saying the complete phrase. Second-speaker samples are not required.") }
     var error by remember { mutableStateOf<String?>(null) }
     var permissionGranted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
@@ -77,10 +78,10 @@ fun VoiceEnrollmentDialog(
 
     fun recordSample(isNegative: Boolean) {
         if (!permissionGranted) { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO); return }
-        if (busy || (isNegative && negativeSamples.size >= 20) || (!isNegative && positiveSamples.size >= 20)) return
+        if (busy || isNegative || positiveSamples.size >= 20) return
         busy = true
         error = null
-        status = if (isNegative) "Ask a second person to say the exact same target phrase for this 3-second sample. This is essential for rejecting another speaker." else "Say the complete target phrase once, clearly."
+        status = "Say the complete target phrase once, clearly. Keep the phone at a consistent distance."
         scope.launch {
             try {
                 val pcm = capture()
@@ -88,13 +89,8 @@ fun VoiceEnrollmentDialog(
                 check(rms in 0.003..0.35) { "Sample is too quiet or clipped. Adjust distance and retry." }
                 val features = withContext(Dispatchers.Default) { VoiceMfcc.extract(pcm) }
                 check(features.size in 8..400) { "No stable speech features found. Record again." }
-                if (isNegative) {
-                    negativeSamples = negativeSamples + listOf(features)
-                    status = "Negative sample ${negativeSamples.size} recorded."
-                } else {
-                    positiveSamples = positiveSamples + listOf(features)
-                    status = "Positive sample ${positiveSamples.size} recorded."
-                }
+                positiveSamples = positiveSamples + listOf(features)
+                status = "Voice sample ${positiveSamples.size} recorded."
             } catch (e: Throwable) {
                 error = e.message ?: "Recording failed."
                 status = "Recording failed. Retry."
@@ -111,60 +107,38 @@ fun VoiceEnrollmentDialog(
                 Text("Your voice: ${positiveSamples.size}/20 (minimum 6)", style = MaterialTheme.typography.titleSmall)
                 LinearProgressIndicator(progress = { (positiveSamples.size / 20f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { recordSample(false) }, enabled = !busy && positiveSamples.size < 20) { Text("Record my phrase") }
+                    Button(onClick = { recordSample(false) }, modifier = Modifier.weight(1f), enabled = !busy && positiveSamples.size < 20 { Text("Record my phrase") }
                     OutlinedButton(onClick = { positiveSamples = positiveSamples.dropLast(1) }, enabled = !busy && positiveSamples.isNotEmpty()) { Text("Undo") }
                 }
-                Text("Second speaker (same phrase): ${negativeSamples.size}/20 (minimum 6)", style = MaterialTheme.typography.titleSmall)
-                LinearProgressIndicator(progress = { (negativeSamples.size / 20f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { recordSample(true) }, enabled = !busy && negativeSamples.size < 20) { Text("Record second speaker") }
-                    OutlinedButton(onClick = { negativeSamples = negativeSamples.dropLast(1) }, enabled = !busy && negativeSamples.isNotEmpty()) { Text("Undo") }
-                }
+                Text("Only your voice samples are required. If recognition is inconsistent, record a fresh profile in a quiet room.", style = MaterialTheme.typography.bodySmall)
                 if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 Text(status, style = MaterialTheme.typography.bodySmall)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
         confirmButton = {
-            Button(enabled = !busy && positiveSamples.size >= 6 && negativeSamples.size >= 6, onClick = {
+            Button(enabled = !busy && positiveSamples.size >= 6, onClick = {
                 busy = true
                 error = null
                 scope.launch {
                     try {
-                        val calibration = withContext(Dispatchers.Default) {
-                            fun worstLeaveOneOut(samples: List<List<FloatArray>>): Double {
-                                var worst = 0.0
-                                for (i in samples.indices) {
-                                    val others = samples.filterIndexed { index, _ -> index != i }
-                                    val score = SubsequenceDtwMatcher(others, threshold = 2.0).score(samples[i]).score
-                                    worst = maxOf(worst, score)
-                                }
-                                return worst
+                        val positiveThreshold = withContext(Dispatchers.Default) {
+                            var worst = 0.0
+                            for (i in positiveSamples.indices) {
+                                val others = positiveSamples.filterIndexed { index, _ -> index != i }
+                                val score = SubsequenceDtwMatcher(others, threshold = 2.0).score(positiveSamples[i]).score
+                                worst = maxOf(worst, score)
                             }
-                            val positiveSelf = worstLeaveOneOut(positiveSamples)
-                            val negativeSelf = worstLeaveOneOut(negativeSamples)
-                            val negativeToPositive = negativeSamples.minOf { sample ->
-                                SubsequenceDtwMatcher(positiveSamples, threshold = 2.0).score(sample).score
-                            }
-                            val positiveToNegative = positiveSamples.minOf { sample ->
-                                SubsequenceDtwMatcher(negativeSamples, threshold = 2.0).score(sample).score
-                            }
-                            doubleArrayOf(positiveSelf, negativeSelf, negativeToPositive, positiveToNegative)
+                            (worst * 1.35).coerceAtLeast(0.015)
                         }
-                        val positiveThreshold = (calibration[0] * 1.35).coerceAtLeast(0.015)
-                        val negativeThreshold = (calibration[1] * 1.35).coerceAtLeast(0.015)
-                        check(calibration[2].isFinite() && calibration[2] > positiveThreshold * 1.8 &&
-                            calibration[3].isFinite() && calibration[3] > negativeThreshold * 1.8) {
-                            "The two speakers are not sufficiently separated. Re-record both voices in a quieter room; profile was not saved."
-                        }
-                        store.save(VoiceTemplateStore.Profile(practiceId, positiveThreshold, positiveSamples, negativeThreshold, negativeSamples))
-                        status = "Positive and negative voice profile saved."
+                        store.save(VoiceTemplateStore.Profile(practiceId, positiveThreshold, positiveSamples, positiveThreshold * 2.0, emptyList()))
+                        status = "Your voice profile saved."
                         onSaved()
                     } catch (e: Throwable) {
                         error = e.message ?: "Could not save voice profile."
                     } finally { busy = false }
                 }
-            }) { Text("Validate and save profile") }
+            }) { Text("Validate and save my voice") }
         },
         dismissButton = { OutlinedButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") } }
     )
