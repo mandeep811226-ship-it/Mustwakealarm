@@ -222,7 +222,7 @@ fun VoiceEnrollmentDialog(
                     details = "practice_id=" + practiceId +
                         "; sample_count=" + saved.templates.size +
                         "; threshold=" + String.format(Locale.ROOT, "%.6f", saved.threshold) +
-                        "; format_version=6"
+                        "; format_version=7"
                 )
                 status = "Your voice profile is saved and verified on this device."
                 onSaved()
