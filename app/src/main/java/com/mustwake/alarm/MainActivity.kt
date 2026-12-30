@@ -33,6 +33,7 @@ import com.mustwake.alarm.ui.screens.HomeScreen
 import com.mustwake.alarm.ui.screens.PermissionSetupScreen
 import com.mustwake.alarm.ui.screens.SpiritualPracticesScreen
 import com.mustwake.alarm.ui.screens.AIResearchScreen
+import com.mustwake.alarm.ui.screens.GroqSettingsScreen
 import com.mustwake.alarm.ui.screens.checkAllAlarmPermissions
 import com.mustwake.alarm.ui.theme.MustWakeAlarmTheme
 import com.mustwake.alarm.ui.theme.MustWakeThemeMode
