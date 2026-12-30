@@ -66,6 +66,7 @@ Java_com_mustwake_alarm_spiritual_recognition_WhisperNativeBridge_transcribeNati
     params.print_timestamps = false;
     params.print_special = false;
     params.language = language.empty() ? "auto" : language.c_str();
+    whisper_reset_timings(ctx);
     const auto inferenceStarted = std::chrono::steady_clock::now();
     const int rc = whisper_full(ctx, params, samples.data(), static_cast<int>(samples.size()));
     const auto inferenceElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - inferenceStarted).count();
@@ -115,14 +116,18 @@ Java_com_mustwake_alarm_spiritual_recognition_WhisperNativeBridge_getLastMetrics
         }
     }
 
+    const whisper_timings *timings = whisper_get_timings(ctx);
     const jfloat values[] = {
         static_cast<jfloat>(count),
         count > 0 ? static_cast<jfloat>(noSpeechTotal / count) : -1.0f,
         tokenCount > 0 ? static_cast<jfloat>(tokenTotal / tokenCount) : -1.0f,
-        tokenCount > 0 ? minTokenProbability : -1.0f
+        tokenCount > 0 ? minTokenProbability : -1.0f,
+        timings ? timings->encode_ms : -1.0f,
+        timings ? timings->decode_ms : -1.0f,
+        timings ? timings->sample_ms : -1.0f
     };
-    jfloatArray result = env->NewFloatArray(4);
-    if (result != nullptr) env->SetFloatArrayRegion(result, 0, 4, values);
+    jfloatArray result = env->NewFloatArray(7);
+    if (result != nullptr) env->SetFloatArrayRegion(result, 0, 7, values);
     return result;
 }
 
