@@ -27,6 +27,7 @@ import androidx.work.*
 import com.mustwake.alarm.research.ResearchSecrets
 import com.mustwake.alarm.research.ResearchFiles
 import com.mustwake.alarm.research.AIResearchWorker
+import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -124,11 +125,14 @@ fun AIResearchScreen(onBack: () -> Unit) {
     val gptModel = "nvidia/nemotron-3.5-lightning:free"
     val gemModel = "gemini-3.5-flash-lite"
     var providerStatus by remember { mutableStateOf(context.getSharedPreferences("mustwake_research_ui", android.content.Context.MODE_PRIVATE).getString("provider_status", "Providers not tested yet") ?: "Providers not tested yet") }
-    var prompt by remember { mutableStateOf("Audit the MustWake repository for alarm reliability, recognition correctness, security, privacy, background execution, CI failures and regressions. Cite exact files and evidence.") }
+    var prompt by remember { mutableStateOf("VOICE RECOGNITION ONLY. Audit the speech/audio recognition pipeline using attached session diagnostics and relevant source files. Focus on microphone capture lifecycle, PCM framing and segmentation, VAD, Whisper model loading/inference, language tags, exact-phrase validation, false accepts/rejects, silence handling, latency, resource use, cancellation, lifecycle interruptions and privacy. Correlate event timestamps and state transitions. Use exact file paths and event IDs. Ignore unrelated app features. Never request or infer raw audio or transcript content. Return at most 8 prioritized evidence-backed findings and a minimal test plan.") }
     var status by remember { mutableStateOf(ResearchFiles.status(context)) }
     var busy by remember { mutableStateOf(false) }
     var reports by remember { mutableStateOf(ResearchFiles.reports(context)) }
     var md by remember { mutableStateOf("") }
+    val sessionPrefs = remember { context.getSharedPreferences("mustwake_voice_audit", android.content.Context.MODE_PRIVATE) }
+    var sessionStart by remember { mutableStateOf(sessionPrefs.getLong("started_at", 0L)) }
+    var sessionActive by remember { mutableStateOf(sessionStart > 0L) }
     var pdf by remember { mutableStateOf<File?>(null) }
     val mdLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
         if (uri != null) runCatching { context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(md) } }
@@ -211,13 +215,28 @@ fun AIResearchScreen(onBack: () -> Unit) {
                     item { OutlinedTextField(prompt, { prompt = it }, Modifier.fillMaxWidth(), label = { Text("Research instructions") }, minLines = 5) }
                     item { Text("Reads a bounded source sample and recent CI evidence. Configured providers review independently; research is kept concise to reduce wait time.", style = MaterialTheme.typography.bodySmall) }
                     item {
-                        Button(enabled = !busy && github.isNotBlank() && (openAi.isNotBlank() || gemini.isNotBlank()), onClick = {
-                            ResearchSecrets.put(context, "openrouter", openAi); ResearchSecrets.put(context, "gemini", gemini); ResearchSecrets.put(context, "github", github)
-                            val input = workDataOf("owner" to owner, "repo" to repo, "prompt" to prompt, "openrouter_model" to gptModel, "gemini_model" to gemModel)
-                            val request = OneTimeWorkRequestBuilder<AIResearchWorker>().setInputData(input).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS).build()
-                            WorkManager.getInstance(context).enqueueUniqueWork("mustwake_repository_audit", ExistingWorkPolicy.KEEP, request)
-                            status = "Queued. Research continues when you leave this screen."
-                        }) { Icon(Icons.Default.PlayArrow, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Start background research") }
+                        Text("VOICE RECOGNITION TEST SESSION", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        Text(if (sessionActive) "Recording diagnostic events since " + Date(sessionStart).toString() else "Start a session, then test alarms and Test Lab. Events are saved locally while you navigate.")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(enabled = !busy && !sessionActive, onClick = {
+                                val now = System.currentTimeMillis()
+                                sessionPrefs.edit().putLong("started_at", now).apply()
+                                sessionStart = now; sessionActive = true
+                                MustWakeDiagnostics.record(context, category = "voice_audit", event = "voice_audit_session_started", details = "Speech recognition audit session started")
+                                status = "Voice audit recording. Test alarms and Test Lab, then return here."
+                            }) { Text("Start voice audit") }
+                            Button(enabled = !busy && sessionActive && github.isNotBlank() && (openAi.isNotBlank() || gemini.isNotBlank()), onClick = {
+                                val started = sessionStart
+                                sessionPrefs.edit().remove("started_at").apply()
+                                sessionActive = false; sessionStart = 0L
+                                MustWakeDiagnostics.record(context, category = "voice_audit", event = "voice_audit_session_finished", details = "Speech recognition audit session finished")
+                                ResearchSecrets.put(context, "openrouter", openAi); ResearchSecrets.put(context, "gemini", gemini); ResearchSecrets.put(context, "github", github)
+                                val input = workDataOf("owner" to owner, "repo" to repo, "prompt" to prompt, "openrouter_model" to gptModel, "gemini_model" to gemModel, "voice_session_start" to started)
+                                val request = OneTimeWorkRequestBuilder<AIResearchWorker>().setInputData(input).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS).build()
+                                WorkManager.getInstance(context).enqueueUniqueWork("mustwake_voice_audit_" + started, ExistingWorkPolicy.KEEP, request)
+                                status = "Voice audit queued. Session diagnostics are being analysed."
+                            }) { Text("Finish & analyse") }
+                        }
                     }
                     item { Text("Status: " + status) }
                 }
