@@ -15,36 +15,49 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlin.math.sqrt
 
-/** Dedicated microphone owner for trained-template detection. Never run beside Whisper capture. */
+data class VoiceMicrophoneStats(
+    val rmsLevel: Double,
+    val totalSamplesCaptured: Long,
+    val audioActivityWindows: Long,
+    val featureFramesCaptured: Long,
+    val utterancesEvaluated: Long
+)
+
+/** Dedicated microphone owner for trained-template detection. */
 class VoiceTemplateMicrophonePipeline(private val context: Context) {
     suspend fun listen(
         profile: VoiceTemplateStore.Profile,
         onMatch: (StreamingVoiceTemplateDetector.Detection) -> Unit,
-        onLevel: (Double) -> Unit = {}
+        onLevel: (Double) -> Unit = {},
+        onStats: (VoiceMicrophoneStats) -> Unit = {},
+        onUtteranceEvaluated: (VoiceUtteranceEvaluation) -> Unit = {}
     ): Nothing = withContext(Dispatchers.IO) {
         check(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             "Microphone permission is required."
         }
         val rate = VoiceMfcc.SAMPLE_RATE
         val minBytes = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        check(minBytes > 0) { "Microphone configuration is unavailable." }
+        check(minBytes > 0) { "Microphone configuration is unavailable at 16 kHz mono." }
         val recorder = AudioRecord(
-            MediaRecorder.AudioSource.VOICE_RECOGNITION, rate,
-            AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            rate,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
             maxOf(minBytes, rate * 2)
         )
-        check(recorder.state == AudioRecord.STATE_INITIALIZED) {
+        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
             recorder.release()
-            "Microphone initialization failed."
+            throw IllegalStateException("Microphone initialization failed.")
         }
+
         val detector = StreamingVoiceTemplateDetector(profile)
-        // Best-effort hardware DSP helps separate the user's voice from alarm playback.
-        // Some devices do not expose these effects; the detector still runs without them.
-        val echoCanceler = if (AcousticEchoCanceler.isAvailable()) runCatching { AcousticEchoCanceler.create(recorder.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
-        val noiseSuppressor = if (NoiseSuppressor.isAvailable()) runCatching { NoiseSuppressor.create(recorder.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
+        val echoCanceler = if (AcousticEchoCanceler.isAvailable()) {
+            runCatching { AcousticEchoCanceler.create(recorder.audioSessionId)?.apply { enabled = true } }.getOrNull()
+        } else null
+        val noiseSuppressor = if (NoiseSuppressor.isAvailable()) {
+            runCatching { NoiseSuppressor.create(recorder.audioSessionId)?.apply { enabled = true } }.getOrNull()
+        } else null
         val readBuffer = ShortArray(320)
-        // A circular 25 ms window with a 10 ms hop. The old implementation shifted
-        // a single sample at a time but left a 5 ms stale gap in each window.
         val ring = ShortArray(400)
         var writeIndex = 0
         var samplesSeen = 0L
@@ -52,12 +65,19 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
         val orderedFrame = ShortArray(400)
         val utteranceFeatures = ArrayList<FloatArray>(256)
         var silenceFrames = 0
+        var activityWindows = 0L
+        var featureFrames = 0L
+        var evaluatedSegments = 0L
+        var lastStatsAt = 0L
+
         try {
             recorder.startRecording()
-            check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Microphone did not start." }
+            check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                "Android did not enter microphone recording state."
+            }
             while (currentCoroutineContext().isActive) {
                 val read = recorder.read(readBuffer, 0, readBuffer.size)
-                check(read > 0) { "Microphone read failed ($read)." }
+                check(read > 0) { "Microphone read failed with AudioRecord error " + read + "." }
                 var energy = 0.0
                 for (i in 0 until read) {
                     val sample = readBuffer[i]
@@ -72,25 +92,54 @@ class VoiceTemplateMicrophonePipeline(private val context: Context) {
                         val feature = VoiceMfcc.extract(orderedFrame).lastOrNull()
                         if (feature != null) {
                             utteranceFeatures += feature
+                            featureFrames++
                             silenceFrames = 0
                             if (utteranceFeatures.size >= 600) {
-                                detector.detectUtterance(utteranceFeatures)?.let(onMatch)
+                                val evaluation = detector.evaluateUtterance(utteranceFeatures)
+                                evaluatedSegments++
+                                onUtteranceEvaluated(evaluation)
+                                if (evaluation.accepted) {
+                                    onMatch(StreamingVoiceTemplateDetector.Detection(
+                                        evaluation.positiveScore, evaluation.negativeScore, evaluation.templateIndex, featureFrames
+                                    ))
+                                }
                                 utteranceFeatures.clear()
                             }
                         } else if (utteranceFeatures.isNotEmpty()) {
                             silenceFrames++
-                            // 250 ms of low-energy audio closes one phrase segment.
                             if (silenceFrames >= 25) {
-                                detector.detectUtterance(utteranceFeatures)?.let(onMatch)
+                                val evaluation = detector.evaluateUtterance(utteranceFeatures)
+                                evaluatedSegments++
+                                onUtteranceEvaluated(evaluation)
+                                if (evaluation.accepted) {
+                                    onMatch(StreamingVoiceTemplateDetector.Detection(
+                                        evaluation.positiveScore, evaluation.negativeScore, evaluation.templateIndex, featureFrames
+                                    ))
+                                }
                                 utteranceFeatures.clear()
                                 silenceFrames = 0
                             }
                         }
                     }
                 }
-                onLevel(sqrt(energy / read) / 32768.0)
+                val level = sqrt(energy / read) / 32768.0
+                if (level >= 0.0035) activityWindows++
+                onLevel(level)
+                val now = System.nanoTime()
+                if (now - lastStatsAt >= 150_000_000L) {
+                    lastStatsAt = now
+                    onStats(
+                        VoiceMicrophoneStats(
+                            rmsLevel = level,
+                            totalSamplesCaptured = samplesSeen,
+                            audioActivityWindows = activityWindows,
+                            featureFramesCaptured = featureFrames,
+                            utterancesEvaluated = evaluatedSegments
+                        )
+                    )
+                }
             }
-            error("Microphone capture stopped.")
+            error("Microphone capture stopped unexpectedly.")
         } finally {
             runCatching { recorder.stop() }
             runCatching { echoCanceler?.release() }

@@ -138,17 +138,17 @@ class SubsequenceDtwMatcher(
     private val maxWarpRatio: Double = 2.0
 ) {
     init {
-        require(templates.isNotEmpty() && templates.all { it.size >= 5 })
-        require(threshold > 0.0 && threshold.isFinite())
-        require(maxWarpRatio in 1.0..3.0)
-        require(templates.all { t -> t.all { it.isNotEmpty() && it.all(Float::isFinite) } })
+        require(templates.isNotEmpty() && templates.all { it.size >= 5 }) { "DTW needs at least one template with 5 or more feature frames." }
+        require(threshold > 0.0 && threshold.isFinite()) { "DTW threshold must be finite and greater than zero." }
+        require(maxWarpRatio in 1.0..3.0) { "DTW duration tolerance must be between 1x and 3x." }
+        require(templates.all { t -> t.all { it.size == t.first().size && it.isNotEmpty() && it.all(Float::isFinite) } }) { "DTW template frames contain inconsistent dimensions or non-finite values." }
         require(templates.map { it.first().size }.distinct().size == 1) { "Template feature dimensions must match." }
     }
 
     data class Match(val accepted: Boolean, val score: Double, val templateIndex: Int)
 
     fun score(stream: List<FloatArray>): Match {
-        require(stream.all { it.isNotEmpty() && it.all(Float::isFinite) })
+        require(stream.all { it.isNotEmpty() && it.size == templates.first().first().size && it.all(Float::isFinite) }) { "DTW input frames contain invalid dimensions or non-finite values." }
         if (stream.isEmpty()) return Match(false, Double.POSITIVE_INFINITY, -1)
         var best = Double.POSITIVE_INFINITY
         var bestIndex = -1

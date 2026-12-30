@@ -19,12 +19,12 @@ class VoiceTemplateStore(context: Context) {
     )
 
     fun save(profile: Profile) {
-        require(profile.practiceId.isNotBlank())
-        require(profile.threshold > 0.0 && profile.threshold.isFinite())
-        require(profile.negativeThreshold > profile.threshold && profile.negativeThreshold.isFinite())
+        require(profile.practiceId.isNotBlank()) { "Practice ID is blank. Select a saved spiritual practice and retry." }
+        require(profile.threshold > 0.0 && profile.threshold.isFinite()) { "Calculated positive voice threshold is invalid: " + profile.threshold }
+        require(profile.negativeThreshold > profile.threshold && profile.negativeThreshold.isFinite()) { "Calculated optional negative threshold is invalid." }
         require(profile.templates.size in 6..20) { "Enrollment requires 6–20 positive samples." }
         require(profile.negativeTemplates.size in 0..20) { "Enrollment allows 0–20 optional negative samples." }
-        require((profile.templates + profile.negativeTemplates).all { it.size in 5..1_000 })
+        require((profile.templates + profile.negativeTemplates).all { it.size in 5..1_000 }) { "A saved recording has too few or too many MFCC frames. Re-record the sample." }
         val target = fileFor(profile.practiceId)
         val temp = File(root, target.name + ".tmp")
         DataOutputStream(temp.outputStream().buffered()).use { out ->
@@ -70,7 +70,7 @@ class VoiceTemplateStore(context: Context) {
         templates.forEach { template ->
             out.writeInt(template.size)
             template.forEach { frame ->
-                require(frame.size == 13 && frame.all(Float::isFinite))
+                require(frame.size == 13 && frame.all(Float::isFinite)) { "A voice feature frame is corrupt or has an unexpected dimension. Profile was not saved." }
                 frame.forEach(out::writeFloat)
             }
         }
@@ -78,10 +78,10 @@ class VoiceTemplateStore(context: Context) {
 
     private fun readTemplates(input: DataInputStream, allowEmpty: Boolean = false): List<List<FloatArray>> {
         val count = input.readInt()
-        require(count in (if (allowEmpty) 0..20 else 6..20))
+        require(count in (if (allowEmpty) 0..20 else 6..20)) { "Voice profile contains an invalid sample count: " + count }
         return List(count) {
             val frames = input.readInt()
-            require(frames in 5..1_000)
+            require(frames in 5..1_000) { "Voice profile sample has an invalid frame count: " + frames }
             List(frames) { FloatArray(13) { input.readFloat().also { v -> require(v.isFinite()) } } }
         }
     }
