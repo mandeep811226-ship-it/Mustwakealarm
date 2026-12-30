@@ -227,14 +227,14 @@ fun AIResearchScreen(onBack: () -> Unit) {
                             }) { Text("Start voice audit") }
                             Button(enabled = !busy && sessionActive && github.isNotBlank() && (openAi.isNotBlank() || gemini.isNotBlank()), onClick = {
                                 val started = sessionStart
-                                sessionPrefs.edit().remove("started_at").apply()
-                                sessionActive = false; sessionStart = 0L
-                                MustWakeDiagnostics.record(context, category = "voice_audit", event = "voice_audit_session_finished", details = "Speech recognition audit session finished")
+                                sessionPrefs.edit().putBoolean("finish_requested", true).putLong("finish_requested_at", System.currentTimeMillis()).apply()
+                                sessionActive = false
+                                MustWakeDiagnostics.record(context, category = "voice_audit", event = "voice_audit_session_finished", details = "Analysis requested; local session retained until reports are safely written")
                                 ResearchSecrets.put(context, "openrouter", openAi); ResearchSecrets.put(context, "gemini", gemini); ResearchSecrets.put(context, "github", github)
                                 val input = workDataOf("owner" to owner, "repo" to repo, "prompt" to prompt, "openrouter_model" to gptModel, "gemini_model" to gemModel, "voice_session_start" to started)
                                 val request = OneTimeWorkRequestBuilder<AIResearchWorker>().setInputData(input).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS).build()
                                 WorkManager.getInstance(context).enqueueUniqueWork("mustwake_voice_audit_" + started, ExistingWorkPolicy.KEEP, request)
-                                status = "Voice audit queued. Session diagnostics are being analysed."
+                                status = "Session retained locally. Analysis queued; you can safely leave the app."
                             }) { Text("Finish & analyse") }
                         }
                     }
@@ -248,7 +248,7 @@ fun AIResearchScreen(onBack: () -> Unit) {
                         }
                         Text(status, style = MaterialTheme.typography.bodySmall)
                     }
-                    if (reports.isEmpty()) item { Text("No completed reports yet. Failed runs are not saved.") }
+                    if (reports.isEmpty()) item { Text("No reports yet. Active or interrupted voice sessions remain saved and can be recovered by reopening Research.") }
                     items(reports, key = { it.name }) { file ->
                         Card {
                             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
