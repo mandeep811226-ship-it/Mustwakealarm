@@ -23,6 +23,8 @@ import com.mustwake.alarm.spiritual.data.SpiritualPracticeDao
 import com.mustwake.alarm.spiritual.data.SpiritualPracticeEntity
 import com.mustwake.alarm.spiritual.recognition.VoiceTemplateStore
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -33,6 +35,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val voiceTemplateStore = remember { VoiceTemplateStore(context) }
     var voiceProfileUiRevision by remember { mutableIntStateOf(0) }
+    var trainedProfileIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val now = remember { System.currentTimeMillis() }
     LaunchedEffect(Unit) {
         dao.migrateCustomPracticesToVoiceOnly(System.currentTimeMillis())
@@ -62,6 +65,11 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
             }
         }
     }
+    LaunchedEffect(savedPractices, voiceProfileUiRevision) {
+        trainedProfileIds = withContext(Dispatchers.IO) {
+            savedPractices.filter { voiceTemplateStore.isTrained(it.id) }.map { it.id }.toSet()
+        }
+    }
     var enrollingPractice by remember { mutableStateOf<SpiritualPracticeEntity?>(null) }
     var showEditor by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<SpiritualPracticeEntity?>(null) }
@@ -81,7 +89,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
         language = item?.languageTag ?: "pa"
         targetMode = item?.targetMode ?: "COUNT"
         repetitionTarget = (item?.repetitionTarget ?: 108).toString()
-        durationMinutes = ((item?.durationMillis ?: 600_000L) / 60_000L).toString()
+        durationMinutes = ((item?.durationMillis ?: 600_000L) / 60_000L).coerceIn(1L, 1_440L).toString()
         countVisible = item?.countVisible ?: true
         audioUri = item?.audioUri
         audioMode = item?.audioMode ?: "NONE"
@@ -110,7 +118,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                         Text(practice.name, style = MaterialTheme.typography.titleMedium)
                         Text(practice.displayText, style = MaterialTheme.typography.headlineSmall)
                         Text("Built-in practice • Voice recognition only", style = MaterialTheme.typography.bodySmall)
-                        val builtInVoiceTrained = remember(practice.id, voiceProfileUiRevision) { voiceTemplateStore.isTrained(practice.id) }
+                        val builtInVoiceTrained = practice.id in trainedProfileIds
                         Text(if (builtInVoiceTrained) "Voice trained" else "Voice not trained", style = MaterialTheme.typography.labelMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = { enrollingPractice = practice }) { Text(if (builtInVoiceTrained) "Retrain voice" else "Record my voice") }
@@ -129,7 +137,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
             items(savedPractices.filter { it.origin == "USER_CREATED" }, key = { it.id }) { custom ->
                 Card(shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val customVoiceTrained = remember(custom.id, voiceProfileUiRevision) { voiceTemplateStore.isTrained(custom.id) }
+                        val customVoiceTrained = custom.id in trainedProfileIds
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column(Modifier.weight(1f)) {
                                 Text(custom.name, style = MaterialTheme.typography.titleMedium)
@@ -202,7 +210,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                         OutlinedTextField(repetitionTarget, { repetitionTarget = it.filter(Char::isDigit) }, label = { Text("Repetition target") }, singleLine = true)
                     }
                     if (targetMode != "COUNT") {
-                        OutlinedTextField(durationMinutes, { durationMinutes = it.filter(Char::isDigit) }, label = { Text("Duration in minutes") }, singleLine = true)
+                        OutlinedTextField(durationMinutes, { durationMinutes = it.filter(Char::isDigit).take(4) }, label = { Text("Duration in minutes") }, supportingText = { Text("Enter 1–1440 minutes.") }, singleLine = true)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Show repetition count")
@@ -218,7 +226,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton(enabled = name.isNotBlank() && mantra.isNotBlank() && language.isNotBlank() && (targetMode == "DURATION" || (repetitionTarget.toIntOrNull() ?: 0) > 0) && (targetMode == "COUNT" || (durationMinutes.toLongOrNull() ?: 0L) > 0L), onClick = {
+                TextButton(enabled = name.isNotBlank() && mantra.isNotBlank() && language.isNotBlank() && (targetMode == "DURATION" || (repetitionTarget.toIntOrNull() ?: 0) > 0) && (targetMode == "COUNT" || (durationMinutes.toLongOrNull() ?: 0L) in 1L..1_440L), onClick = {
                     val timestamp = System.currentTimeMillis()
                     val previous = editing
                     val phraseChanged = previous != null && previous.displayText.trim() != mantra.trim()
@@ -228,7 +236,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                         name = name.trim(), displayText = mantra.trim(), languageTag = language.trim(),
                         origin = previous?.origin ?: "USER_CREATED", countingMode = "VOICE",
                         targetMode = targetMode, repetitionTarget = if (targetMode == "DURATION") null else repetitionTarget.toIntOrNull(),
-                        durationMillis = if (targetMode == "COUNT") null else (durationMinutes.toLongOrNull() ?: 10L) * 60_000L,
+                        durationMillis = if (targetMode == "COUNT") null else (durationMinutes.toLongOrNull() ?: 10L).coerceIn(1L, 1_440L) * 60_000L,
                         recognitionProfileId = previous?.recognitionProfileId ?: "custom-phrase",
                         voiceRecognitionValidated = if (phraseChanged) false else (previous?.voiceRecognitionValidated ?: false), countVisible = countVisible,
                         audioMode = audioMode, audioUri = audioUri,

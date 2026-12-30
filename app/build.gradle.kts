@@ -26,6 +26,7 @@ android {
         targetSdk = 36
         versionCode = 2
         versionName = "1.1"
+        buildConfigField("String", "GIT_COMMIT", "\"${System.getenv("GITHUB_SHA") ?: "local"}\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         externalNativeBuild { cmake { cppFlags += listOf("-std=c++17", "-O2") } }
@@ -64,7 +65,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
     packaging {
         resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }

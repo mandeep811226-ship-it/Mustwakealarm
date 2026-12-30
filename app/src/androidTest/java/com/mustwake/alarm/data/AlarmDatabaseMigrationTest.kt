@@ -136,6 +136,19 @@ class AlarmDatabaseMigrationTest {
             assertEquals(1, migrated.spiritualPracticeDao().acceptDetectedRepetition(
                 flowSession.sessionId, 1_798_452_001_000L, firstDeadline + 15_000L, 1_798_452_000_750L
             ))
+            val rollbackSession = flowSession.copy(sessionId = "start-ack-rollback-session", state = "CREATED", acceptedRepetitions = 2, updatedAtMillis = 1_798_452_020_000L)
+            migrated.spiritualPracticeDao().saveSession(rollbackSession)
+            val rollbackAt = rollbackSession.updatedAtMillis
+            assertEquals(1, migrated.spiritualPracticeDao().beginListeningSession(rollbackSession.sessionId, rollbackAt + 15_000L, rollbackAt))
+            assertEquals(1, migrated.spiritualPracticeDao().rollbackBeginListening(
+                rollbackSession.sessionId, rollbackSession.state, rollbackSession.noDetectionDeadlineAtMillis,
+                rollbackSession.alarmRingingForNoDetection, rollbackSession.acceptedRepetitions, rollbackAt, rollbackAt + 1L
+            ))
+            val rolledBack = migrated.spiritualPracticeDao().getSession(rollbackSession.sessionId)
+            assertEquals("CREATED", rolledBack?.state)
+            assertEquals(null, rolledBack?.noDetectionDeadlineAtMillis)
+            assertEquals(2, rolledBack?.acceptedRepetitions)
+
             val afterFirstPhrase = migrated.spiritualPracticeDao().getSession(flowSession.sessionId)
             assertEquals(4, afterFirstPhrase?.acceptedRepetitions)
             val expiredAt = firstDeadline + 15_001L

@@ -2,11 +2,14 @@ package com.mustwake.alarm.diagnostics
 
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import com.mustwake.alarm.data.AlarmDatabase
 import com.mustwake.alarm.data.DiagnosticEventEntity
+import com.mustwake.alarm.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -32,6 +35,7 @@ object MustWakeDiagnostics {
     private val writesSinceTrim = AtomicInteger(0)
     private val writeMutex = Mutex()
     private val eventSequence = java.util.concurrent.atomic.AtomicLong(0L)
+    private val pendingWrites = java.util.concurrent.atomic.AtomicInteger(0)
 
     fun record(
         context: Context,
@@ -53,28 +57,33 @@ object MustWakeDiagnostics {
             "WARN" -> Log.w(TAG, "$safeCategory/$safeEvent: $safeDetails")
             else -> Log.i(TAG, "$safeCategory/$safeEvent: $safeDetails")
         }
+        pendingWrites.incrementAndGet()
         scope.launch {
-            writeMutex.withLock {
-                runCatching {
-                val dao = AlarmDatabase.getDatabase(context.applicationContext).diagnosticEventDao()
-                dao.insert(
-                    DiagnosticEventEntity(
-                        timestampMillis = timestampMillis,
-                        level = safeLevel,
-                        category = safeCategory,
-                        event = safeEvent,
-                        details = safeDetails,
-                        alarmId = alarmId,
-                        occurrenceId = occurrenceId
-                    )
-                )
-                if (writesSinceTrim.incrementAndGet() >= 20) {
-                    writesSinceTrim.set(0)
-                    val cutoff = System.currentTimeMillis() - RETENTION_DAYS * 24L * 60L * 60L * 1000L
-                    dao.deleteOlderThan(cutoff)
-                    dao.keepNewest(MAX_EVENTS)
+            try {
+                writeMutex.withLock {
+                    runCatching {
+                        val dao = AlarmDatabase.getDatabase(context.applicationContext).diagnosticEventDao()
+                        dao.insert(
+                            DiagnosticEventEntity(
+                                timestampMillis = timestampMillis,
+                                level = safeLevel,
+                                category = safeCategory,
+                                event = safeEvent,
+                                details = safeDetails,
+                                alarmId = alarmId,
+                                occurrenceId = occurrenceId
+                            )
+                        )
+                        if (writesSinceTrim.incrementAndGet() >= 20) {
+                            writesSinceTrim.set(0)
+                            val cutoff = System.currentTimeMillis() - RETENTION_DAYS * 24L * 60L * 60L * 1000L
+                            dao.deleteOlderThan(cutoff)
+                            dao.keepNewest(MAX_EVENTS)
+                        }
+                    }.onFailure { Log.e(TAG, "Could not persist diagnostic event", it) }
                 }
-                }.onFailure { Log.e(TAG, "Could not persist diagnostic event", it) }
+            } finally {
+                pendingWrites.decrementAndGet()
             }
         }
     }
@@ -106,6 +115,7 @@ object MustWakeDiagnostics {
      * This is user-initiated only; it never uploads data itself.
      */
     suspend fun exportJsonLines(context: Context, days: Long = EXPORT_DAYS): String {
+        awaitPendingWrites()
         val dao = AlarmDatabase.getDatabase(context.applicationContext).diagnosticEventDao()
         val boundedDays = days.coerceIn(1L, RETENTION_DAYS)
         val since = System.currentTimeMillis() - boundedDays * 24L * 60L * 60L * 1000L
@@ -125,7 +135,7 @@ object MustWakeDiagnostics {
                     .put("event_id", "diagnostic-${row.id}")
                     .put("timestamp_utc", Instant.ofEpochMilli(row.timestampMillis).toString())
                     .put("app_version", appVersion)
-                    .put("git_commit", JSONObject.NULL)
+                    .put("git_commit", BuildConfig.GIT_COMMIT)
                     .put("feature", category)
                     .put("category", category)
                     .put("event", row.event)
@@ -148,6 +158,7 @@ object MustWakeDiagnostics {
     }
 
     suspend fun exportJsonLinesSince(context: Context, sinceMillis: Long): String {
+        awaitPendingWrites()
         val dao = AlarmDatabase.getDatabase(context.applicationContext).diagnosticEventDao()
         val rows = dao.getSince(sinceMillis, MAX_EVENTS).asReversed()
         val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
@@ -162,6 +173,7 @@ object MustWakeDiagnostics {
                     .put("event_id", "diagnostic-" + row.id)
                     .put("timestamp_utc", Instant.ofEpochMilli(row.timestampMillis).toString())
                     .put("app_version", packageInfo.versionName ?: "unknown")
+                    .put("git_commit", BuildConfig.GIT_COMMIT)
                     .put("feature", category)
                     .put("category", category)
                     .put("event", row.event)
@@ -178,9 +190,18 @@ object MustWakeDiagnostics {
         }
     }
 
+    private suspend fun awaitPendingWrites() {
+        val deadline = SystemClock.elapsedRealtime() + 5_000L
+        while (pendingWrites.get() > 0 && SystemClock.elapsedRealtime() < deadline) delay(10L)
+        if (pendingWrites.get() > 0) {
+            Log.w(TAG, "Diagnostic export continuing with ${pendingWrites.get()} writes still pending after 5 seconds")
+        }
+    }
+
     internal fun normalizeCategory(raw: String): String {
         val value = raw.lowercase(Locale.ROOT)
         return when {
+            "voice" in value || "simran" in value -> "voice_recognition"
             "transcri" in value -> "transcription"
             "vad" in value || "segment" in value -> "segmentation"
             "audio" in value || "microphone" in value || "whisper" in value -> "audio_capture"
@@ -198,6 +219,7 @@ object MustWakeDiagnostics {
     }
 
     suspend fun exportText(context: Context, days: Long = EXPORT_DAYS): String {
+        awaitPendingWrites()
         val dao = AlarmDatabase.getDatabase(context.applicationContext).diagnosticEventDao()
         val since = System.currentTimeMillis() - days.coerceIn(1L, RETENTION_DAYS) * 24L * 60L * 60L * 1000L
         // Fetch newest-first with a hard SQL limit, then reverse for chronological
@@ -207,12 +229,13 @@ object MustWakeDiagnostics {
         return buildString {
             val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
             appendLine("MustWake diagnostic report")
-            appendLine("Format: MustWake-Events-v2")
+            appendLine("Format: MustWake-Events-v3")
             appendLine("Generated: ${formatter.format(Date())}")
             appendLine("Window: last ${days.coerceIn(1L, RETENTION_DAYS)} days")
             appendLine("Records: ${rows.size}")
             appendLine("Storage cap: $MAX_EVENTS records; retention: $RETENTION_DAYS days")
             appendLine("App: ${context.packageName} version=${packageInfo.versionName ?: "unknown"} (${packageInfo.versionCode})")
+            appendLine("Git commit: ${BuildConfig.GIT_COMMIT}")
             appendLine("Android: SDK ${Build.VERSION.SDK_INT}; release=${Build.VERSION.RELEASE}")
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("Timezone: ${java.util.TimeZone.getDefault().id}")

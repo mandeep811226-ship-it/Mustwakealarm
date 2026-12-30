@@ -44,6 +44,21 @@ class AlarmRuntimeRecoveryTest {
         DirectBootScheduleStore.remove(context, id)
         assertFalse(prefs.getStringSet("alarm_ids", emptySet()).orEmpty().contains(id.toString()))
         assertFalse(prefs.contains("alarm_${id}_next"))
+        assertFalse(prefs.contains("alarm_${id}_fired_once"))
+    }
+
+    @Test
+    fun directBootOneTimeFireIsRetainedForUnlockReconciliation() {
+        val id = 987_324
+        val prefs = context.createDeviceProtectedStorageContext().getSharedPreferences("mustwake_direct_boot_schedule", Context.MODE_PRIVATE)
+        DirectBootScheduleStore.remove(context, id)
+        DirectBootScheduleStore.save(context, AlarmEntity(id = id, hour = 7, minute = 15, repeatDays = "", isEnabled = true), System.currentTimeMillis() + 60_000L)
+        DirectBootScheduleStore.advanceAfterFire(context, id)
+        assertTrue(prefs.getBoolean("alarm_${id}_fired_once", false))
+        assertEquals(0L, prefs.getLong("alarm_${id}_next", -1L))
+        assertEquals(listOf(id), DirectBootScheduleStore.firedOneTimeAlarmIds(context))
+        DirectBootScheduleStore.remove(context, id)
+        assertFalse(prefs.getBoolean("alarm_${id}_fired_once", false))
     }
 
     @Test
@@ -53,14 +68,17 @@ class AlarmRuntimeRecoveryTest {
 
         val first = PendingAlarmQueue.Item(987_322, 1_900_000_000_001L, AlarmRingingService.ACTION_START_ALARM)
         val second = PendingAlarmQueue.Item(987_323, 1_900_000_000_002L, AlarmRingingService.ACTION_START_BACKUP_ALARM)
+        val spiritual = PendingAlarmQueue.Item(987_324, 1_900_000_000_003L, AlarmRingingService.ACTION_SPIRITUAL_NO_DETECTION_RERING, "session-rering")
         assertEquals(true, PendingAlarmQueue.enqueue(context, first))
         assertFalse(PendingAlarmQueue.enqueue(context, first))
         assertEquals(true, PendingAlarmQueue.enqueue(context, second))
+        assertEquals(true, PendingAlarmQueue.enqueue(context, spiritual))
         PendingAlarmQueue.removeAlarm(context, first.alarmId)
 
         val next = PendingAlarmQueue.dequeue(context)
         assertNotNull(next)
         assertEquals(second, next)
+        assertEquals(spiritual, PendingAlarmQueue.dequeue(context))
         assertNull(PendingAlarmQueue.dequeue(context))
         prefs.edit().clear().commit()
     }

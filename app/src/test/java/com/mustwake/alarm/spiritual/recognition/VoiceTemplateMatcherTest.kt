@@ -48,24 +48,17 @@ class VoiceTemplateMatcherTest {
         } catch (_: IllegalArgumentException) { }
     }
     @Test
-    fun detectorAcceptsPositiveEnrollmentAndRejectsNegativeSpeaker() {
+    fun phraseMatcherDoesNotApplyLegacySpeakerNegativeTemplates() {
         fun feature(index: Int) = FloatArray(13) { if (it == index % 13) 1f else 0f }
-        val positive = (0 until 12).map { feature(it) }
-        val negative = (0 until 12).map { feature(12) }
+        val phrase = (0 until 12).map { feature(it) }
+        val legacyNegative = (0 until 12).map { feature(12) }
         val profile = VoiceTemplateStore.Profile(
-            practiceId = "test",
-            threshold = 0.01,
-            templates = listOf(positive),
-            negativeThreshold = 0.01,
-            negativeTemplates = listOf(negative)
+            practiceId = "test", threshold = 0.01, templates = listOf(phrase),
+            negativeThreshold = 0.02, negativeTemplates = listOf(legacyNegative)
         )
-        val ownDetector = StreamingVoiceTemplateDetector(profile)
-        val ownResult = ownDetector.detectUtterance(positive + listOf(feature(4), feature(6), feature(8)))
-        assertTrue("Expected enrolled speaker to be accepted", ownResult != null)
-
-        val otherDetector = StreamingVoiceTemplateDetector(profile)
-        val otherResult = otherDetector.detectUtterance(negative + listOf(feature(2), feature(3), feature(7)))
-        assertTrue("Second-speaker negative sample must never be counted", otherResult == null)
+        val result = StreamingVoiceTemplateDetector(profile).detectUtterance(phrase + listOf(feature(4), feature(6), feature(8)))
+        assertTrue("Phrase matching must work without speaker verification", result != null)
+        assertTrue("Negative speaker score must be unused", result?.negativeScore?.isInfinite() == true)
     }
 
     @Test
@@ -97,11 +90,32 @@ class VoiceTemplateMatcherTest {
 
 
     @Test
+    fun phraseDetectorUsesShortDeterministicDebounce() {
+        fun feature(index: Int) = FloatArray(13) { if (it == index % 13) 1f else 0f }
+        val phrase = (0 until 14).map { feature(it) }
+        var now = 1_000L
+        val profile = VoiceTemplateStore.Profile("debounce", 0.02, listOf(phrase), 0.04, emptyList())
+        val detector = StreamingVoiceTemplateDetector(profile, minimumMatchGapMillis = 350L, clockMillis = { now })
+        assertTrue(detector.evaluateUtterance(phrase).accepted)
+        now += 200L
+        assertFalse(detector.evaluateUtterance(phrase).accepted)
+        now += 200L
+        assertTrue(detector.evaluateUtterance(phrase).accepted)
+    }
+
+    @Test
+    fun slowPhraseTempoRemainsWithinDefaultDurationWarpPolicy() {
+        val phrase = (0 until 16).map { i -> FloatArray(13) { d -> if (d == i % 13) 1f else 0f } }
+        val slowPhrase = phrase.flatMap { listOf(it.copyOf(), it.copyOf()) }
+        assertTrue(SubsequenceDtwMatcher(listOf(phrase), threshold = 0.02).score(slowPhrase).accepted)
+    }
+
+    @Test
     fun voiceActivityGateUsesHysteresisAndIgnoresSilence() {
         assertFalse(VoiceActivityGate.isActive(0.001, false))
         assertTrue(VoiceActivityGate.isActive(0.005, false))
         assertTrue(VoiceActivityGate.isActive(0.003, true))
-        assertFalse(VoiceActivityGate.isActive(0.003, false))
+        assertTrue(VoiceActivityGate.isActive(0.003, false))
         assertFalse(VoiceActivityGate.isActive(Double.NaN, true))
     }
 
