@@ -33,6 +33,10 @@ class StreamingVoiceTemplateDetector(
         val last = lastMatchFrame * frameMillis
         if (now - last < maxOf(minimumMatchGapMillis, templateFrames * frameMillis * 0.65)) return null
         lastMatchFrame = framesSeen
+        // Consume the matched window. Keeping it in the rolling buffer would
+        // allow the same spoken repetition to be emitted again after debounce.
+        history.forEach { it.fill(0) }
+        history.clear()
         return Detection(result.score, result.templateIndex, framesSeen)
     }
 
