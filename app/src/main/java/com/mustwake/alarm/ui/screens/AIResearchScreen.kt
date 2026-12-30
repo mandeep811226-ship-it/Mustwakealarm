@@ -55,7 +55,7 @@ private object ResearchApi {
         } finally { c.disconnect() }
     }
     fun openAiModels(key: String): List<String> {
-        val a = JSONObject(get("https://api.openai.com/v1/models", key)).optJSONArray("data") ?: JSONArray()
+        val a = JSONObject(get("https://api.openrouter.com/v1/models", key)).optJSONArray("data") ?: JSONArray()
         return (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("id")?.takeIf { id -> id.isNotBlank() } }.sorted()
     }
     fun geminiModels(key: String): List<String> {
@@ -67,8 +67,8 @@ private object ResearchApi {
         }.sorted()
     }
     fun testOpenAi(key: String, model: String): String {
-        val req = JSONObject().put("model", model).put("input", "Reply with exactly: OpenAI connection test successful.")
-        val j = JSONObject(get("https://api.openai.com/v1/responses", key, body = req.toString()))
+        val req = JSONObject().put("model", model).put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "Reply with exactly: OpenRouter connection test successful.")))
+        val j = JSONObject(get("https://api.openrouter.com/v1/responses", key, body = req.toString()))
         val out = j.optJSONArray("output") ?: JSONArray()
         return (0 until out.length()).mapNotNull { i ->
             val a = out.optJSONObject(i)?.optJSONArray("content") ?: return@mapNotNull null
@@ -119,7 +119,7 @@ fun AIResearchScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var tab by remember { mutableIntStateOf(0) }
-    var openAi by remember { mutableStateOf(ResearchSecrets.get(context, "openai")) }
+    var openAi by remember { mutableStateOf(ResearchSecrets.get(context, "openrouter")) }
     var gemini by remember { mutableStateOf(ResearchSecrets.get(context, "gemini")) }
     var github by remember { mutableStateOf(ResearchSecrets.get(context, "github")) }
     val owner = "mandeep811226-ship-it"
@@ -162,14 +162,14 @@ fun AIResearchScreen(onBack: () -> Unit) {
             when (tab) {
                 0 -> LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item {
-                        Text("OPENAI GPT", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                        OutlinedTextField(openAi, { openAi = it }, Modifier.fillMaxWidth(), label = { Text("OpenAI API key (sk-…)") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                        Text("OPENROUTER GPT", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(openAi, { openAi = it }, Modifier.fillMaxWidth(), label = { Text("OpenRouter API key (sk-or-…)") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
                         OutlinedTextField(gptModel, { gptModel = it }, Modifier.fillMaxWidth(), label = { Text("Model ID") }, singleLine = true)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(enabled = !busy && openAi.isNotBlank(), onClick = { ResearchSecrets.put(context, "openai", openAi); launch { status = "Loading OpenAI models…"; gptModels = withContext(Dispatchers.IO) { ResearchApi.openAiModels(openAi) }; if (gptModel !in gptModels) gptModel = gptModels.firstOrNull { it.contains("gpt") } ?: gptModels.firstOrNull().orEmpty(); status = "Loaded " + gptModels.size + " OpenAI models." } }) { Text("Load models") }
-                            Button(enabled = !busy && openAi.isNotBlank() && gptModel.isNotBlank(), onClick = { ResearchSecrets.put(context, "openai", openAi); launch { status = "Testing real GPT generation…"; val out = withContext(Dispatchers.IO) { ResearchApi.testOpenAi(openAi, gptModel) }; status = "GPT test passed: " + out.take(120) } }) { Text("Test generation") }
+                            Button(enabled = !busy && openAi.isNotBlank(), onClick = { ResearchSecrets.put(context, "openrouter", openAi); launch { status = "Loading OpenRouter models…"; gptModels = withContext(Dispatchers.IO) { ResearchApi.openAiModels(openAi) }; if (gptModel !in gptModels) gptModel = gptModels.firstOrNull { it.contains("gpt") } ?: gptModels.firstOrNull().orEmpty(); status = "Loaded " + gptModels.size + " OpenRouter models." } }) { Text("Load models") }
+                            Button(enabled = !busy && openAi.isNotBlank() && gptModel.isNotBlank(), onClick = { ResearchSecrets.put(context, "openrouter", openAi); launch { status = "Testing real GPT generation…"; val out = withContext(Dispatchers.IO) { ResearchApi.testOpenAi(openAi, gptModel) }; status = "GPT test passed: " + out.take(120) } }) { Text("Test generation") }
                         }
-                        TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://platform.openai.com/api-keys"))) }) { Text("Create API key") }
+                        TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://platform.openrouter.com/api-keys"))) }) { Text("Create API key") }
                     }
                     item {
                         HorizontalDivider()
@@ -204,8 +204,8 @@ fun AIResearchScreen(onBack: () -> Unit) {
                     item { Text("Reads repository source, recent commits and workflow runs. If both APIs are configured, both models review independently and GPT cross-checks the results.", style = MaterialTheme.typography.bodySmall) }
                     item {
                         Button(enabled = !busy && github.isNotBlank() && (openAi.isNotBlank() || gemini.isNotBlank()), onClick = {
-                            ResearchSecrets.put(context, "openai", openAi); ResearchSecrets.put(context, "gemini", gemini); ResearchSecrets.put(context, "github", github)
-                            val input = workDataOf("owner" to owner, "repo" to repo, "prompt" to prompt, "openai_model" to gptModel, "gemini_model" to gemModel)
+                            ResearchSecrets.put(context, "openrouter", openAi); ResearchSecrets.put(context, "gemini", gemini); ResearchSecrets.put(context, "github", github)
+                            val input = workDataOf("owner" to owner, "repo" to repo, "prompt" to prompt, "openrouter_model" to gptModel, "gemini_model" to gemModel)
                             val request = OneTimeWorkRequestBuilder<AIResearchWorker>().setInputData(input).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS).build()
                             WorkManager.getInstance(context).enqueueUniqueWork("mustwake_repository_audit", ExistingWorkPolicy.KEEP, request)
                             status = "Queued. Research continues when you leave this screen."
