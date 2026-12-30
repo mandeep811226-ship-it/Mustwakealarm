@@ -18,7 +18,6 @@ val releaseSigningConfigured = !releaseKeystorePath.isNullOrBlank() &&
 android {
     namespace = "com.mustwake.alarm"
     compileSdk = 36
-
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
@@ -27,11 +26,10 @@ android {
         targetSdk = 36
         versionCode = 2
         versionName = "1.1"
-
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        vectorDrawables {
-            useSupportLibrary = true
-        }
+        vectorDrawables { useSupportLibrary = true }
+        externalNativeBuild { cmake { cppFlags += listOf("-std=c++17", "-O2") } }
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     signingConfigs {
@@ -47,7 +45,9 @@ android {
 
     buildTypes {
         getByName("debug") {
-            ndk { abiFilters += "x86_64" }
+            // Instrumentation emulator uses x86_64; do not package multiple ABIs
+            // into the debug test APK and trigger split-install handling in UTP.
+            ndk { abiFilters.clear(); abiFilters += "x86_64" }
         }
         release {
             signingConfig = if (releaseSigningConfigured) signingConfigs.getByName("release") else null
@@ -63,34 +63,16 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
-    buildFeatures {
-        compose = true
-    }
-
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true }
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
-    defaultConfig {
-        externalNativeBuild { cmake { cppFlags += listOf("-std=c++17", "-O2") } }
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
-    }
     packaging {
-        resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1}"
-        }
+        resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     }
-
-    testOptions {
-        unitTests.isIncludeAndroidResources = true
-    }
+    testOptions { unitTests.isIncludeAndroidResources = true }
 }
 
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
-}
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
@@ -98,27 +80,19 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
-
-    // Jetpack Compose
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
-
-    // Media3 Audio Engine
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-session:1.5.1")
-
-    // Room Database
     val roomVersion = "2.6.1"
     implementation("androidx.room:room-runtime:$roomVersion")
     implementation("androidx.room:room-ktx:$roomVersion")
     ksp("androidx.room:room-compiler:$roomVersion")
     kspAndroidTest("androidx.room:room-compiler:$roomVersion")
-
-    // Test foundation
     testImplementation("junit:junit:4.13.2")
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("androidx.room:room-testing:$roomVersion")
