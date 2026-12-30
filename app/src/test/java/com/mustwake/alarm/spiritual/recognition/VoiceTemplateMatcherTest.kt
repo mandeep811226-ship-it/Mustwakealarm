@@ -47,4 +47,33 @@ class VoiceTemplateMatcherTest {
             throw AssertionError("Expected short template to be rejected")
         } catch (_: IllegalArgumentException) { }
     }
+    @Test
+    fun detectorAcceptsPositiveEnrollmentAndRejectsNegativeSpeaker() {
+        fun feature(index: Int) = FloatArray(13) { if (it == index % 13) 1f else 0f }
+        val positive = (0 until 12).map { feature(it) }
+        val negative = (0 until 12).map { feature((it + 5) % 13) }
+        val profile = VoiceTemplateStore.Profile(
+            practiceId = "test",
+            threshold = 0.01,
+            templates = listOf(positive),
+            negativeThreshold = 0.01,
+            negativeTemplates = listOf(negative)
+        )
+        val ownDetector = StreamingVoiceTemplateDetector(profile)
+        val ownResult = (positive + listOf(feature(4), feature(6), feature(8))).mapNotNull { ownDetector.accept(it) }
+        assertTrue("Expected enrolled speaker to be accepted", ownResult.isNotEmpty())
+
+        val otherDetector = StreamingVoiceTemplateDetector(profile)
+        val otherResult = (negative + listOf(feature(2), feature(3), feature(7))).mapNotNull { otherDetector.accept(it) }
+        assertTrue("Second-speaker negative sample must never be counted", otherResult.isEmpty())
+    }
+
+    @Test
+    fun constrainedDtwRejectsCandidateThatIsTooShort() {
+        val template = (0 until 12).map { i -> floatArrayOf(i.toFloat(), 1f, 0f) }
+        val tooShort = (0 until 6).map { i -> template[i * 2] }
+        val result = SubsequenceDtwMatcher(listOf(template), threshold = 0.01, maxWarpRatio = 1.2).score(tooShort)
+        assertFalse("Duration-constrained DTW must reject an implausibly short phrase", result.accepted)
+    }
+
 }
