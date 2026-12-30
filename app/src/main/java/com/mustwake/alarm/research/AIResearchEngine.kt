@@ -99,8 +99,8 @@ private object ResearchHttp {
             return response
         } finally { c.disconnect() }
     }
-    fun openAiModels(key: String): List<String> {
-        val a = JSONObject(call("https://api.openai.com/v1/models", key)).optJSONArray("data") ?: JSONArray()
+    fun openRouterModels(key: String): List<String> {
+        val a = JSONObject(call("https://openrouter.ai/api/v1/models", key)).optJSONArray("data") ?: JSONArray()
         return (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("id")?.takeIf { id -> id.isNotBlank() } }.sorted()
     }
     fun geminiModels(key: String): List<String> {
@@ -111,16 +111,11 @@ private object ResearchHttp {
             if ((0 until methods.length()).any { methods.optString(it) == "generateContent" }) m.optString("name").removePrefix("models/") else null
         }.sorted()
     }
-    fun openAi(key: String, model: String, prompt: String): String {
-        val req = JSONObject().put("model", model).put("input", prompt)
-        val out = JSONObject(call("https://api.openai.com/v1/responses", key, "POST", req.toString()))
-        val items = out.optJSONArray("output") ?: JSONArray()
-        val texts = mutableListOf<String>()
-        for (i in 0 until items.length()) {
-            val parts = items.optJSONObject(i)?.optJSONArray("content") ?: continue
-            for (j in 0 until parts.length()) parts.optJSONObject(j)?.optString("text")?.takeIf { it.isNotBlank() }?.let(texts::add)
-        }
-        return texts.joinToString("\n").ifBlank { error("OpenAI returned no output text.") }
+    fun openRouter(key: String, model: String, prompt: String): String {
+        val req = JSONObject().put("model", model).put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
+        val out = JSONObject(call("https://openrouter.ai/api/v1/chat/completions", key, "POST", req.toString()))
+        return out.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content")?.takeIf { it.isNotBlank() }
+            ?: error("OpenRouter returned no output text.")
     }
     fun gemini(key: String, model: String, prompt: String): String {
         val req = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
@@ -204,10 +199,10 @@ class AIResearchWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val owner = inputData.getString("owner") ?: return Result.failure()
         val repo = inputData.getString("repo") ?: return Result.failure()
         val request = inputData.getString("prompt") ?: "Audit this repository."
-        val gptKey = ResearchSecrets.get(c, "openai")
+        val gptKey = ResearchSecrets.get(c, "openrouter")
         val gemKey = ResearchSecrets.get(c, "gemini")
         val ghKey = ResearchSecrets.get(c, "github")
-        val gptModel = inputData.getString("openai_model") ?: "gpt-6.2-sol"
+        val gptModel = inputData.getString("openrouter_model") ?: "gpt-6.2-sol"
         val gemModel = inputData.getString("gemini_model") ?: "gemini-3.8-flash"
         ResearchFiles.status(c, "Collecting GitHub repository evidence…")
         val evidence = withContext(Dispatchers.IO) { GitHubEvidence.collect(owner, repo, ghKey) { ResearchFiles.status(c, it) } }
@@ -215,8 +210,8 @@ class AIResearchWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val contextPrompt = "Audit actual repository " + owner + "/" + repo + ". Use only supplied evidence for implementation claims. Cite exact paths, commit SHAs and workflow run IDs. Separate verified facts, assumptions and unknowns. Do not recommend risky alarm changes without validating Android API contracts.\n\nUSER REQUEST:\n" + request + "\n\nUSER INITIAL RESEARCH (hypotheses to verify, not facts):\n" + seed + "\n\nREPOSITORY EVIDENCE:\n" + evidence
         val reviews = mutableListOf<Pair<String, String>>()
         if (gptKey.isNotBlank()) {
-            ResearchFiles.status(c, "OpenAI GPT independent review…")
-            reviews.add("OpenAI GPT" to withContext(Dispatchers.IO) { ResearchHttp.openAi(gptKey, gptModel, contextPrompt + "\n\nPerform an independent deep audit with severity, evidence references and prioritized fixes.") })
+            ResearchFiles.status(c, "OpenRouter GPT independent review…")
+            reviews.add("OpenRouter GPT" to withContext(Dispatchers.IO) { ResearchHttp.openRouter(gptKey, gptModel, contextPrompt + "\n\nPerform an independent deep audit with severity, evidence references and prioritized fixes.") })
         }
         if (gemKey.isNotBlank()) {
             ResearchFiles.status(c, "Gemini independent review…")
@@ -227,7 +222,7 @@ class AIResearchWorker(context: Context, params: WorkerParameters) : CoroutineWo
         if (reviews.size == 2) {
             ResearchFiles.status(c, "Cross-checking independent findings…")
             val compare = "Compare these reviews. Identify agreement, disagreement, unsupported assertions, contradictions and tests needed. Do not conceal uncertainty.\nGPT:\n" + reviews[0].second + "\nGEMINI:\n" + reviews[1].second + "\nEVIDENCE:\n" + evidence.take(40000)
-            cross = withContext(Dispatchers.IO) { ResearchHttp.openAi(gptKey, gptModel, compare) }
+            cross = withContext(Dispatchers.IO) { ResearchHttp.openRouter(gptKey, gptModel, compare) }
         }
         val report = buildString {
             append("# MustWake Repository Research Audit\n\n")
