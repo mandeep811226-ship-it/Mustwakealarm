@@ -146,7 +146,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                                                 scope.launch(Dispatchers.Main.immediate) {
                                                     count += 1
                                                     lastScore = "%.4f".format(java.util.Locale.ROOT, match.score)
-                                                    lastNegativeScore = "%.4f".format(java.util.Locale.ROOT, match.negativeScore)
+                                                    lastNegativeScore = if (match.negativeScore.isFinite()) "%.4f".format(java.util.Locale.ROOT, match.negativeScore) else "Not used (single-speaker profile)"
                                                     status = "Your enrolled voice pattern matched the phrase."
                                                 }
                                             }

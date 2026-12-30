@@ -76,9 +76,9 @@ fun VoiceEnrollmentDialog(
         }
     }
 
-    fun recordSample(isNegative: Boolean) {
+    fun recordSample() {
         if (!permissionGranted) { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO); return }
-        if (busy || isNegative || positiveSamples.size >= 20) return
+        if (busy || positiveSamples.size >= 20) return
         busy = true
         error = null
         status = "Say the complete target phrase once, clearly. Keep the phone at a consistent distance."
@@ -107,7 +107,7 @@ fun VoiceEnrollmentDialog(
                 Text("Your voice: ${positiveSamples.size}/20 (minimum 6)", style = MaterialTheme.typography.titleSmall)
                 LinearProgressIndicator(progress = { (positiveSamples.size / 20f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { recordSample(false) }, modifier = Modifier.weight(1f), enabled = !busy && positiveSamples.size < 20 { Text("Record my phrase") }
+                    Button(onClick = { recordSample() }, modifier = Modifier.weight(1f), enabled = !busy && positiveSamples.size < 20 { Text("Record my phrase") }
                     OutlinedButton(onClick = { positiveSamples = positiveSamples.dropLast(1) }, enabled = !busy && positiveSamples.isNotEmpty()) { Text("Undo") }
                 }
                 Text("Only your voice samples are required. If recognition is inconsistent, record a fresh profile in a quiet room.", style = MaterialTheme.typography.bodySmall)
@@ -129,7 +129,7 @@ fun VoiceEnrollmentDialog(
                                 val score = SubsequenceDtwMatcher(others, threshold = 2.0).score(positiveSamples[i]).score
                                 worst = maxOf(worst, score)
                             }
-                            (worst * 1.35).coerceAtLeast(0.015)
+                            run { check(worst.isFinite()) { "Samples are inconsistent. Record them again in a quiet room, speaking the full phrase each time." }; (worst * 1.35).coerceAtLeast(0.015) }
                         }
                         store.save(VoiceTemplateStore.Profile(practiceId, positiveThreshold, positiveSamples, positiveThreshold * 2.0, emptyList()))
                         status = "Your voice profile saved."
