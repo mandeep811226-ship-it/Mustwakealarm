@@ -48,8 +48,7 @@ class WhisperMicrophonePipeline(
         onTranscript: (String?) -> Unit,
         onListening: () -> Unit = {},
         onRecognitionState: (String) -> Unit = {},
-        onAudioLevel: (rms: Double, peak: Int, voicedFrames: Int, totalFrames: Int) -> Unit = { _, _, _, _ -> },
-        cloudTranscriber: (suspend (ShortArray) -> String?)? = null
+        onAudioLevel: (rms: Double, peak: Int, voicedFrames: Int, totalFrames: Int) -> Unit = { _, _, _, _ -> }
     ): Nothing = coroutineScope {
         val whisperLanguage = WhisperLanguageTag.toWhisperCode(languageTag)
         diagnostic("INFO", "whisper_language_validated", "language=$whisperLanguage")
@@ -62,7 +61,7 @@ class WhisperMicrophonePipeline(
         var nativeContext = 0L
         suspend fun ensureWhisperContext(): Long {
             if (nativeContext != 0L) return nativeContext
-            val path = modelPath ?: error("Whisper model is not downloaded. Groq transcription failed and offline fallback is unavailable.")
+            val path = modelPath ?: error("Whisper model is not downloaded. Offline transcription is unavailable until the model is installed.")
             val modelFile = File(path)
             check(modelFile.isFile && modelFile.canRead()) {
                 diagnostic("ERROR", "whisper_model_file_unavailable", "exists=${modelFile.exists()};is_file=${modelFile.isFile};readable=${modelFile.canRead()}")
@@ -286,44 +285,15 @@ class WhisperMicrophonePipeline(
         suspend fun transcribeAndDeliver(utterance: ShortArray) {
             try {
                 val startedAt = SystemClock.elapsedRealtime()
-                var transcript: String? = null
-                var provider = "Whisper"
-                if (cloudTranscriber != null) {
-                    try {
-                        onRecognitionState("Groq: sending captured audio securely for transcription…")
-                        diagnostic("INFO", "groq_transcription_started", "samples=${utterance.size};duration_ms=${utterance.size * 1000L / Pcm16UtteranceSegmenter.SAMPLE_RATE}")
-                        transcript = cloudTranscriber(utterance)
-                        if (!transcript.isNullOrBlank()) {
-                            provider = "Groq"
-                            diagnostic("INFO", "groq_transcription_completed", "transcript_present=true;transcript_length=${transcript.length};duration_ms=${SystemClock.elapsedRealtime() - startedAt}")
-                            onRecognitionState("Transcribed by Groq · validating exact phrase…")
-                        } else {
-                            diagnostic("WARN", "groq_transcription_empty", "fallback=Whisper")
-                            onRecognitionState("Groq returned no text · falling back to offline Whisper…")
-                        }
-                    } catch (error: kotlinx.coroutines.CancellationException) {
-                        throw error
-                    } catch (error: Throwable) {
-                        diagnostic("WARN", "groq_transcription_failed", "type=${error.javaClass.simpleName};fallback=Whisper")
-                        onRecognitionState("Groq failed (${error.message ?: error.javaClass.simpleName}) · falling back to offline Whisper…")
-                    }
-                } else {
-                    onRecognitionState("Groq not configured · using offline Whisper…")
-                    diagnostic("INFO", "groq_not_configured", "fallback=Whisper")
+                onRecognitionState("Whisper: transcribing on this device…")
+                diagnostic("INFO", "whisper_transcription_started", "mode=offline_only")
+                val (transcript, metrics) = withContext(NonCancellable + Dispatchers.Default) {
+                    val text = native.transcribeNative(ensureWhisperContext(), utterance, whisperLanguage)
+                    text to native.getLastMetricsNative(nativeContext)
                 }
-                if (transcript.isNullOrBlank()) {
-                    onRecognitionState("Whisper: transcribing on this device…")
-                    diagnostic("INFO", "whisper_transcription_started", "fallback_after_groq=${cloudTranscriber != null}")
-                    val (whisperText, metrics) = withContext(NonCancellable + Dispatchers.Default) {
-                        val text = native.transcribeNative(ensureWhisperContext(), utterance, whisperLanguage)
-                        text to native.getLastMetricsNative(nativeContext)
-                    }
-                    transcript = whisperText
-                    provider = "Whisper"
-                    diagnostic("INFO", "whisper_transcription_completed", "duration_ms=${SystemClock.elapsedRealtime() - startedAt};transcript_present=${!whisperText.isNullOrBlank()};transcript_length=${whisperText?.length ?: 0};segments=${metrics?.getOrNull(0)?.toInt() ?: -1};mean_no_speech_prob=${metrics?.getOrNull(1) ?: -1f};mean_token_prob=${metrics?.getOrNull(2) ?: -1f};min_token_prob=${metrics?.getOrNull(3) ?: -1f};encode_ms=${metrics?.getOrNull(4) ?: -1f};decode_ms=${metrics?.getOrNull(5) ?: -1f};sample_ms=${metrics?.getOrNull(6) ?: -1f}")
-                }
+                diagnostic("INFO", "whisper_transcription_completed", "duration_ms=${SystemClock.elapsedRealtime() - startedAt};transcript_present=${!transcript.isNullOrBlank()};transcript_length=${transcript?.length ?: 0};segments=${metrics?.getOrNull(0)?.toInt() ?: -1};mean_no_speech_prob=${metrics?.getOrNull(1) ?: -1f};mean_token_prob=${metrics?.getOrNull(2) ?: -1f};min_token_prob=${metrics?.getOrNull(3) ?: -1f};encode_ms=${metrics?.getOrNull(4) ?: -1f};decode_ms=${metrics?.getOrNull(5) ?: -1f};sample_ms=${metrics?.getOrNull(6) ?: -1f}")
                 withContext(NonCancellable) {
-                    onRecognitionState("Transcribed by $provider · checking the complete phrase")
+                    onRecognitionState("Transcribed on-device · checking the complete phrase")
                     onTranscript(transcript)
                 }
             } catch (error: Throwable) {

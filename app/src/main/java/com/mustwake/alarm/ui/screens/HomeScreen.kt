@@ -43,8 +43,6 @@ fun HomeScreen(
     onOpenDiagnosticsClick: () -> Unit,
     onOpenTestLabClick: () -> Unit,
     onOpenSpiritualPracticesClick: () -> Unit,
-    onOpenAIResearchClick: () -> Unit,
-    onOpenGroqSettingsClick: () -> Unit,
     onAddAlarmClick: () -> Unit,
     onEditAlarmClick: (AlarmEntity) -> Unit,
     onToggleAlarm: (AlarmEntity, Boolean) -> Unit,
@@ -124,16 +122,6 @@ fun HomeScreen(
                             text = { Text("Spiritual practices") },
                             leadingIcon = { Icon(Icons.Default.Spa, contentDescription = null) },
                             onClick = { showQuickMenu = false; onOpenSpiritualPracticesClick() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Groq API settings") },
-                            leadingIcon = { Icon(Icons.Default.RecordVoiceOver, contentDescription = null) },
-                            onClick = { showQuickMenu = false; onOpenGroqSettingsClick() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("AI Research") },
-                            leadingIcon = { Icon(Icons.Default.Psychology, contentDescription = null) },
-                            onClick = { showQuickMenu = false; onOpenAIResearchClick() }
                         )
                         DropdownMenuItem(
                             text = { Text("Test Lab") },

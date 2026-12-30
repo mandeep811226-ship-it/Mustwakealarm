@@ -32,18 +32,25 @@ import com.mustwake.alarm.ui.screens.EditAlarmScreen
 import com.mustwake.alarm.ui.screens.HomeScreen
 import com.mustwake.alarm.ui.screens.PermissionSetupScreen
 import com.mustwake.alarm.ui.screens.SpiritualPracticesScreen
-import com.mustwake.alarm.ui.screens.AIResearchScreen
-import com.mustwake.alarm.ui.screens.GroqSettingsScreen
 import com.mustwake.alarm.ui.screens.checkAllAlarmPermissions
 import com.mustwake.alarm.ui.theme.MustWakeAlarmTheme
 import com.mustwake.alarm.ui.theme.MustWakeThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.work.WorkManager
+import java.io.File
+import java.security.KeyStore
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        runCatching { WorkManager.getInstance(this).cancelAllWorkByTag("com.mustwake.alarm.research.AIResearchWorker") }
+        getSharedPreferences("mustwake_research_secrets", MODE_PRIVATE).edit().clear().apply()
+        getSharedPreferences("mustwake_groq", MODE_PRIVATE).edit().clear().apply()
+        getSharedPreferences("mustwake_research_ui", MODE_PRIVATE).edit().clear().apply()
+        runCatching { File(filesDir, "ai-research").deleteRecursively() }
+        runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null); if (containsAlias("mustwake_research_secrets_v2")) deleteEntry("mustwake_research_secrets_v2") } }
         val preferences = getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
         setContent {
             var themeMode by remember {
@@ -168,8 +175,6 @@ fun MustWakeAppContent(
     var showDiagnostics by remember { mutableStateOf(false) }
     var showTestLab by remember { mutableStateOf(false) }
     var showSpiritualPractices by remember { mutableStateOf(false) }
-    var showAIResearch by remember { mutableStateOf(false) }
-    var showGroqSettings by remember { mutableStateOf(false) }
     var editingAlarm by remember { mutableStateOf<AlarmEntity?>(null) }
     var isCreatingNew by remember { mutableStateOf(false) }
 
@@ -194,12 +199,6 @@ fun MustWakeAppContent(
                     isFirstLaunchOnboarding = false
                 }
             )
-        }
-        showAIResearch -> {
-            AIResearchScreen(onBack = { showAIResearch = false })
-        }
-        showGroqSettings -> {
-            GroqSettingsScreen(onBack = { showGroqSettings = false })
         }
         showSpiritualPractices -> {
             SpiritualPracticesScreen(
@@ -314,8 +313,6 @@ fun MustWakeAppContent(
                 onOpenDiagnosticsClick = { showDiagnostics = true },
                 onOpenTestLabClick = { showTestLab = true },
                 onOpenSpiritualPracticesClick = { showSpiritualPractices = true },
-                onOpenAIResearchClick = { showAIResearch = true },
-                onOpenGroqSettingsClick = { showGroqSettings = true },
                 onOpenPermissionsClick = {
                     isFirstLaunchOnboarding = false
                     showPermissionScreen = true
