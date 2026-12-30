@@ -29,15 +29,15 @@ class PracticeSessionManager(private val context: Context) {
         nowMillis: Long = System.currentTimeMillis()
     ): PracticeSessionEntity {
         require(timeoutSeconds in setOf(10, 15, 20))
-        val timeoutMillis = timeoutSeconds * 1_000L
         val session = PracticeSessionEntity(
             sessionId = UUID.randomUUID().toString(),
             alarmId = alarmId,
             occurrenceId = occurrenceId,
             practiceId = practiceId,
-            state = "LISTENING",
+            // Keep the alarm ringing until the user explicitly starts Jaap.
+            state = "CREATED",
             sessionStartedAtMillis = nowMillis,
-            noDetectionDeadlineAtMillis = nowMillis + timeoutMillis,
+            noDetectionDeadlineAtMillis = null,
             updatedAtMillis = nowMillis
         )
         dao.saveSession(session)
@@ -49,8 +49,31 @@ class PracticeSessionManager(private val context: Context) {
             alarmId = alarmId,
             occurrenceId = occurrenceId
         )
-        scheduleDeadline(session.sessionId, alarmId, session.noDetectionDeadlineAtMillis!!)
         return session
+    }
+
+    /**
+     * User-initiated transition into voice practice. The conditional DB update
+     * prevents duplicate taps or stale UI from silencing an unrelated alarm.
+     */
+    suspend fun beginListening(sessionId: String, timeoutSeconds: Int = 15, nowMillis: Long = System.currentTimeMillis()): Boolean {
+        require(timeoutSeconds in setOf(10, 15, 20))
+        val session = dao.getSession(sessionId) ?: return false
+        val deadline = nowMillis + timeoutSeconds * 1_000L
+        val changed = dao.beginListeningSession(sessionId, deadline, nowMillis)
+        if (changed != 1) return false
+        cancelDeadline(sessionId, session.alarmId)
+        scheduleDeadline(sessionId, session.alarmId, deadline)
+        notifyReringSilenced(session.alarmId)
+        MustWakeDiagnostics.record(
+            context = appContext,
+            category = "verification",
+            event = "practice_listening_started_by_user",
+            details = "timeout_seconds=$timeoutSeconds;accepted_repetitions_preserved=true",
+            alarmId = session.alarmId,
+            occurrenceId = session.occurrenceId
+        )
+        return true
     }
 
     suspend fun recordValidUtterance(sessionId: String, timeoutSeconds: Int = 15, nowMillis: Long = System.currentTimeMillis()): Boolean {
@@ -162,11 +185,7 @@ class PracticeSessionManager(private val context: Context) {
 
     suspend fun resume(sessionId: String, timeoutSeconds: Int = 15, nowMillis: Long = System.currentTimeMillis()) {
         require(timeoutSeconds in setOf(10, 15, 20))
-        val session = dao.getSession(sessionId) ?: return
-        val deadline = nowMillis + timeoutSeconds * 1_000L
-        dao.resumeSession(sessionId, "LISTENING", deadline, nowMillis)
-        // Re-arm from resume time; no progress field is modified.
-        scheduleDeadline(sessionId, session.alarmId, deadline)
+        beginListening(sessionId, timeoutSeconds, nowMillis)
     }
 
     suspend fun recoverDeadlines() {
