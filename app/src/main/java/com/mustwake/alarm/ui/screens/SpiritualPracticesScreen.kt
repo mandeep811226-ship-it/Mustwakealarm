@@ -120,7 +120,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
             item {
                 Card(
                     shape = RoundedCornerShape(26.dp),
-                    colors = CardDefaults.cardColors(containerColor = MustWakePalette.DeepTerracotta)
+                    colors = CardDefaults.cardColors(containerColor = MustWakePalette.HeroSurface)
                 ) {
                     Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text("YOUR DAILY RITUAL", color = MustWakePalette.SoftGold, style = MaterialTheme.typography.labelMedium)
