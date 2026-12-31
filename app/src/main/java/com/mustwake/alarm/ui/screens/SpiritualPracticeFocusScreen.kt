@@ -276,6 +276,11 @@ fun SpiritualPracticeFocusScreen(
             recognitionProvider = "AI4Bharat IndicConformer · Punjabi"
             return@LaunchedEffect
         }
+        if (!practice.languageTag.lowercase().startsWith("pa")) {
+            recognitionStatus = "This installed offline model currently supports Punjabi practices only."
+            recognitionProvider = "AI4Bharat IndicConformer · Punjabi"
+            return@LaunchedEffect
+        }
         if (!voiceTrained) {
             recognitionStatus = "Punjabi IndicConformer model is not ready. Wait for installation or tap Retry."
             return@LaunchedEffect
@@ -310,9 +315,14 @@ fun SpiritualPracticeFocusScreen(
                 },
                 onTranscript = { transcript ->
                     val profile = PhraseRecognitionProfile(
-                        id = "builtin.waheguru.pa",
-                        languageTag = "pa-IN",
-                        acceptedPhrases = setOf("ਵਾਹਿਗੁਰੂ", "ਵਾਹੇਗੁਰੂ", "ਵਾਹਿਗੁਰੂ ਜੀ", "waheguru", "wahe guru", "waheguru ji")
+                        id = practice.id,
+                        languageTag = practice.languageTag,
+                        acceptedPhrases = buildSet {
+                            add(practice.displayText)
+                            if (practice.id.contains("waheguru", ignoreCase = true) || practice.displayText.contains("waheguru", ignoreCase = true)) {
+                                addAll(setOf("ਵਾਹਿਗੁਰੂ", "ਵਾਹੇਗੁਰੂ", "ਵਾਹਿਗੁਰੂ ਜੀ", "waheguru", "wahe guru", "waheguru ji"))
+                            }
+                        }
                     )
                     val result = ExactPhraseValidator.validate(transcript, profile)
                     scope.launch(Dispatchers.Main.immediate) {
