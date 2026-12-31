@@ -47,6 +47,10 @@ object GamesProgressStore {
     private const val PREFERENCES = "mustwake_game_progress"
     private const val HISTORY_KEY = "history_v1"
     private const val TOTAL_ATTEMPTS_KEY = "total_attempts"
+    private const val TOTAL_COMPLETED_KEY = "total_completed"
+    private const val COMPLETED_GAMES_KEY = "completed_games"
+    private const val EXTREME_COMPLETED_KEY = "extreme_completed"
+    private const val PERFECT_STROOP_KEY = "perfect_stroop"
     private const val DAILY_DONE_KEY = "daily_done_date"
     private const val DAILY_STREAK_KEY = "daily_streak"
 
@@ -105,6 +109,19 @@ object GamesProgressStore {
             .putString(HISTORY_KEY, updated.toString())
             .putInt(TOTAL_ATTEMPTS_KEY, prefs.getInt(TOTAL_ATTEMPTS_KEY, 0) + 1)
 
+        if (completed) {
+            editor.putInt(TOTAL_COMPLETED_KEY, prefs.getInt(TOTAL_COMPLETED_KEY, 0) + 1)
+            val completedGames = (prefs.getStringSet(COMPLETED_GAMES_KEY, emptySet()) ?: emptySet()).toMutableSet()
+            completedGames.add(gameKey)
+            editor.putStringSet(COMPLETED_GAMES_KEY, completedGames)
+            if (difficulty.equals("Extreme", ignoreCase = true)) {
+                editor.putInt(EXTREME_COMPLETED_KEY, prefs.getInt(EXTREME_COMPLETED_KEY, 0) + 1)
+            }
+            if (gameKey == "stroop" && scoreValue >= 100) {
+                editor.putBoolean(PERFECT_STROOP_KEY, true)
+            }
+        }
+
         if (isDailyChallenge) {
             val today = challenge.dateKey
             val lastDone = prefs.getString(DAILY_DONE_KEY, null)
@@ -128,12 +145,15 @@ object GamesProgressStore {
         val yesterday = previousDateKey(nowMillis)
         val savedStreak = prefs.getInt(DAILY_STREAK_KEY, 0)
         val activeStreak = if (lastDone == today || lastDone == yesterday) savedStreak else 0
-        val completedRounds = history.count { it.completed }
-        val uniqueGames = history.filter { it.completed }.map { it.gameKey }.toSet()
-        val extremeRounds = history.count { it.completed && it.difficulty.equals("Extreme", true) }
-        val perfectStroop = history.any {
-            it.completed && it.gameKey == "stroop" && it.scoreValue >= 100
-        }
+        val completedRounds = prefs.getInt(TOTAL_COMPLETED_KEY, history.count { it.completed })
+        val uniqueGames = prefs.getStringSet(COMPLETED_GAMES_KEY, emptySet()) ?: emptySet()
+        val extremeRounds = prefs.getInt(EXTREME_COMPLETED_KEY, history.count {
+            it.completed && it.difficulty.equals("Extreme", true)
+        })
+        val perfectStroop = prefs.getBoolean(
+            PERFECT_STROOP_KEY,
+            history.any { it.completed && it.gameKey == "stroop" && it.scoreValue >= 100 }
+        )
         val achievements = listOf(
             GameAchievement("first_round", "First spark", "Complete your first game round.", completedRounds.coerceAtMost(1), 1, completedRounds >= 1),
             GameAchievement("explorer", "Curious mind", "Complete rounds in 3 different games.", uniqueGames.size.coerceAtMost(3), 3, uniqueGames.size >= 3),
