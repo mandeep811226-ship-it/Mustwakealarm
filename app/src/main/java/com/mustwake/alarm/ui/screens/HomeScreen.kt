@@ -115,13 +115,12 @@ fun HomeScreen(
         }
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(paddingValues),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 104.dp),
-            verticalArrangement = Arrangement.spacedBy(11.dp)
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 0.dp, bottom = 104.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                     Text(greeting, color = TextSecondary, style = MaterialTheme.typography.titleMedium)
-                    Text("A calmer start begins with a little preparation.", color = TextPrimary, style = MaterialTheme.typography.titleLarge)
                 }
             }
             item {
