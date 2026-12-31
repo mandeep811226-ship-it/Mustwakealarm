@@ -352,6 +352,7 @@ fun WakeAnalyticsScreen(onBack: () -> Unit) {
                 }
             }
         }
+    }
 }
 
 private data class ParsedWakeRow(
