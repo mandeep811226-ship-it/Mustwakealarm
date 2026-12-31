@@ -165,6 +165,32 @@ class PracticeSessionManager(private val context: Context) {
         nowMillis: Long = System.currentTimeMillis()
     ): Boolean = false
 
+    /**
+     * Releases a claimed no-detection re-ring only when the system could not
+     * dispatch its foreground service. A short new deadline retries delivery;
+     * repetition progress and the active session remain untouched.
+     */
+    suspend fun retryNoDetectionReringAfterDispatchFailure(
+        sessionId: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        val session = dao.getSession(sessionId) ?: return false
+        val retryAt = nowMillis + RERING_DISPATCH_RETRY_DELAY_MILLIS
+        val released = dao.releaseNoDetectionReringForRetry(sessionId, retryAt, nowMillis)
+        if (released != 1) return false
+        scheduleDeadline(sessionId, session.alarmId, retryAt)
+        MustWakeDiagnostics.record(
+            context = appContext,
+            level = "WARN",
+            category = "alarm",
+            event = "practice_no_detection_rering_retry_scheduled",
+            details = "retry_delay_ms=$RERING_DISPATCH_RETRY_DELAY_MILLIS;accepted_repetitions_preserved=true",
+            alarmId = session.alarmId,
+            occurrenceId = session.occurrenceId
+        )
+        return true
+    }
+
     suspend fun markNoDetectionRering(sessionId: String, nowMillis: Long = System.currentTimeMillis()): Boolean {
         val session = dao.getSession(sessionId) ?: return false
         val claimed = dao.claimNoDetectionRering(sessionId, nowMillis)
@@ -330,6 +356,7 @@ class PracticeSessionManager(private val context: Context) {
 
     companion object {
         private const val MAX_PAUSE_MILLIS = 60_000L
+        private const val RERING_DISPATCH_RETRY_DELAY_MILLIS = 5_000L
         private const val ALARM_SILENCE_ACK_TIMEOUT_MILLIS = 2_500L
         private const val MIN_ACCEPTED_UTTERANCE_GAP_MILLIS = 150L
         const val ACTION_NO_DETECTION_DEADLINE = "com.mustwake.alarm.spiritual.NO_DETECTION_DEADLINE"
