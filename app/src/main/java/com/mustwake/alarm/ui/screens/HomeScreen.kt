@@ -83,6 +83,10 @@ fun HomeScreen(
         }
     }
 
+    val landscapeAccent = MustWakePalette.HeroAccent
+    val landscapeOlive = MustWakePalette.Olive
+    val landscapeLeaves = MustWakePalette.PaleOlive
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -127,20 +131,20 @@ fun HomeScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(28.dp),
-                    colors = CardDefaults.cardColors(containerColor = MustWakePalette.DeepTerracotta)
+                    colors = CardDefaults.cardColors(containerColor = MustWakePalette.HeroSurface)
                 ) {
                     Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         Canvas(modifier = Modifier.fillMaxWidth().height(112.dp)) {
                             val w = size.width
                             val h = size.height
                             val sun = Offset(w * 0.72f, h * 0.39f)
-                            val rayColor = MustWakePalette.SoftGold.copy(alpha = 0.88f)
+                            val rayColor = landscapeAccent.copy(alpha = 0.88f)
 
                             drawCircle(
                                 brush = Brush.radialGradient(
                                     colors = listOf(
-                                        MustWakePalette.SoftGold.copy(alpha = 0.20f),
-                                        MustWakePalette.SoftGold.copy(alpha = 0.07f),
+                                        landscapeAccent.copy(alpha = 0.20f),
+                                        landscapeAccent.copy(alpha = 0.07f),
                                         Color.Transparent
                                     ),
                                     center = sun,
@@ -206,7 +210,7 @@ fun HomeScreen(
                                 lineTo(0f, h)
                                 close()
                             }
-                            drawPath(nearRidge, MustWakePalette.Olive)
+                            drawPath(nearRidge, landscapeOlive)
 
                             fun drawBird(center: Offset, span: Float) {
                                 val bird = Path().apply {
@@ -216,7 +220,7 @@ fun HomeScreen(
                                 }
                                 drawPath(
                                     path = bird,
-                                    color = MustWakePalette.SoftGold.copy(alpha = 0.92f),
+                                    color = landscapeAccent.copy(alpha = 0.92f),
                                     style = androidx.compose.ui.graphics.drawscope.Stroke(
                                         width = 1.8.dp.toPx(),
                                         cap = StrokeCap.Round
@@ -227,7 +231,7 @@ fun HomeScreen(
                             drawBird(Offset(w * 0.45f, h * 0.18f), 4.dp.toPx())
                             drawBird(Offset(w * 0.54f, h * 0.28f), 4.8.dp.toPx())
 
-                            val leaf = MustWakePalette.PaleOlive
+                            val leaf = landscapeLeaves
                             val leafHalfWidth = 5.5.dp.toPx()
                             fun drawLeaf(from: Offset, tip: Offset) {
                                 val dx = tip.x - from.x
@@ -257,8 +261,8 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(Icons.Default.Alarm, null, tint = MustWakePalette.SoftGold, modifier = Modifier.size(18.dp))
-                                Text("YOUR NEXT ALARM", color = MustWakePalette.SoftGold, style = MaterialTheme.typography.labelMedium)
+                                Icon(Icons.Default.Alarm, null, tint = MustWakePalette.HeroAccent, modifier = Modifier.size(18.dp))
+                                Text("YOUR NEXT ALARM", color = MustWakePalette.HeroAccent, style = MaterialTheme.typography.labelMedium)
                             }
                             Surface(color = Color.White.copy(alpha = 0.14f), shape = RoundedCornerShape(50)) {
                                 Row(
@@ -278,7 +282,7 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text("${enabledAlarmCount} active · ${alarms.size} total", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodyMedium)
-                            TextButton(onClick = onAddAlarmClick, colors = ButtonDefaults.textButtonColors(contentColor = MustWakePalette.SoftGold)) {
+                            TextButton(onClick = onAddAlarmClick, colors = ButtonDefaults.textButtonColors(contentColor = MustWakePalette.HeroAccent)) {
                                 Text("Add alarm")
                                 Icon(Icons.Default.ArrowForward, null, modifier = Modifier.padding(start = 4.dp).size(16.dp))
                             }
