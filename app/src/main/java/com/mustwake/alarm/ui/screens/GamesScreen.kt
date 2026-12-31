@@ -246,7 +246,7 @@ private fun GamesHubScreen(
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Box(
-                            Modifier.size(54.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.13f)),
+                            Modifier.size(54.dp).clip(CircleShape).background(MustWakePalette.HeroOnSurface.copy(alpha = 0.13f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(Icons.Default.SportsEsports, null, tint = MustWakePalette.SoftGold, modifier = Modifier.size(29.dp))
@@ -1054,7 +1054,7 @@ private fun ReactionRushScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
                         ReactionPhase.FINISHED -> "ROUND COMPLETE"
                         ReactionPhase.FAILED -> "FALSE START LIMIT"
                     },
-                    color = if (phase == ReactionPhase.FAILED) MustWakePalette.DeepTerracotta else Color.White,
+                    color = if (phase == ReactionPhase.FAILED) MustWakePalette.DeepTerracotta else MustWakePalette.HeroOnSurface,
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
@@ -1075,7 +1075,7 @@ private fun ReactionRushScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
                         ReactionPhase.FINISHED -> "Average: ${average ?: 0} ms"
                         ReactionPhase.FAILED -> "Too many early taps. Reset and try again."
                     },
-                    color = if (phase == ReactionPhase.FAILED) MustWakePalette.DeepTerracotta else Color.White.copy(alpha = 0.86f),
+                    color = if (phase == ReactionPhase.FAILED) MustWakePalette.DeepTerracotta else MustWakePalette.HeroOnSurface.copy(alpha = 0.86f),
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodyMedium
                 )
