@@ -9,6 +9,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mustwake.alarm.service.AlarmScheduler
 import com.mustwake.alarm.service.AlarmRingingService
+import com.mustwake.alarm.spiritual.session.PracticeSessionManager
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
