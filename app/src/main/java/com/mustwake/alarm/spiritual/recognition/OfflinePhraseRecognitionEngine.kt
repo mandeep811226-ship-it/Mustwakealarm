@@ -45,6 +45,7 @@ object ExactPhraseValidator {
             if (phrase.length < 4) return@forEach
             for (repetitions in 1..12) {
                 val expected = phrase.repeat(repetitions)
+                if (kotlin.math.abs(normalized.length - expected.length) > 1) continue
                 val similarity = similarity(normalized, expected)
                 if (similarity >= MIN_APPROXIMATE_SIMILARITY &&
                     (best == null || similarity > best!!.similarity)
