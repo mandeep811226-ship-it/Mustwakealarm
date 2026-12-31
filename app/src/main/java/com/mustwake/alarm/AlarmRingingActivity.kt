@@ -82,6 +82,31 @@ class AlarmRingingActivity : ComponentActivity() {
         // The ringing Activity is a separate Android Activity; it must load the
         // same persisted appearance mode as MainActivity instead of always
         // falling back to SYSTEM.
+        // A notification is the fallback path when Android blocks the
+        // background backup-service launch. Once the user opens this visible
+        // Activity, retry playback if the matching backup is not already active.
+        if (isBackupMission &&
+            (AlarmRingingService.currentRingingAlarmId != alarmId || !AlarmRingingService.isBackupMissionActive)
+        ) {
+            val backupIntent = Intent(this, AlarmRingingService::class.java).apply {
+                action = AlarmRingingService.ACTION_START_BACKUP_ALARM
+                putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+            }
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(backupIntent)
+                else startService(backupIntent)
+            }.onFailure { error ->
+                MustWakeDiagnostics.record(
+                    applicationContext,
+                    level = "ERROR",
+                    category = "WAKE_CHECK",
+                    event = "visible_backup_activity_service_retry_failed",
+                    details = "type=${error.javaClass.simpleName}",
+                    alarmId = alarmId
+                )
+            }
+        }
+
         val savedThemeMode = getSharedPreferences("mustwake_appearance", MODE_PRIVATE)
             .getString("theme_mode", MustWakeThemeMode.SYSTEM.name)
             ?: MustWakeThemeMode.SYSTEM.name
