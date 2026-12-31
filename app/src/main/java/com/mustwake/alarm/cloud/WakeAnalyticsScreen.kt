@@ -381,9 +381,14 @@ private fun MetricCard(label: String, value: String, modifier: Modifier = Modifi
     val container = when (label) {
         "Completed" -> MustWakePalette.PaleOlive
         "Missed" -> MustWakePalette.SoftRose
-        else -> MustWakePalette.DeepTerracotta
+        else -> MustWakePalette.HeroSurface
     }
-    val content = if (label == "Wake-ups") androidx.compose.ui.graphics.Color.White else MustWakePalette.Cocoa
+    val content = when (label) {
+        "Wake-ups" -> MustWakePalette.HeroOnSurface
+        "Completed" -> MustWakePalette.OnOliveContainer
+        "Missed" -> MustWakePalette.DeepTerracotta
+        else -> MustWakePalette.HeroOnSurface
+    }
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
