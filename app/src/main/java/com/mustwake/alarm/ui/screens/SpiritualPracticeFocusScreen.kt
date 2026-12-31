@@ -65,6 +65,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mustwake.alarm.data.AlarmEntity
 import com.mustwake.alarm.data.AlarmDatabase
 import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
