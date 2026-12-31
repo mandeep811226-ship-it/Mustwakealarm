@@ -157,7 +157,7 @@ fun WakeAnalyticsScreen(onBack: () -> Unit) {
                 }
             } else {
                 val total = points.sumOf { it.count }
-                val successes = points.sumOf { it.successful + (it.count - it.successful - it.missed).coerceAtLeast(0).let { _ -> 0 } }
+                val successes = points.sumOf { it.successful }
                 val missed = points.sumOf { it.missed }
                 val avgHour = points.mapNotNull { it.averageHour }.takeIf { it.isNotEmpty() }?.average()
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
