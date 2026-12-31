@@ -21,7 +21,6 @@ import androidx.compose.ui.unit.dp
 import com.mustwake.alarm.spiritual.catalog.BuiltInPracticeCatalog
 import com.mustwake.alarm.spiritual.data.SpiritualPracticeDao
 import com.mustwake.alarm.spiritual.data.SpiritualPracticeEntity
-import com.mustwake.alarm.spiritual.recognition.VoiceTemplateStore
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -33,9 +32,6 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
     val savedPractices by dao.observePractices().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
-    val voiceTemplateStore = remember { VoiceTemplateStore(context) }
-    var voiceProfileUiRevision by remember { mutableIntStateOf(0) }
-    var trainedProfileIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val now = remember { System.currentTimeMillis() }
     LaunchedEffect(Unit) {
         dao.migrateCustomPracticesToVoiceOnly(System.currentTimeMillis())
@@ -65,12 +61,6 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
             }
         }
     }
-    LaunchedEffect(savedPractices, voiceProfileUiRevision) {
-        trainedProfileIds = withContext(Dispatchers.IO) {
-            savedPractices.filter { voiceTemplateStore.isTrained(it.id) }.map { it.id }.toSet()
-        }
-    }
-    var enrollingPractice by remember { mutableStateOf<SpiritualPracticeEntity?>(null) }
     var showEditor by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<SpiritualPracticeEntity?>(null) }
     var name by remember { mutableStateOf("") }
@@ -137,21 +127,18 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
             items(savedPractices.filter { it.origin == "USER_CREATED" }, key = { it.id }) { custom ->
                 Card(shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val customVoiceTrained = custom.id in trainedProfileIds
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column(Modifier.weight(1f)) {
                                 Text(custom.name, style = MaterialTheme.typography.titleMedium)
                                 Text(custom.displayText, style = MaterialTheme.typography.headlineSmall)
                                 Text("Custom practice • " + custom.languageTag, style = MaterialTheme.typography.bodySmall)
-                                Text(if (customVoiceTrained) "Voice trained" else "Voice not trained", style = MaterialTheme.typography.labelMedium)
+                                Text("Offline speech recognition · model language depends on practice", style = MaterialTheme.typography.labelSmall)
                             }
                             IconButton(onClick = {
                                 scope.launch {
                                     if (dao.countAlarmAssignments(custom.id) > 0) {
                                         Toast.makeText(context, "This practice is assigned to an alarm. Change that alarm first.", Toast.LENGTH_LONG).show()
                                     } else {
-                                        voiceTemplateStore.delete(custom.id)
-                                        voiceProfileUiRevision++
                                         dao.deleteCustomPractice(custom.id)
                                     }
                                 }
@@ -183,14 +170,6 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                 }
             }
         }
-    }
-    enrollingPractice?.let { practice ->
-        VoiceEnrollmentDialog(
-            practiceId = practice.id,
-            practiceName = practice.name,
-            onSaved = { voiceProfileUiRevision++; enrollingPractice = null },
-            onDismiss = { enrollingPractice = null }
-        )
     }
     if (showEditor) {
         AlertDialog(onDismissRequest = { showEditor = false },
