@@ -444,7 +444,7 @@ private fun MathSprintScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
     }
 }
 
-private fun createMathQuestion(difficulty: MathDifficulty): MathQuestion {
+private fun createMathQuestion(difficulty: GameDifficulty): MathQuestion {
     val operators = when (difficulty) {
         GameDifficulty.EASY -> listOf("+", "-")
         GameDifficulty.AVERAGE -> listOf("+", "-", "×")
