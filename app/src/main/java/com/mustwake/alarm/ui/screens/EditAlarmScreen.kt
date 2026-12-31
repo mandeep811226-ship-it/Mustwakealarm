@@ -127,7 +127,7 @@ fun EditAlarmScreen(
             hour = timePickerState.hour,
             minute = timePickerState.minute,
             label = label.trim().ifBlank { "Wake Up" },
-            isEnabled = true,
+            isEnabled = existingAlarm?.isEnabled ?: true,
             repeatDays = selectedDays.sorted().joinToString(","),
             customAudioUri = customAudioUri,
             customAudioName = customAudioName,
