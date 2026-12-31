@@ -69,30 +69,62 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 private enum class GameMode { MATH, MEMORY, SEQUENCE }
-private enum class MathDifficulty { EASY, MIXED, HARD }
+private enum class GameDifficulty(
+    val label: String,
+    val startSequenceLength: Int,
+    val mistakeLimit: Int,
+    val memoryPairs: Int,
+    val memoryColumns: Int
+) {
+    EASY("Easy", 3, 3, 6, 4),
+    AVERAGE("Average", 4, 2, 8, 4),
+    HARD("Hard", 5, 1, 10, 5)
+}
+
+private fun memoryBestKey(difficulty: GameDifficulty) =
+    "memory_best_${difficulty.name.lowercase()}_seconds"
+
+private fun mathBestKey(difficulty: GameDifficulty) =
+    "math_best_${difficulty.name.lowercase()}"
+
+private fun sequenceBestKey(difficulty: GameDifficulty) =
+    "sequence_best_${difficulty.name.lowercase()}"
 private data class MathQuestion(val prompt: String, val answer: Int, val choices: List<Int>)
 private data class MemoryTile(val pairId: Int, val face: String)
 
 @Composable
 fun GamesScreen() {
     var selectedGame by rememberSaveable { mutableStateOf<GameMode?>(null) }
+    var difficultyName by rememberSaveable { mutableStateOf(GameDifficulty.EASY.name) }
+    val difficulty = GameDifficulty.valueOf(difficultyName)
     BackHandler(enabled = selectedGame != null) { selectedGame = null }
 
     when (selectedGame) {
-        GameMode.MATH -> MathSprintScreen(onBack = { selectedGame = null })
-        GameMode.MEMORY -> MemoryMatchScreen(onBack = { selectedGame = null })
-        GameMode.SEQUENCE -> SequenceRecallScreen(onBack = { selectedGame = null })
-        null -> GamesHubScreen(onSelectGame = { selectedGame = it })
+        GameMode.MATH -> MathSprintScreen(difficulty = difficulty, onBack = { selectedGame = null })
+        GameMode.MEMORY -> MemoryMatchScreen(difficulty = difficulty, onBack = { selectedGame = null })
+        GameMode.SEQUENCE -> SequenceRecallScreen(difficulty = difficulty, onBack = { selectedGame = null })
+        null -> GamesHubScreen(
+            selectedDifficulty = difficulty,
+            onDifficultySelected = { difficultyName = it.name },
+            onSelectGame = { selectedGame = it }
+        )
     }
 }
 
 @Composable
-private fun GamesHubScreen(onSelectGame: (GameMode) -> Unit) {
+private fun GamesHubScreen(
+    selectedDifficulty: GameDifficulty,
+    onDifficultySelected: (GameDifficulty) -> Unit,
+    onSelectGame: (GameMode) -> Unit
+) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("mustwake_game_stats", Context.MODE_PRIVATE) }
-    val mathBest = remember { prefs.getInt("math_best", 0) }
-    val memoryBest = remember { prefs.getInt("memory_best_seconds", 0) }
-    val sequenceBest = remember { prefs.getInt("sequence_best_level", 0) }
+    val mathBest = prefs.getInt(mathBestKey(selectedDifficulty), 0)
+    val memoryBest = prefs.getInt(
+        memoryBestKey(selectedDifficulty),
+        if (selectedDifficulty == GameDifficulty.AVERAGE) prefs.getInt("memory_best_seconds", 0) else 0
+    )
+    val sequenceBest = prefs.getInt(sequenceBestKey(selectedDifficulty), 0)
 
     Scaffold(containerColor = MustWakePalette.Ivory) { insets ->
         androidx.compose.foundation.lazy.LazyColumn(
@@ -131,11 +163,38 @@ private fun GamesHubScreen(onSelectGame: (GameMode) -> Unit) {
                 }
             }
             item {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text(
+                        "CHOOSE YOUR LEVEL",
+                        color = MustWakePalette.MutedCocoa,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    DifficultySelector(
+                        selected = selectedDifficulty,
+                        onSelected = onDifficultySelected
+                    )
+                    Text(
+                        when (selectedDifficulty) {
+                            GameDifficulty.EASY -> "A relaxed warm-up to get started."
+                            GameDifficulty.AVERAGE -> "A balanced challenge for daily practice."
+                            GameDifficulty.HARD -> "A sharper test of speed and memory."
+                        },
+                        color = MustWakePalette.MutedCocoa,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+            item {
                 GameChoiceCard(
                     title = "Math Sprint",
-                    subtitle = "Solve as many quick calculations as you can in 60 seconds.",
-                    detail = "Addition · subtraction · multiplication · division",
-                    best = "Best score: $mathBest",
+                    subtitle = "Solve quick calculations in a 60-second round.",
+                    detail = when (selectedDifficulty) {
+                        GameDifficulty.EASY -> "Addition · subtraction · small numbers"
+                        GameDifficulty.AVERAGE -> "Add · subtract · multiply"
+                        GameDifficulty.HARD -> "All operations · larger numbers"
+                    },
+                    best = "${selectedDifficulty.label} best: $mathBest",
                     icon = { Icon(Icons.Default.Calculate, null, tint = MustWakePalette.Terracotta, modifier = Modifier.size(27.dp)) },
                     tint = MustWakePalette.SoftRose,
                     onClick = { onSelectGame(GameMode.MATH) }
@@ -144,9 +203,9 @@ private fun GamesHubScreen(onSelectGame: (GameMode) -> Unit) {
             item {
                 GameChoiceCard(
                     title = "Memory Match",
-                    subtitle = "Flip cards, remember their positions and match all eight pairs.",
-                    detail = "8 pairs · Move counter · Personal best time",
-                    best = if (memoryBest > 0) "Best time: ${formatGameTime(memoryBest)}" else "Best time: Not set",
+                    subtitle = "Flip cards and match every hidden pair.",
+                    detail = "${selectedDifficulty.memoryPairs} pairs · Move counter · Timed",
+                    best = if (memoryBest > 0) "${selectedDifficulty.label} best: ${formatGameTime(memoryBest)}" else "${selectedDifficulty.label} best: Not set",
                     icon = { Icon(Icons.Default.GridView, null, tint = MustWakePalette.Olive, modifier = Modifier.size(27.dp)) },
                     tint = MustWakePalette.PaleOlive,
                     onClick = { onSelectGame(GameMode.MEMORY) }
@@ -156,8 +215,8 @@ private fun GamesHubScreen(onSelectGame: (GameMode) -> Unit) {
                 GameChoiceCard(
                     title = "Sequence Recall",
                     subtitle = "Memorise the number pattern, then repeat it without looking.",
-                    detail = "Increasing levels · Three mistakes allowed",
-                    best = "Best level: $sequenceBest",
+                    detail = "Starts with ${selectedDifficulty.startSequenceLength} numbers · ${selectedDifficulty.mistakeLimit} mistake(s) allowed",
+                    best = "${selectedDifficulty.label} best level: $sequenceBest",
                     icon = { Icon(Icons.Default.Psychology, null, tint = MustWakePalette.Gold, modifier = Modifier.size(27.dp)) },
                     tint = MustWakePalette.SoftGold,
                     onClick = { onSelectGame(GameMode.SEQUENCE) }
@@ -170,6 +229,42 @@ private fun GamesHubScreen(onSelectGame: (GameMode) -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(horizontal = 2.dp, vertical = 3.dp)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DifficultySelector(
+    selected: GameDifficulty,
+    onSelected: (GameDifficulty) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        GameDifficulty.values().forEach { difficulty ->
+            val active = selected == difficulty
+            Card(
+                modifier = Modifier.weight(1f).height(48.dp)
+                    .clickable(role = Role.Button) { onSelected(difficulty) },
+                shape = RoundedCornerShape(15.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (active) MustWakePalette.SoftRose else MustWakePalette.CardCream
+                ),
+                border = BorderStroke(
+                    if (active) 2.dp else 1.dp,
+                    if (active) MustWakePalette.Terracotta else MustWakePalette.Border
+                )
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        difficulty.label,
+                        color = if (active) MustWakePalette.DeepTerracotta else MustWakePalette.MutedCocoa,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
             }
         }
     }
@@ -236,12 +331,11 @@ private fun GameMetric(label: String, value: String, modifier: Modifier = Modifi
 }
 
 @Composable
-private fun MathSprintScreen(onBack: () -> Unit) {
+private fun MathSprintScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("mustwake_game_stats", Context.MODE_PRIVATE) }
-    var best by remember { mutableIntStateOf(prefs.getInt("math_best", 0)) }
-    var difficulty by remember { mutableStateOf(MathDifficulty.EASY) }
-    var question by remember { mutableStateOf(createMathQuestion(MathDifficulty.EASY)) }
+    var best by remember(difficulty) { mutableIntStateOf(prefs.getInt(mathBestKey(difficulty), 0)) }
+    var question by remember(difficulty) { mutableStateOf(createMathQuestion(difficulty)) }
     var running by remember { mutableStateOf(false) }
     var secondsLeft by remember { mutableIntStateOf(60) }
     var score by remember { mutableIntStateOf(0) }
@@ -256,7 +350,7 @@ private fun MathSprintScreen(onBack: () -> Unit) {
                 running = false
                 if (score > best) {
                     best = score
-                    prefs.edit().putInt("math_best", best).apply()
+                    prefs.edit().putInt(mathBestKey(difficulty), best).apply()
                 }
             }
         }
@@ -267,20 +361,18 @@ private fun MathSprintScreen(onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(15.dp)
     ) {
         GamePageHeader("Math Sprint", "60-second calculation challenge", onBack)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MathDifficulty.values().forEach { level ->
-                FilterChip(
-                    selected = difficulty == level,
-                    onClick = {
-                        if (!running) {
-                            difficulty = level
-                            question = createMathQuestion(level)
-                            feedback = "Ready when you are."
-                        }
-                    },
-                    label = { Text(level.name.lowercase().replaceFirstChar { it.uppercase() }) }
-                )
-            }
+        Surface(
+            color = MustWakePalette.SoftRose,
+            shape = RoundedCornerShape(50),
+            border = BorderStroke(1.dp, MustWakePalette.Border)
+        ) {
+            Text(
+                "${difficulty.label.uppercase()} MODE",
+                modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                color = MustWakePalette.DeepTerracotta,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold
+            )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             GameMetric("TIME", "$secondsLeft s", Modifier.weight(1f))
@@ -354,12 +446,16 @@ private fun MathSprintScreen(onBack: () -> Unit) {
 
 private fun createMathQuestion(difficulty: MathDifficulty): MathQuestion {
     val operators = when (difficulty) {
-        MathDifficulty.EASY -> listOf("+", "-")
-        MathDifficulty.MIXED -> listOf("+", "-", "×")
-        MathDifficulty.HARD -> listOf("+", "-", "×", "÷")
+        GameDifficulty.EASY -> listOf("+", "-")
+        GameDifficulty.AVERAGE -> listOf("+", "-", "×")
+        GameDifficulty.HARD -> listOf("+", "-", "×", "÷")
     }
     val operator = operators.random()
-    val range = if (difficulty == MathDifficulty.EASY) 2..20 else if (difficulty == MathDifficulty.MIXED) 3..30 else 5..40
+    val range = when (difficulty) {
+        GameDifficulty.EASY -> 2..15
+        GameDifficulty.AVERAGE -> 3..40
+        GameDifficulty.HARD -> 10..100
+    }
     val (prompt, answer) = when (operator) {
         "+" -> {
             val a = Random.nextInt(range.first, range.last + 1)
@@ -372,7 +468,7 @@ private fun createMathQuestion(difficulty: MathDifficulty): MathQuestion {
             "${maxOf(a, b)} − ${minOf(a, b)}" to kotlin.math.abs(a - b)
         }
         "×" -> {
-            val upper = if (difficulty == MathDifficulty.HARD) 20 else 12
+            val upper = when (difficulty) { GameDifficulty.EASY -> 10; GameDifficulty.AVERAGE -> 15; GameDifficulty.HARD -> 25 }
             val a = Random.nextInt(2, upper + 1)
             val b = Random.nextInt(2, upper + 1)
             "$a × $b" to (a * b)
@@ -395,11 +491,21 @@ private fun createMathQuestion(difficulty: MathDifficulty): MathQuestion {
 }
 
 @Composable
-private fun MemoryMatchScreen(onBack: () -> Unit) {
+private fun MemoryMatchScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("mustwake_game_stats", Context.MODE_PRIVATE) }
-    var bestSeconds by remember { mutableIntStateOf(prefs.getInt("memory_best_seconds", 0)) }
-    var tiles by remember { mutableStateOf(createMemoryDeck()) }
+    val pairCount = difficulty.memoryPairs
+    val gridColumns = difficulty.memoryColumns
+    val rowCount = (pairCount * 2 + gridColumns - 1) / gridColumns
+    var bestSeconds by remember(difficulty) {
+        mutableIntStateOf(
+            prefs.getInt(
+                memoryBestKey(difficulty),
+                if (difficulty == GameDifficulty.AVERAGE) prefs.getInt("memory_best_seconds", 0) else 0
+            )
+        )
+    }
+    var tiles by remember(difficulty) { mutableStateOf(createMemoryDeck(pairCount)) }
     var revealed by remember { mutableStateOf(emptyList<Int>()) }
     var matched by remember { mutableStateOf(emptySet<Int>()) }
     var moves by remember { mutableIntStateOf(0) }
@@ -427,12 +533,12 @@ private fun MemoryMatchScreen(onBack: () -> Unit) {
         }
     }
     LaunchedEffect(matched.size) {
-        if (matched.size == 8 && !complete) {
+        if (matched.size == pairCount && !complete) {
             complete = true
             started = false
             if (bestSeconds == 0 || elapsed < bestSeconds) {
                 bestSeconds = elapsed
-                prefs.edit().putInt("memory_best_seconds", bestSeconds).apply()
+                prefs.edit().putInt(memoryBestKey(difficulty), bestSeconds).apply()
             }
         }
     }
@@ -441,46 +547,54 @@ private fun MemoryMatchScreen(onBack: () -> Unit) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        GamePageHeader("Memory Match", "Find all eight matching pairs", onBack)
+        GamePageHeader(
+            "Memory Match",
+            "${difficulty.label} · Find ${pairCount} matching pairs",
+            onBack
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             GameMetric("TIME", formatGameTime(elapsed), Modifier.weight(1f))
             GameMetric("MOVES", "$moves", Modifier.weight(1f))
-            GameMetric("PAIRS", "${matched.size}/8", Modifier.weight(1f))
+            GameMetric("PAIRS", "${matched.size}/$pairCount", Modifier.weight(1f))
         }
         if (!started && !complete && moves == 0) {
             Text("Tap two cards to reveal them. Remember where each symbol appears.", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.bodyMedium)
         }
-        for (rowIndex in 0 until 4) {
+        for (rowIndex in 0 until rowCount) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (columnIndex in 0 until 4) {
-                    val index = rowIndex * 4 + columnIndex
-                    val tile = tiles[index]
-                    val isFaceUp = tile.pairId in matched || index in revealed
-                    Card(
-                        modifier = Modifier.weight(1f).aspectRatio(0.88f).clickable(
-                            enabled = !complete && (started || moves == 0) && tile.pairId !in matched && index !in revealed && revealed.size < 2,
-                            role = Role.Button,
-                            onClick = {
-                                if (!started) started = true
-                                val next = revealed + index
-                                if (next.size == 2) moves += 1
-                                revealed = next
+                for (columnIndex in 0 until gridColumns) {
+                    val index = rowIndex * gridColumns + columnIndex
+                    if (index < tiles.size) {
+                        val tile = tiles[index]
+                        val isFaceUp = tile.pairId in matched || index in revealed
+                        Card(
+                            modifier = Modifier.weight(1f).aspectRatio(if (gridColumns == 5) 0.98f else 1.06f).clickable(
+                                enabled = !complete && (started || moves == 0) && tile.pairId !in matched && index !in revealed && revealed.size < 2,
+                                role = Role.Button,
+                                onClick = {
+                                    if (!started) started = true
+                                    val next = revealed + index
+                                    if (next.size == 2) moves += 1
+                                    revealed = next
+                                }
+                            ),
+                            shape = RoundedCornerShape(15.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isFaceUp) MustWakePalette.PaleOlive else MustWakePalette.DeepTerracotta
+                            ),
+                            border = BorderStroke(1.dp, if (isFaceUp) MustWakePalette.Olive else MustWakePalette.Terracotta)
+                        ) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    if (isFaceUp) tile.face else "✦",
+                                    color = if (isFaceUp) MustWakePalette.Cocoa else MustWakePalette.SoftGold,
+                                    fontSize = if (isFaceUp) 27.sp else 22.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
-                        ),
-                        shape = RoundedCornerShape(15.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isFaceUp) MustWakePalette.PaleOlive else MustWakePalette.DeepTerracotta
-                        ),
-                        border = BorderStroke(1.dp, if (isFaceUp) MustWakePalette.Olive else MustWakePalette.Terracotta)
-                    ) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(
-                                if (isFaceUp) tile.face else "✦",
-                                color = if (isFaceUp) MustWakePalette.Cocoa else MustWakePalette.SoftGold,
-                                fontSize = if (isFaceUp) 27.sp else 22.sp,
-                                fontWeight = FontWeight.Bold
-                            )
                         }
+                    } else {
+                        Spacer(Modifier.weight(1f))
                     }
                 }
             }
@@ -497,7 +611,7 @@ private fun MemoryMatchScreen(onBack: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(
                 onClick = {
-                    tiles = createMemoryDeck()
+                    tiles = createMemoryDeck(pairCount)
                     revealed = emptyList()
                     matched = emptySet()
                     moves = 0
@@ -522,22 +636,23 @@ private fun MemoryMatchScreen(onBack: () -> Unit) {
     }
 }
 
-private fun createMemoryDeck(): List<MemoryTile> {
-    val faces = listOf("☀", "✿", "☘", "♫", "◆", "★", "♥", "☾")
+private fun createMemoryDeck(pairCount: Int): List<MemoryTile> {
+    val faces = listOf("☀", "✿", "☘", "♫", "◆", "★", "♥", "☾", "❖", "✧").take(pairCount)
     return faces.flatMapIndexed { index, face ->
         listOf(MemoryTile(index, face), MemoryTile(index, face))
     }.shuffled()
 }
 
 @Composable
-private fun SequenceRecallScreen(onBack: () -> Unit) {
+private fun SequenceRecallScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("mustwake_game_stats", Context.MODE_PRIVATE) }
-    var bestLevel by remember { mutableIntStateOf(prefs.getInt("sequence_best_level", 0)) }
+    var bestLevel by remember(difficulty) { mutableIntStateOf(prefs.getInt(sequenceBestKey(difficulty), 0)) }
     var active by remember { mutableStateOf(false) }
     var level by remember { mutableIntStateOf(1) }
     var mistakes by remember { mutableIntStateOf(0) }
-    var numbers by remember { mutableStateOf(createNumberSequence(3)) }
+    var numbers by remember(difficulty) { mutableStateOf(createNumberSequence(difficulty.startSequenceLength)) }
+    val mistakeLimit = difficulty.mistakeLimit
     var sequenceRound by remember { mutableIntStateOf(0) }
     var nextIndex by remember { mutableIntStateOf(0) }
     var showing by remember { mutableStateOf(true) }
@@ -556,10 +671,10 @@ private fun SequenceRecallScreen(onBack: () -> Unit) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        GamePageHeader("Sequence Recall", "Remember the pattern in the right order", onBack)
+        GamePageHeader("Sequence Recall", "${difficulty.label} · Repeat the pattern in order", onBack)
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             GameMetric("LEVEL", "$level", Modifier.weight(1f))
-            GameMetric("MISTAKES", "$mistakes / 3", Modifier.weight(1f))
+            GameMetric("MISTAKES", "$mistakes / $mistakeLimit", Modifier.weight(1f))
             GameMetric("BEST", "$bestLevel", Modifier.weight(1f))
         }
         Card(
@@ -589,9 +704,9 @@ private fun SequenceRecallScreen(onBack: () -> Unit) {
                                         level += 1
                                         if (level - 1 > bestLevel) {
                                             bestLevel = level - 1
-                                            prefs.edit().putInt("sequence_best_level", bestLevel).apply()
+                                            prefs.edit().putInt(sequenceBestKey(difficulty), bestLevel).apply()
                                         }
-                                        numbers = createNumberSequence((level + 2).coerceAtMost(9))
+                                        numbers = createNumberSequence((difficulty.startSequenceLength + level - 1).coerceAtMost(9))
                                         showing = true
                                         sequenceRound += 1
                                         nextIndex = 0
@@ -602,7 +717,7 @@ private fun SequenceRecallScreen(onBack: () -> Unit) {
                                     }
                                 } else {
                                     mistakes += 1
-                                    if (mistakes >= 3) {
+                                    if (mistakes >= mistakeLimit) {
                                         active = false
                                         feedback = "Game over. You reached level $level."
                                     } else {
@@ -634,7 +749,7 @@ private fun SequenceRecallScreen(onBack: () -> Unit) {
                     level = 1
                     mistakes = 0
                     nextIndex = 0
-                    numbers = createNumberSequence(3)
+                    numbers = createNumberSequence(difficulty.startSequenceLength)
                     showing = true
                     sequenceRound += 1
                     feedback = "Watch the numbers, then repeat them."
@@ -649,7 +764,7 @@ private fun SequenceRecallScreen(onBack: () -> Unit) {
                 Text(if (mistakes >= 3) "Try again" else "Start sequence")
             }
         }
-        Text("Each level adds one more number. Three incorrect taps end the round.", style = MaterialTheme.typography.bodySmall, color = MustWakePalette.MutedCocoa)
+        Text("Each level adds one number. ${mistakeLimit} incorrect tap(s) end the round.", style = MaterialTheme.typography.bodySmall, color = MustWakePalette.MutedCocoa)
     }
 }
 
