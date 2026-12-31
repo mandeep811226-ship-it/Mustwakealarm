@@ -222,6 +222,33 @@ object SupabaseAuthRepository {
             response as? JSONArray ?: JSONArray()
         }
 
+    /**
+     * Clears only this signed-in user's cloud wake-up analytics.
+     * The local cutoff prevents older on-device occurrences from being uploaded again.
+     */
+    suspend fun resetWakeAnalytics(context: Context): String? = withContext(Dispatchers.IO) {
+        val account = refreshIfNeeded(context)
+            ?: return@withContext "Sign in again before resetting cloud analytics."
+        val prefs = context.getSharedPreferences("mustwake_cloud_sync", Context.MODE_PRIVATE)
+        val resetAt = System.currentTimeMillis()
+        val previousResetAt = prefs.getLong("analytics_reset_at", 0L)
+        // Set the cutoff first so a sync starting during deletion cannot re-upload old rows.
+        prefs.edit().putLong("analytics_reset_at", resetAt).apply()
+        try {
+            request(
+                method = "DELETE",
+                path = "/rest/v1/wake_sessions?user_id=eq." + urlEncode(account.userId),
+                accessToken = account.accessToken,
+                prefer = "return=minimal"
+            )
+            null
+        } catch (error: Exception) {
+            // Preserve the previous cutoff if the server rejected the reset.
+            prefs.edit().putLong("analytics_reset_at", previousResetAt).apply()
+            error.message ?: "Could not reset cloud wake-up analytics."
+        }
+    }
+
     private fun saveSessionIfPresent(context: Context, response: Any): Boolean {
         if (response !is JSONObject || response.optString("access_token").isBlank()) return false
         saveSession(context, response)
