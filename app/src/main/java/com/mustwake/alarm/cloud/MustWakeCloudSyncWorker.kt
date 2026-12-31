@@ -102,7 +102,7 @@ class MustWakeCloudSyncWorker(
             // Upload event metadata only. Free-form details are intentionally excluded because
             // diagnostic messages can contain device-specific or user-generated data.
             val since = System.currentTimeMillis() - 7L * 24L * 60L * 60L * 1000L
-            val diagnosticRows = database.diagnosticEventDao().getSince(since, 2000)
+            val diagnosticRows = database.diagnosticEventDao().getSince(since, 25_000)
             val diagnosticPayload = JSONArray()
             diagnosticRows.forEach { event ->
                 diagnosticPayload.put(
