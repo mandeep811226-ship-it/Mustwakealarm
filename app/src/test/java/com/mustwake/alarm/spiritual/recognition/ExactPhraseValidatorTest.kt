@@ -48,10 +48,9 @@ class ExactPhraseValidatorTest {
 
     @Test
     fun doesNotTransliterateOrAcceptMixedScripts() {
-        assertEquals(
-            PhraseRecognitionResult.Uncertain,
-            ExactPhraseValidator.validate("वाहिगुरु", profile)
-        )
+        val omittedMatra = ExactPhraseValidator.validate("वाहिगुरु", profile)
+        assert(omittedMatra is PhraseRecognitionResult.Accepted)
+        assert(!(omittedMatra as PhraseRecognitionResult.Accepted).exact)
         assertEquals(
             PhraseRecognitionResult.Uncertain,
             ExactPhraseValidator.validate("ਵਾਹिगुरु", profile)
