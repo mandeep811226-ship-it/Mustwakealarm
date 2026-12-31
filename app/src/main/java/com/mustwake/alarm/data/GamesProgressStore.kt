@@ -49,6 +49,7 @@ object GamesProgressStore {
     private const val TOTAL_ATTEMPTS_KEY = "total_attempts"
     private const val TOTAL_COMPLETED_KEY = "total_completed"
     private const val COMPLETED_GAMES_KEY = "completed_games"
+    private const val COMPLETED_DIFFICULTIES_KEY = "completed_difficulties"
     private const val EXTREME_COMPLETED_KEY = "extreme_completed"
     private const val PERFECT_STROOP_KEY = "perfect_stroop"
     private const val DAILY_DONE_KEY = "daily_done_date"
@@ -116,7 +117,10 @@ object GamesProgressStore {
             editor.putInt(TOTAL_COMPLETED_KEY, prefs.getInt(TOTAL_COMPLETED_KEY, 0) + 1)
             val completedGames = (prefs.getStringSet(COMPLETED_GAMES_KEY, emptySet()) ?: emptySet()).toMutableSet()
             completedGames.add(gameKey)
+            val completedDifficulties = (prefs.getStringSet(COMPLETED_DIFFICULTIES_KEY, emptySet()) ?: emptySet()).toMutableSet()
+            completedDifficulties.add(difficulty.lowercase(Locale.US))
             editor.putStringSet(COMPLETED_GAMES_KEY, completedGames)
+                .putStringSet(COMPLETED_DIFFICULTIES_KEY, completedDifficulties)
             if (difficulty.equals("Extreme", ignoreCase = true)) {
                 editor.putInt(EXTREME_COMPLETED_KEY, prefs.getInt(EXTREME_COMPLETED_KEY, 0) + 1)
             }
@@ -153,6 +157,7 @@ object GamesProgressStore {
         val bestDailyStreak = prefs.getInt(BEST_DAILY_STREAK_KEY, savedStreak).coerceAtLeast(savedStreak)
         val completedRounds = prefs.getInt(TOTAL_COMPLETED_KEY, history.count { it.completed })
         val uniqueGames = prefs.getStringSet(COMPLETED_GAMES_KEY, emptySet()) ?: emptySet()
+        val completedDifficulties = prefs.getStringSet(COMPLETED_DIFFICULTIES_KEY, emptySet()) ?: emptySet()
         val extremeRounds = prefs.getInt(EXTREME_COMPLETED_KEY, history.count {
             it.completed && it.difficulty.equals("Extreme", true)
         })
@@ -164,6 +169,7 @@ object GamesProgressStore {
             GameAchievement("first_round", "First spark", "Complete your first game round.", completedRounds.coerceAtMost(1), 1, completedRounds >= 1),
             GameAchievement("explorer", "Curious mind", "Complete rounds in 3 different games.", uniqueGames.size.coerceAtMost(3), 3, uniqueGames.size >= 3),
             GameAchievement("all_games", "Full collection", "Complete a round in all 6 games.", uniqueGames.size, gameKeys.size, uniqueGames.size == gameKeys.size),
+            GameAchievement("difficulty_explorer", "Four ways to focus", "Complete a round on every difficulty.", completedDifficulties.size.coerceAtMost(difficultyKeys.size), difficultyKeys.size, completedDifficulties.size == difficultyKeys.size),
             GameAchievement("extreme", "Beyond the limit", "Complete a round on Extreme difficulty.", extremeRounds.coerceAtMost(1), 1, extremeRounds > 0),
             GameAchievement("daily_three", "Steady rhythm", "Complete daily challenges on 3 consecutive days.", bestDailyStreak.coerceAtMost(3), 3, bestDailyStreak >= 3),
             GameAchievement("daily_seven", "A week of focus", "Complete daily challenges on 7 consecutive days.", bestDailyStreak.coerceAtMost(7), 7, bestDailyStreak >= 7),
