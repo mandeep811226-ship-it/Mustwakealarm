@@ -355,9 +355,13 @@ fun SpiritualPracticeFocusScreen(
                     val result = ExactPhraseValidator.validate(transcript, profile)
                     scope.launch(Dispatchers.Main.immediate) {
                         lastUtteranceResult = when (result) {
-                            is PhraseRecognitionResult.Accepted -> "Accepted Punjabi phrase · " + result.normalizedPhrase
+                            is PhraseRecognitionResult.Accepted -> {
+                                val confidence = (result.similarity * 100).toInt()
+                                "Accepted Punjabi phrase · ${result.normalizedPhrase} · ${confidence}% similarity" +
+                                    if (result.exact) " · exact" else " · tolerant ASR match"
+                            }
                             PhraseRecognitionResult.NoMatch -> "No speech detected."
-                            PhraseRecognitionResult.Uncertain -> "Speech heard, but it did not match the complete Waheguru phrase."
+                            PhraseRecognitionResult.Uncertain -> "Speech heard, but it did not sufficiently match the configured phrase."
                         }
                         logDiagnostic(if (result is PhraseRecognitionResult.Accepted) "INFO" else "WARN", "indicconformer_phrase_validated", "accepted=" + (result is PhraseRecognitionResult.Accepted) + ";transcript_present=" + !transcript.isNullOrBlank() + ";transcript_length=" + (transcript?.length ?: 0))
                         if (result is PhraseRecognitionResult.Accepted) {
@@ -370,7 +374,7 @@ fun SpiritualPracticeFocusScreen(
                                 repetitionCount = repetitionsToAccept
                             )
                             val acceptedCount = if (accepted) repetitionsToAccept else 0
-                            logDiagnostic("INFO", "indicconformer_detection_persist_result", "accepted_repetitions=$acceptedCount;recognized_repetitions=" + result.repetitionCount + ";remaining_target=$remainingTarget")
+                            logDiagnostic("INFO", "indicconformer_detection_persist_result", "accepted_repetitions=$acceptedCount;recognized_repetitions=" + result.repetitionCount + ";remaining_target=$remainingTarget;exact=" + result.exact + ";similarity_percent=" + (result.similarity * 100).toInt())
                             if (acceptedCount > 0) {
                                 val latest = dao.getSession(active.sessionId)
                                 if (latest != null) {
@@ -670,6 +674,32 @@ fun SpiritualPracticeFocusScreen(
             }
 
             if (complete) {
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(22.dp))
+                        .padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
+                    Text(
+                        "YOUR JAAP IS COMPLETED",
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        if (targetCount > 0) "All $targetCount repetitions completed successfully."
+                        else "Your spiritual practice target has been completed.",
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        "Voice recognition has stopped. Your progress is saved.",
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
                 Button(
                     onClick = {
                         val current = session ?: return@Button
