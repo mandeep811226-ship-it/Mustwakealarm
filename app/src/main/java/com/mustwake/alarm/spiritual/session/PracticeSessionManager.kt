@@ -287,7 +287,24 @@ class PracticeSessionManager(private val context: Context) {
                 putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
                 putExtra(EXTRA_SESSION_ID, sessionId)
             })
-            withTimeoutOrNull(ALARM_SILENCE_ACK_TIMEOUT_MILLIS) { acknowledgement.await() } == true
+            val acknowledged = withTimeoutOrNull(ALARM_SILENCE_ACK_TIMEOUT_MILLIS) { acknowledgement.await() } == true
+            if (!acknowledged) {
+                // The pause command may have reached the service just before the
+                // acknowledgement timed out. Queue a scoped compensation command
+                // so a late pause cannot leave the alarm silent with no mic session.
+                runCatching {
+                    appContext.startService(Intent(appContext, com.mustwake.alarm.service.AlarmRingingService::class.java).apply {
+                        this.action = com.mustwake.alarm.service.AlarmRingingService.ACTION_SPIRITUAL_RESTORE_RINGING
+                        putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+                    })
+                }
+                MustWakeDiagnostics.record(
+                    context = appContext, level = "WARN", category = "verification",
+                    event = "practice_alarm_silence_timeout_compensated",
+                    details = "scoped_restore_command_queued=true", alarmId = alarmId
+                )
+            }
+            acknowledged
         } catch (error: Throwable) {
             if (error is kotlinx.coroutines.CancellationException) throw error
             MustWakeDiagnostics.record(
