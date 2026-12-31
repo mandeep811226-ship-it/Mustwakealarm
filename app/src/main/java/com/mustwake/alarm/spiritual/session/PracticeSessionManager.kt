@@ -112,7 +112,7 @@ class PracticeSessionManager(private val context: Context) {
 
     suspend fun recordValidUtterance(sessionId: String, timeoutSeconds: Int = 15, nowMillis: Long = System.currentTimeMillis(), repetitionCount: Int = 1): Boolean {
         require(timeoutSeconds in setOf(10, 15, 20, 25))
-        require(repetitionCount in 1..4)
+        require(repetitionCount in 1..12)
         val session = dao.getSession(sessionId) ?: return false
         if (session.state != "LISTENING") return false
         val deadline = nowMillis + timeoutSeconds * 1_000L
