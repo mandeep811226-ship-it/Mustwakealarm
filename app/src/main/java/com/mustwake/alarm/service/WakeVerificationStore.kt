@@ -255,6 +255,13 @@ object WakeVerificationStore {
                 if (stage == STAGE_WAITING || stage == STAGE_CONFIRM) {
                     schedule(context, alarmId, deadline, stage)
                     showOngoingNotification(context, alarmId, stage)
+                } else if (stage == STAGE_BACKUP) {
+                    // Never start a mediaPlayback FGS directly from BOOT_COMPLETED
+                    // on Android 15+ targets. Arm an exact broadcast, then let the
+                    // alarm-delivery receiver launch the backup service.
+                    val retryAt = System.currentTimeMillis() + BACKUP_BOOT_RECOVERY_DELAY_MILLIS
+                    schedule(context, alarmId, retryAt, STAGE_BACKUP)
+                    showOngoingNotification(context, alarmId, STAGE_BACKUP)
                 }
             }
     }
@@ -288,6 +295,7 @@ object WakeVerificationStore {
         val activityIntent = Intent(context, AlarmRingingActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+            putExtra(AlarmRingingService.EXTRA_IS_BACKUP_MISSION, stage == STAGE_BACKUP)
         }
         val pendingIntent = PendingIntent.getActivity(
             context,
@@ -300,17 +308,23 @@ object WakeVerificationStore {
         val remindersEnabled = context.getSharedPreferences("mustwake_preferences", Context.MODE_PRIVATE)
             .getBoolean("uninstall_reminders", true)
         val reminderSuffix = if (remindersEnabled) " Keep MustWake installed until verification is complete." else ""
-        val message = if (stage == STAGE_CONFIRM) {
-            "Confirm you're awake before the response window ends. Backup mission follows if missed.$reminderSuffix"
-        } else {
-            "Next wake verification is scheduled. Tap to open your session.$reminderSuffix"
+        val message = when (stage) {
+            STAGE_CONFIRM -> "Confirm you're awake before the response window ends. Backup mission follows if missed.$reminderSuffix"
+            STAGE_BACKUP -> "Your backup wake-up mission is ready. Tap to open MustWake.$reminderSuffix"
+            else -> "Next wake verification is scheduled. Tap to open your session.$reminderSuffix"
         }
         val notificationBuilder = NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle(if (stage == STAGE_CONFIRM) "MustWake • Confirm you're awake" else "MustWake • Wake-up check active")
+            .setContentTitle(
+                when (stage) {
+                    STAGE_CONFIRM -> "MustWake • Confirm you're awake"
+                    STAGE_BACKUP -> "MustWake • Backup mission ready"
+                    else -> "MustWake • Wake-up check active"
+                }
+            )
             .setContentText(message)
-            .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(if (stage == STAGE_BACKUP) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_STATUS)
+            .setPriority(if (stage == STAGE_BACKUP) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
@@ -439,5 +453,6 @@ object WakeVerificationStore {
     const val STAGE_BACKUP = "backup"
 
     private const val NOTIFICATION_REQUEST_BASE = 11000
+    private const val BACKUP_BOOT_RECOVERY_DELAY_MILLIS = 1_500L
     private val VALID_STAGES = setOf(STAGE_WAITING, STAGE_CONFIRM, STAGE_BACKUP)
 }
