@@ -361,13 +361,16 @@ fun SpiritualPracticeFocusScreen(
                         }
                         logDiagnostic(if (result is PhraseRecognitionResult.Accepted) "INFO" else "WARN", "indicconformer_phrase_validated", "accepted=" + (result is PhraseRecognitionResult.Accepted) + ";transcript_present=" + !transcript.isNullOrBlank() + ";transcript_length=" + (transcript?.length ?: 0))
                         if (result is PhraseRecognitionResult.Accepted) {
-                            val accepted = PracticeSessionManager(context).recordValidUtterance(
+                            // Never let a multi-repeat utterance overshoot the configured mission target.
+                            val remainingTarget = if (targetCount > 0) (targetCount - count).coerceAtLeast(0) else result.repetitionCount
+                            val repetitionsToAccept = minOf(result.repetitionCount, remainingTarget)
+                            val accepted = repetitionsToAccept > 0 && PracticeSessionManager(context).recordValidUtterance(
                                 active.sessionId,
                                 alarm.spiritualNoDetectionTimeoutSeconds,
-                                repetitionCount = result.repetitionCount
+                                repetitionCount = repetitionsToAccept
                             )
-                            val acceptedCount = if (accepted) result.repetitionCount else 0
-                            logDiagnostic("INFO", "indicconformer_detection_persist_result", "accepted_repetitions=$acceptedCount;recognized_repetitions=" + result.repetitionCount)
+                            val acceptedCount = if (accepted) repetitionsToAccept else 0
+                            logDiagnostic("INFO", "indicconformer_detection_persist_result", "accepted_repetitions=$acceptedCount;recognized_repetitions=" + result.repetitionCount + ";remaining_target=$remainingTarget")
                             if (acceptedCount > 0) {
                                 val latest = dao.getSession(active.sessionId)
                                 if (latest != null) {
