@@ -574,7 +574,7 @@ Button(
                         shape = RoundedCornerShape(18.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MustWakePalette.Olive,
-                            contentColor = Color.White
+                            contentColor = MustWakePalette.OnOlive
                         )
                     ) {
                         Icon(Icons.Default.Check, contentDescription = null)
