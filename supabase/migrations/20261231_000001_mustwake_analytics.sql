@@ -12,7 +12,7 @@ create table if not exists public.wake_sessions (
     status text not null,
     wake_method text not null default 'UNKNOWN',
     local_day date not null,
-    local_wake_hour smallint,
+    local_wake_hour numeric(4,2),
     synced_at timestamptz not null default now()
 );
 create index if not exists wake_sessions_user_scheduled_idx
