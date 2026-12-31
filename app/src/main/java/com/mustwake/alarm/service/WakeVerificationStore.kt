@@ -176,6 +176,9 @@ object WakeVerificationStore {
             .remove(missionCompletedAtKey(alarmId))
             .commit()
         cancel(context, alarmId)
+        // A backup transition may already be queued behind another active alarm.
+        // Clearing this verification session must prevent that stale queued ring.
+        PendingAlarmQueue.removeAlarm(context, alarmId)
         cancelOngoingNotification(context, alarmId)
         MustWakeDiagnostics.record(context, category = "WAKE_CHECK", event = "session_cleared", details = "Verification session cleared", alarmId = alarmId)
     }
