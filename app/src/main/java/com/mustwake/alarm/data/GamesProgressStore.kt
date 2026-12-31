@@ -53,6 +53,7 @@ object GamesProgressStore {
     private const val PERFECT_STROOP_KEY = "perfect_stroop"
     private const val DAILY_DONE_KEY = "daily_done_date"
     private const val DAILY_STREAK_KEY = "daily_streak"
+    private const val BEST_DAILY_STREAK_KEY = "best_daily_streak"
 
     val gameKeys = listOf("math", "memory", "sequence", "reaction", "stroop", "chimp")
     val difficultyKeys = listOf("Easy", "Average", "Hard", "Extreme")
@@ -131,7 +132,9 @@ object GamesProgressStore {
                 val yesterday = previousDateKey(now)
                 val previousStreak = prefs.getInt(DAILY_STREAK_KEY, 0)
                 val newStreak = if (lastDone == yesterday) previousStreak + 1 else 1
+                val bestStreak = prefs.getInt(BEST_DAILY_STREAK_KEY, 0).coerceAtLeast(newStreak)
                 editor.putInt(DAILY_STREAK_KEY, newStreak)
+                    .putInt(BEST_DAILY_STREAK_KEY, bestStreak)
                     .putString(DAILY_DONE_KEY, today)
             }
         }
@@ -147,6 +150,7 @@ object GamesProgressStore {
         val yesterday = previousDateKey(nowMillis)
         val savedStreak = prefs.getInt(DAILY_STREAK_KEY, 0)
         val activeStreak = if (lastDone == today || lastDone == yesterday) savedStreak else 0
+        val bestDailyStreak = prefs.getInt(BEST_DAILY_STREAK_KEY, savedStreak).coerceAtLeast(savedStreak)
         val completedRounds = prefs.getInt(TOTAL_COMPLETED_KEY, history.count { it.completed })
         val uniqueGames = prefs.getStringSet(COMPLETED_GAMES_KEY, emptySet()) ?: emptySet()
         val extremeRounds = prefs.getInt(EXTREME_COMPLETED_KEY, history.count {
@@ -161,8 +165,8 @@ object GamesProgressStore {
             GameAchievement("explorer", "Curious mind", "Complete rounds in 3 different games.", uniqueGames.size.coerceAtMost(3), 3, uniqueGames.size >= 3),
             GameAchievement("all_games", "Full collection", "Complete a round in all 6 games.", uniqueGames.size, gameKeys.size, uniqueGames.size == gameKeys.size),
             GameAchievement("extreme", "Beyond the limit", "Complete a round on Extreme difficulty.", extremeRounds.coerceAtMost(1), 1, extremeRounds > 0),
-            GameAchievement("daily_three", "Steady rhythm", "Complete daily challenges on 3 consecutive days.", activeStreak.coerceAtMost(3), 3, activeStreak >= 3),
-            GameAchievement("daily_seven", "A week of focus", "Complete daily challenges on 7 consecutive days.", activeStreak.coerceAtMost(7), 7, activeStreak >= 7),
+            GameAchievement("daily_three", "Steady rhythm", "Complete daily challenges on 3 consecutive days.", bestDailyStreak.coerceAtMost(3), 3, bestDailyStreak >= 3),
+            GameAchievement("daily_seven", "A week of focus", "Complete daily challenges on 7 consecutive days.", bestDailyStreak.coerceAtMost(7), 7, bestDailyStreak >= 7),
             GameAchievement("perfect_stroop", "Sharp eyes", "Finish a Stroop round with 100% accuracy.", if (perfectStroop) 1 else 0, 1, perfectStroop),
             GameAchievement("twenty_five", "Practice makes progress", "Complete 25 game rounds.", completedRounds.coerceAtMost(25), 25, completedRounds >= 25)
         )
