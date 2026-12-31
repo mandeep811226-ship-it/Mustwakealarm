@@ -579,11 +579,11 @@ private fun createMathQuestion(difficulty: GameDifficulty): MathQuestion {
     if (difficulty == GameDifficulty.EXTREME) {
         val a = Random.nextInt(18, 86)
         val b = Random.nextInt(2, 9)
-        val c = Random.nextInt(12, 91)
+        val c = Random.nextInt(5, a * b)
         val (prompt, answer) = when (Random.nextInt(3)) {
             0 -> "$a × $b + $c" to (a * b + c)
             1 -> "${a * b} ÷ $b + $c" to (a + c)
-            else -> "$a × $b − $c" to (a * b - c).coerceAtLeast(0)
+            else -> "$a × $b − $c" to (a * b - c)
         }
         val choices = buildSet {
             add(answer)
@@ -1406,14 +1406,26 @@ private fun ChimpGridScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
             GameMetric("BEST SET", "$bestNumbers", Modifier.weight(1f))
         }
         if (!active) {
-            GameActionButton(text = if (finished) "Play again" else "Start Chimp Grid") {
+            GameActionButton(text = "Play again") {
                 numberCount = difficulty.chimpStartNumbers
+                board = createChimpBoard(numberCount, cellCount)
+                expectedNumber = 1
+                labelsHidden = false
+                foundCells = emptySet()
                 strikes = 0
                 level = 1
                 active = true
                 finished = false
-                makeNewLayout("Study all numbers. Tap 1 to begin.")
+                message = "Study the numbered tiles. Tap 1 first."
             }
+        } else if (level == 1 && strikes == 0 && expectedNumber == 1 && !labelsHidden && !finished) {
+            Text(
+                "Study the layout. It will stay the same when you begin.",
+                color = MustWakePalette.MutedCocoa,
+                style = MaterialTheme.typography.labelSmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
         if (labelsHidden && active) {
             Text(
