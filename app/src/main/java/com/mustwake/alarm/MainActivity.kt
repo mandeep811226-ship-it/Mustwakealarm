@@ -168,21 +168,39 @@ fun MustWakeAppContent() {
     LaunchedEffect(Unit) {
         val seedTime = System.currentTimeMillis()
         BuiltInPracticeCatalog.practices.forEach { practice ->
-            practiceDao.insertBuiltInIfMissing(
-                SpiritualPracticeEntity(
-                    id = practice.id.value,
-                    name = practice.name,
-                    displayText = practice.displayText,
-                    languageTag = practice.languageTag,
-                    origin = "BUILT_IN",
-                    countingMode = "MANUAL",
-                    targetMode = "COUNT",
-                    repetitionTarget = 108,
-                    noDetectionTimeoutSeconds = 15,
-                    createdAtMillis = seedTime,
-                    updatedAtMillis = seedTime
-                )
+            val seeded = SpiritualPracticeEntity(
+                id = practice.id.value,
+                name = practice.name,
+                displayText = practice.displayText,
+                languageTag = practice.languageTag,
+                origin = "BUILT_IN",
+                countingMode = "VOICE",
+                targetMode = "COUNT",
+                repetitionTarget = 108,
+                recognitionProfileId = "builtin:" + practice.id.value.removePrefix("builtin."),
+                voiceRecognitionValidated = false,
+                noDetectionTimeoutSeconds = 15,
+                createdAtMillis = seedTime,
+                updatedAtMillis = seedTime
             )
+            practiceDao.insertBuiltInIfMissing(seeded)
+
+            // Keep older installs aligned with the built-in voice-only catalog.
+            val existing = practiceDao.getPractice(practice.id.value)
+            if (existing != null && (
+                existing.countingMode != "VOICE" ||
+                    existing.recognitionProfileId.isNullOrBlank() ||
+                    existing.voiceRecognitionValidated
+            )) {
+                practiceDao.updatePractice(
+                    existing.copy(
+                        countingMode = "VOICE",
+                        recognitionProfileId = seeded.recognitionProfileId,
+                        voiceRecognitionValidated = false,
+                        updatedAtMillis = System.currentTimeMillis()
+                    )
+                )
+            }
         }
         // Reconcile persisted enabled alarms whenever the app becomes usable.
         // This repairs schedules that were lost while the process was stopped or
