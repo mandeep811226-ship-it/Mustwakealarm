@@ -59,6 +59,7 @@ import com.mustwake.alarm.ui.screens.SpiritualPracticesScreen
 import com.mustwake.alarm.ui.screens.checkAllAlarmPermissions
 import com.mustwake.alarm.ui.theme.MustWakeAlarmTheme
 import com.mustwake.alarm.ui.theme.MustWakePalette
+import com.mustwake.alarm.ui.theme.MustWakeThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -85,12 +86,30 @@ class MainActivity : ComponentActivity() {
         runCatching { File(filesDir, "ai-research").deleteRecursively() }
         runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null); if (containsAlias("mustwake_research_secrets_v2")) deleteEntry("mustwake_research_secrets_v2") } }
         setContent {
-            MustWakeAlarmTheme {
+            val appearancePreferences = remember {
+                getSharedPreferences("mustwake_appearance", MODE_PRIVATE)
+            }
+            var themeModeName by remember {
+                mutableStateOf(
+                    appearancePreferences.getString("theme_mode", MustWakeThemeMode.SYSTEM.name)
+                        ?: MustWakeThemeMode.SYSTEM.name
+                )
+            }
+            val themeMode = runCatching { MustWakeThemeMode.valueOf(themeModeName) }
+                .getOrDefault(MustWakeThemeMode.SYSTEM)
+
+            MustWakeAlarmTheme(themeMode = themeMode) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    MustWakeAppContent()
+                    MustWakeAppContent(
+                        themeMode = themeMode,
+                        onThemeModeChange = { selected ->
+                            themeModeName = selected.name
+                            appearancePreferences.edit().putString("theme_mode", selected.name).apply()
+                        }
+                    )
                 }
             }
         }
@@ -113,7 +132,10 @@ class MainActivity : ComponentActivity() {
 private enum class MainTab { HOME, PRACTICE, GAMES, HISTORY, SETTINGS }
 
 @Composable
-fun MustWakeAppContent() {
+fun MustWakeAppContent(
+    themeMode: MustWakeThemeMode,
+    onThemeModeChange: (MustWakeThemeMode) -> Unit
+) {
     val context = LocalContext.current
     val authSession by SupabaseAuthRepository.session.collectAsState()
     var authReady by remember { mutableStateOf(false) }
@@ -490,6 +512,8 @@ fun MustWakeAppContent() {
                             onBack = { activeTab = MainTab.HOME }
                         )
                         MainTab.SETTINGS -> SettingsScreen(
+                            themeMode = themeMode,
+                            onThemeModeChange = onThemeModeChange,
                             onOpenPermissions = {
                                 isFirstLaunchOnboarding = false
                                 showPermissionScreen = true
