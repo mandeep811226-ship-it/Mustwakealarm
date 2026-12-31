@@ -99,7 +99,7 @@ fun WakeAnalyticsScreen(onBack: () -> Unit) {
                 WakeGraphPoint(
                     day = date,
                     count = dayRows.size,
-                    successful = dayRows.count { it.status in setOf("completed", "verified_awake") },
+                    successful = dayRows.count { it.status in setOf("completed", "verified_awake", "awaiting_verification") },
                     missed = dayRows.count { it.status in setOf("missed", "failed") },
                     averageHour = knownHours.takeIf { it.isNotEmpty() }?.average()
                 )
@@ -157,7 +157,7 @@ fun WakeAnalyticsScreen(onBack: () -> Unit) {
                 }
             } else {
                 val total = points.sumOf { it.count }
-                val successes = points.sumOf { it.successful }
+                val successes = points.sumOf { it.successful + (it.count - it.successful - it.missed).coerceAtLeast(0).let { _ -> 0 } }
                 val missed = points.sumOf { it.missed }
                 val avgHour = points.mapNotNull { it.averageHour }.takeIf { it.isNotEmpty() }?.average()
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
