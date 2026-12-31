@@ -42,7 +42,11 @@ class MustWakeCloudSyncWorker(
             val practiceByOccurrence = practiceRows
                 .filter { !it.occurrenceId.isNullOrBlank() }
                 .associateBy { it.occurrenceId!! }
-            val occurrenceRows = database.occurrenceDao().getRecentOccurrences(1000)
+            val analyticsResetAt = prefs.getLong("analytics_reset_at", 0L)
+            // Keep pre-reset local occurrences out of future cloud uploads.
+            val occurrenceRows = database.occurrenceDao()
+                .getRecentOccurrences(1000)
+                .filter { it.scheduledAtMillis >= analyticsResetAt }
             val wakePayload = JSONArray()
             occurrenceRows.forEach { occurrence ->
                 val matchingPractice = practiceByOccurrence[occurrence.occurrenceId]
