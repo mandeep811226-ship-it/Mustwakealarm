@@ -41,7 +41,6 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
                 provider = "cpu"
             )
         )
-        val recognizer = OfflineRecognizer(config = config)
         val minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         check(minBuffer > 0) { "Android microphone buffer is unavailable ($minBuffer)." }
         val recorder = AudioRecord(
@@ -49,10 +48,13 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
             AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
             maxOf(minBuffer, SAMPLE_RATE * 2)
         )
+        var recognizer: OfflineRecognizer? = null
         val segmenter = Pcm16UtteranceSegmenter(maximumUtteranceMillis = 30_000)
         val frame = ShortArray(Pcm16UtteranceSegmenter.SAMPLES_PER_FRAME)
         var filled = 0
         try {
+            val activeRecognizer = OfflineRecognizer(config = config)
+            recognizer = activeRecognizer
             check(recorder.state == AudioRecord.STATE_INITIALIZED) { "Microphone initialization failed." }
             recorder.startRecording()
             check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Microphone did not start." }
@@ -72,11 +74,11 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
                     if (utterance != null) {
                         try {
                             val samples = FloatArray(utterance.size) { utterance[it] / 32768.0f }
-                            val stream = recognizer.createStream()
+                            val stream = activeRecognizer.createStream()
                             try {
                                 stream.acceptWaveform(samples, SAMPLE_RATE)
-                                recognizer.decode(stream)
-                                val transcript = recognizer.getResult(stream).text
+                                activeRecognizer.decode(stream)
+                                val transcript = activeRecognizer.getResult(stream).text
                                 diagnostic("indicconformer_transcription_completed", "present=${transcript.isNotBlank()};length=${transcript.length}")
                                 onTranscript(transcript)
                             } finally {
@@ -95,7 +97,7 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
             frame.fill(0)
             runCatching { recorder.stop() }
             recorder.release()
-            recognizer.release()
+            recognizer?.release()
             onStopped()
             diagnostic("indicconformer_capture_stopped", "audio_buffers_cleared=true")
         }
