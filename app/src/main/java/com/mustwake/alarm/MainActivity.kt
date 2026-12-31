@@ -448,11 +448,6 @@ fun MustWakeAppContent() {
                     when (activeTab) {
                         MainTab.HOME -> HomeScreen(
                             alarms = alarms,
-                            onOpenDiagnosticsClick = { showDiagnostics = true },
-                            onOpenAnalyticsClick = { activeTab = MainTab.HISTORY },
-                            onSignOutClick = { scope.launch { SupabaseAuthRepository.signOut(context) } },
-                            onOpenTestLabClick = { showTestLab = true },
-                            onOpenSpiritualPracticesClick = { activeTab = MainTab.PRACTICE },
                             onOpenPermissionsClick = {
                                 isFirstLaunchOnboarding = false
                                 showPermissionScreen = true
