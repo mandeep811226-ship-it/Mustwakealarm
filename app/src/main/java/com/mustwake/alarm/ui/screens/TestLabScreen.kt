@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -78,6 +79,7 @@ fun TestLabScreen(onBack: () -> Unit) {
     var lastInferenceAudioMillis by remember { mutableLongStateOf(0L) }
     var lastTranscript by remember { mutableStateOf("No utterance decoded yet.") }
     var lastResult by remember { mutableStateOf("No phrase check yet.") }
+    var targetPhrase by remember { mutableStateOf("ਵਾਹਿਗੁਰੂ") }
     val events = remember { mutableStateListOf<String>() }
 
     fun addEvent(message: String) {
@@ -149,10 +151,12 @@ fun TestLabScreen(onBack: () -> Unit) {
                 status = "Model ready. Initializing microphone and speech recognizer…"
                 addEvent("Model and token table verified locally")
 
+                val configuredTarget = targetPhrase.trim()
+                check(configuredTarget.isNotEmpty()) { "Enter a target word or phrase before starting the test." }
                 val profile = PhraseRecognitionProfile(
-                    id = "builtin.waheguru.pa",
+                    id = "test_lab.custom_target",
                     languageTag = "pa-IN",
-                    acceptedPhrases = setOf("ਵਾਹਿਗੁਰੂ", "ਵਾਹੇਗੁਰੂ", "ਵਾਹਿਗੁਰੂ ਜੀ", "waheguru", "wahe guru", "waheguru ji")
+                    acceptedPhrases = setOf(configuredTarget)
                 )
                 IndicConformerMicrophonePipeline(context).listen(
                     modelPath = manager.modelPath(),
@@ -162,7 +166,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                         onMain {
                             captureActive = true
                             stage = "CAPTURING"
-                            status = "Microphone is active. Speak one complete Waheguru phrase, then pause."
+                            status = "Microphone is active. Speak the target word/phrase ‘${targetPhrase.trim()}’, then pause. Other speech will be transcribed and marked NO MATCH."
                             addEvent("AudioRecord started · 16 kHz mono PCM16")
                         }
                     },
@@ -311,6 +315,15 @@ fun TestLabScreen(onBack: () -> Unit) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("SPEECH RECOGNITION", style = MaterialTheme.typography.titleMedium)
+                    OutlinedTextField(
+                        value = targetPhrase,
+                        onValueChange = { targetPhrase = it },
+                        enabled = !running,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Target word / phrase") },
+                        supportingText = { Text("Enter one exact word or phrase. Other spoken sentences remain visible as transcripts but will not pass validation.") },
+                        singleLine = true
+                    )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text("Utterances", style = MaterialTheme.typography.labelSmall)
