@@ -12,7 +12,6 @@ import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
-import com.mustwake.alarm.MainActivity
 import com.mustwake.alarm.R
 
 /**
@@ -23,17 +22,42 @@ class DirectBootAlarmService : Service() {
     private var ringtone: Ringtone? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val prefs = createDeviceProtectedStorageContext()
+            .getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
         if (intent?.action == ACTION_STOP) {
+            prefs.edit().clear().commit()
             ringtone?.stop()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf(startId)
             return START_NOT_STICKY
         }
-        val alarmId = intent?.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1) ?: -1
-        val scheduledAtMillis = intent?.getLongExtra(AlarmScheduler.EXTRA_SCHEDULED_AT, 0L) ?: 0L
+        if (intent == null) {
+            val savedAlarmId = prefs.getInt(STATE_ALARM_ID, -1)
+            if (savedAlarmId <= 0) {
+                stopSelfResult(startId)
+                return START_NOT_STICKY
+            }
+            val recoveryIntent = Intent(this, DirectBootAlarmService::class.java).apply {
+                action = ACTION_START
+                putExtra(AlarmScheduler.EXTRA_ALARM_ID, savedAlarmId)
+                putExtra(AlarmScheduler.EXTRA_SCHEDULED_AT, prefs.getLong(STATE_SCHEDULED_AT, 0L))
+            }
+            return onStartCommand(recoveryIntent, flags, startId)
+        }
+        val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
+        val scheduledAtMillis = intent.getLongExtra(AlarmScheduler.EXTRA_SCHEDULED_AT, 0L)
         if (alarmId <= 0) {
             stopSelf(startId)
             return START_NOT_STICKY
+        }
+        if (!prefs.edit()
+                .putInt(STATE_ALARM_ID, alarmId)
+                .putLong(STATE_SCHEDULED_AT, scheduledAtMillis)
+                .commit()
+        ) {
+            // Still ring this delivery, but leave a diagnostic-quality warning:
+            // an OS restart cannot recover an alarm whose device-protected state failed.
+            android.util.Log.e(TAG, "Could not persist active direct-boot alarm $alarmId")
         }
         createChannel()
         startForeground(NOTIFICATION_ID, buildNotification(alarmId, scheduledAtMillis))
@@ -42,7 +66,7 @@ class DirectBootAlarmService : Service() {
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
             ringtone = RingtoneManager.getRingtone(this, uri)?.apply { play() }
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private fun buildNotification(alarmId: Int, scheduledAtMillis: Long): Notification {
@@ -92,6 +116,16 @@ class DirectBootAlarmService : Service() {
     companion object {
         const val ACTION_START = "com.mustwake.alarm.DIRECT_BOOT_START"
         const val ACTION_STOP = "com.mustwake.alarm.DIRECT_BOOT_STOP"
+        private const val STATE_PREFS = "mustwake_direct_boot_active_alarm"
+        private const val STATE_ALARM_ID = "alarm_id"
+        private const val STATE_SCHEDULED_AT = "scheduled_at"
+        private const val TAG = "MustWakeDirectBoot"
+        fun stopForHandoff(context: Context) {
+            context.createDeviceProtectedStorageContext()
+                .getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+                .edit().clear().commit()
+            context.stopService(Intent(context, DirectBootAlarmService::class.java))
+        }
         private const val CHANNEL_ID = "mustwake_direct_boot_alarm"
         private const val NOTIFICATION_ID = 9101
         private const val STOP_REQUEST = 9102
