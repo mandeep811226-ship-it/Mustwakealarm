@@ -568,15 +568,17 @@ fun SpiritualPracticeFocusScreen(
                         Text("Mic RMS: " + String.format(java.util.Locale.ROOT, "%.5f", micRms) + " · input samples: " + micSamples, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("Noise floor: " + String.format(java.util.Locale.ROOT, "%.5f", micNoiseFloor) + " · SNR: " + String.format(java.util.Locale.ROOT, "%.1f", micSnrDb) + " dB", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
-                            "Capture rate: " + (if (micSampleRateHz > 0) {
-                                String.format(java.util.Locale.ROOT, "%.1f", micSampleRateHz / 1000.0) + " kHz → 16 kHz"
-                            } else "Detecting microphone route…") +
-                                " · AGC " + (if (micAgcEnabled) "on" else "off/unavailable"),
+                            "Capture format: " + (if (micSampleRateHz > 0) "16.0 kHz → 16 kHz · mono PCM16" else "Microphone not started"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Text("Active mic: " + activeMicDescription, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("VAD-active frames: $micActivityWindows · MFCC frames: $micFeatureFrames · phrase scans: $micUtterances", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Active input: " + activeMicDescription, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Voice activity: " + if (micSpeechDetected) "SPEECH DETECTED" else "QUIET / WAITING", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            "Complete utterances: $micUtterances · last segment: ${lastUtteranceDurationMillis} ms · last inference: ${lastInferenceMillis} ms",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         Text("Last phrase check: $lastUtteranceResult", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     }
                     Text("No personal voice training required. Punjabi speech is processed offline on this device.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
