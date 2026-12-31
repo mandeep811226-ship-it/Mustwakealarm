@@ -25,7 +25,11 @@ object AlarmScheduler {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-            MustWakeDiagnostics.record(context, level = "ERROR", category = "PERMISSION", event = "exact_alarm_permission_missing", details = "Alarm could not be scheduled", alarmId = alarm.id)
+            // A previously registered exact alarm may no longer be valid after
+            // permission revocation or an attempted edit. Remove both scheduled
+            // and direct-boot copies so an obsolete trigger cannot fire later.
+            cancelAlarm(context, alarm.id)
+            MustWakeDiagnostics.record(context, level = "ERROR", category = "PERMISSION", event = "exact_alarm_permission_missing", details = "Alarm could not be scheduled; stale scheduled copies were cancelled", alarmId = alarm.id)
             return false
         }
 
@@ -54,6 +58,11 @@ object AlarmScheduler {
             MustWakeDiagnostics.record(context, category = "SCHEDULING", event = "alarm_scheduled", details = "triggerAtMillis=$triggerTimeMillis", alarmId = alarm.id)
             true
         } catch (error: RuntimeException) {
+            // Do not leave a stale AlarmManager PendingIntent or direct-boot
+            // mirror behind when the replacement schedule could not be installed.
+            alarmManager.cancel(pendingIntent)
+            pendingIntent.cancel()
+            DirectBootScheduleStore.remove(context, alarm.id)
             MustWakeDiagnostics.record(context, level = "ERROR", category = "SCHEDULING", event = "alarm_schedule_failed", details = error.toString(), alarmId = alarm.id)
             false
         }
