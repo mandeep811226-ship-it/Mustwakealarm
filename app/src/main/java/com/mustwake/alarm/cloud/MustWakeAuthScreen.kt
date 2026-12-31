@@ -26,6 +26,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.credentials.CredentialManager
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.CustomCredential
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import java.security.SecureRandom
+import android.util.Base64
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -97,8 +104,50 @@ fun MustWakeAuthScreen() {
             Spacer(Modifier.height(10.dp))
             OutlinedButton(
                 onClick = {
-                    runCatching { SupabaseAuthRepository.startGoogleSignIn(context) }
-                        .onFailure { message = it.message ?: "Could not start Google sign-in." }
+                    loading = true
+                    message = null
+                    scope.launch {
+                        try {
+                            val nonceBytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+                            val nonce = Base64.encodeToString(
+                                nonceBytes,
+                                Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+                            )
+                            val googleOption = GetGoogleIdOption.Builder()
+                                .setFilterByAuthorizedAccounts(false)
+                                .setServerClientId(com.mustwake.alarm.BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                                .setNonce(nonce)
+                                .setAutoSelectEnabled(false)
+                                .build()
+                            val request = GetCredentialRequest.Builder()
+                                .addCredentialOption(googleOption)
+                                .build()
+                            val credentialManager = CredentialManager.create(context)
+                            val response = credentialManager.getCredential(
+                                context = context,
+                                request = request
+                            )
+                            val credential = response.credential
+                            if (credential !is CustomCredential ||
+                                credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                            ) {
+                                error("Google returned an unsupported sign-in credential.")
+                            }
+                            val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
+                            val result = SupabaseAuthRepository.signInWithGoogleIdToken(
+                                context = context,
+                                idToken = googleCredential.idToken,
+                                nonce = nonce
+                            )
+                            message = result.message
+                        } catch (error: androidx.credentials.exceptions.GetCredentialCancellationException) {
+                            message = "Google sign-in was cancelled."
+                        } catch (error: Exception) {
+                            message = error.message ?: "Google sign-in failed."
+                        } finally {
+                            loading = false
+                        }
+                    }
                 },
                 enabled = !loading,
                 modifier = Modifier.fillMaxWidth(),
