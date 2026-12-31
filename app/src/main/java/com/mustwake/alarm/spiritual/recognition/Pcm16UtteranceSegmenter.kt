@@ -19,7 +19,7 @@ class Pcm16UtteranceSegmenter(
     private val rmsThreshold: Double = DEFAULT_RMS_THRESHOLD
 ) {
     init {
-        require(sampleRate == SAMPLE_RATE) { "Whisper input must be 16 kHz mono PCM." }
+        require(sampleRate == SAMPLE_RATE) { "IndicConformer input must be 16 kHz mono PCM." }
         require(frameMillis == FRAME_MILLIS) { "Audio frames must be 20 ms." }
         require(preRollMillis >= 0 && trailingSilenceMillis > 0)
         require(minimumSpeechMillis > 0 && maximumUtteranceMillis > minimumSpeechMillis)
