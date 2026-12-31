@@ -99,70 +99,28 @@ fun HomeScreen(
             var showQuickMenu by remember { mutableStateOf(false) }
             TopAppBar(
                 title = {
-                    Text(
-                        text = "Alarms",
-                        fontWeight = FontWeight.SemiBold,
-                        color = TextPrimary
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                        Text("MustWake", fontWeight = FontWeight.Bold, color = TextPrimary, style = MaterialTheme.typography.titleLarge)
+                        Text("Make your mornings count", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                    }
                 },
                 actions = {
                     IconButton(onClick = { showQuickMenu = true }) {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = "More options",
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
+                        Icon(Icons.Default.MoreVert, contentDescription = "More options", tint = TextPrimary)
                     }
-                    DropdownMenu(
-                        expanded = showQuickMenu,
-                        onDismissRequest = { showQuickMenu = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Spiritual practices") },
-                            leadingIcon = { Icon(Icons.Default.Spa, contentDescription = null) },
-                            onClick = { showQuickMenu = false; onOpenSpiritualPracticesClick() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Wake-up History") },
-                            leadingIcon = { Icon(Icons.Default.ShowChart, contentDescription = null) },
-                            onClick = { showQuickMenu = false; onOpenAnalyticsClick() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Test Lab") },
-                            leadingIcon = { Icon(Icons.Default.Science, contentDescription = null) },
-                            onClick = { showQuickMenu = false; onOpenTestLabClick() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Diagnostic log") },
-                            leadingIcon = { Icon(Icons.Default.BugReport, contentDescription = null) },
-                            onClick = { showQuickMenu = false; onOpenDiagnosticsClick() }
-                        )
+                    DropdownMenu(expanded = showQuickMenu, onDismissRequest = { showQuickMenu = false }) {
+                        DropdownMenuItem(text = { Text("Spiritual practices") }, leadingIcon = { Icon(Icons.Default.Spa, null) }, onClick = { showQuickMenu = false; onOpenSpiritualPracticesClick() })
+                        DropdownMenuItem(text = { Text("Wake-up History") }, leadingIcon = { Icon(Icons.Default.ShowChart, null) }, onClick = { showQuickMenu = false; onOpenAnalyticsClick() })
+                        DropdownMenuItem(text = { Text("Test Lab") }, leadingIcon = { Icon(Icons.Default.Science, null) }, onClick = { showQuickMenu = false; onOpenTestLabClick() })
+                        DropdownMenuItem(text = { Text("Diagnostic log") }, leadingIcon = { Icon(Icons.Default.BugReport, null) }, onClick = { showQuickMenu = false; onOpenDiagnosticsClick() })
                         HorizontalDivider()
-                        DropdownMenuItem(
-                            text = { Text("Wake protection") },
-                            leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                            onClick = { showQuickMenu = false; showProtectionSettings = true }
-                        )
-
-                        DropdownMenuItem(
-                            text = { Text("Permissions") },
-                            leadingIcon = { Icon(Icons.Default.Shield, contentDescription = null) },
-                            onClick = {
-                                showQuickMenu = false
-                                onOpenPermissionsClick()
-                            }
-                        )
+                        DropdownMenuItem(text = { Text("Wake protection") }, leadingIcon = { Icon(Icons.Default.Settings, null) }, onClick = { showQuickMenu = false; showProtectionSettings = true })
+                        DropdownMenuItem(text = { Text("Permissions") }, leadingIcon = { Icon(Icons.Default.Shield, null) }, onClick = { showQuickMenu = false; onOpenPermissionsClick() })
                         HorizontalDivider()
-                        DropdownMenuItem(
-                            text = { Text("Sign out of cloud account") },
-                            leadingIcon = { Icon(Icons.Default.Logout, contentDescription = null) },
-                            onClick = { showQuickMenu = false; onSignOutClick() }
-                        )
+                        DropdownMenuItem(text = { Text("Sign out of cloud account") }, leadingIcon = { Icon(Icons.Default.Logout, null) }, onClick = { showQuickMenu = false; onSignOutClick() })
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
         },
         floatingActionButton = {
@@ -170,166 +128,180 @@ fun HomeScreen(
                 onClick = onAddAlarmClick,
                 containerColor = ElectricCoral,
                 contentColor = Color.White,
-                shape = CircleShape,
-                modifier = Modifier.size(64.dp)
+                shape = RoundedCornerShape(22.dp),
+                modifier = Modifier.size(62.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "Add Alarm",
-                    modifier = Modifier.size(30.dp)
-                )
+                Icon(Icons.Default.Add, contentDescription = "Add Alarm", modifier = Modifier.size(28.dp))
             }
         }
     ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .padding(horizontal = 16.dp)
+        val greeting = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+            in 5..11 -> "Good morning"
+            in 12..16 -> "Good afternoon"
+            else -> "Good evening"
+        }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(paddingValues),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 104.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = SurfaceDark)
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(greeting, color = TextSecondary, style = MaterialTheme.typography.titleMedium)
+                    Text("A calmer start begins with a little preparation.", color = TextPrimary, style = MaterialTheme.typography.headlineSmall)
+                }
+            }
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(28.dp),
+                    colors = CardDefaults.cardColors(containerColor = MustWakePalette.DeepTerracotta)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            "NEXT ALARM",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                        Box(
-                            modifier = Modifier.clip(RoundedCornerShape(12.dp))
-                                .background(upcomingStatusColor.copy(alpha = 0.15f))
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                    Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Alarm, contentDescription = null, tint = upcomingStatusColor, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(upcomingStatus, color = upcomingStatusColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Default.Alarm, null, tint = MustWakePalette.SoftGold, modifier = Modifier.size(18.dp))
+                                Text("YOUR NEXT ALARM", color = MustWakePalette.SoftGold, style = MaterialTheme.typography.labelMedium)
+                            }
+                            Surface(color = Color.White.copy(alpha = 0.14f), shape = RoundedCornerShape(50)) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(Modifier.size(7.dp).clip(CircleShape).background(upcomingStatusColor))
+                                    Text(upcomingStatus.lowercase().replaceFirstChar { it.uppercase() }, color = Color.White, style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                        Text(countdownText, color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("\${enabledAlarmCount} active · \${alarms.size} total", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodyMedium)
+                            TextButton(onClick = onAddAlarmClick, colors = ButtonDefaults.textButtonColors(contentColor = MustWakePalette.SoftGold)) {
+                                Text("Add alarm")
+                                Icon(Icons.Default.ArrowForward, null, modifier = Modifier.padding(start = 4.dp).size(16.dp))
                             }
                         }
                     }
-                    Text(
-                        countdownText,
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "$enabledAlarmCount enabled • ${alarms.size} total",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
-
             if (!permStatus.allCriticalGranted) {
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                        .clickable(onClick = onOpenPermissionsClick),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = WarmAmber.copy(alpha = 0.12f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenPermissionsClick),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MustWakePalette.SoftGold)
                     ) {
-                        Icon(Icons.Default.Shield, contentDescription = null, tint = WarmAmber)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Complete alarm permissions", color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                            Text("Notifications or exact-alarm access need attention.", color = TextSecondary, fontSize = 12.sp)
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Shield, null, tint = MustWakePalette.DeepTerracotta)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Finish setting up MustWake", color = MustWakePalette.Cocoa, fontWeight = FontWeight.SemiBold)
+                                Text("A few permissions need your attention.", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Icon(Icons.Default.ChevronRight, null, tint = MustWakePalette.DeepTerracotta)
                         }
-                        Icon(Icons.Default.ChevronRight, contentDescription = "Open permission setup", tint = WarmAmber)
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "YOUR ALARMS",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = if (alarms.size == 1) "1 alarm" else "${alarms.size} alarms",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            if (alarms.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize().padding(bottom = 64.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(
-                            modifier = Modifier.size(88.dp).clip(CircleShape)
-                                .background(ElectricCoral.copy(alpha = 0.10f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Default.AlarmAdd,
-                                contentDescription = null,
-                                tint = ElectricCoral,
-                                modifier = Modifier.size(42.dp)
-                            )
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    Card(
+                        modifier = Modifier.weight(1f).clickable(role = Role.Button, onClick = onOpenSpiritualPracticesClick),
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = MustWakePalette.SoftRose)
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(Icons.Default.Spa, null, tint = MustWakePalette.Terracotta, modifier = Modifier.size(28.dp))
+                            Text("Spiritual", color = MustWakePalette.Cocoa, style = MaterialTheme.typography.titleMedium)
+                            Text("Practices", color = MustWakePalette.Cocoa, style = MaterialTheme.typography.titleMedium)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Explore", color = MustWakePalette.DeepTerracotta, style = MaterialTheme.typography.labelLarge)
+                                Spacer(Modifier.width(4.dp))
+                                Icon(Icons.Default.ArrowForward, null, tint = MustWakePalette.DeepTerracotta, modifier = Modifier.size(16.dp))
+                            }
                         }
-                        Spacer(modifier = Modifier.height(18.dp))
-                        Text(
-                            "Build your first wake-up",
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            "Choose a time, sound and mission. MustWake will handle the rest.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 14.sp,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(18.dp))
-                        Button(
-                            onClick = onAddAlarmClick,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = ElectricCoral)
+                    }
+                    Card(
+                        modifier = Modifier.weight(1f).clickable(role = Role.Button, onClick = onOpenAnalyticsClick),
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = MustWakePalette.PaleOlive)
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(Icons.Default.ShowChart, null, tint = MustWakePalette.Olive, modifier = Modifier.size(28.dp))
+                            Text("Wake-up", color = MustWakePalette.Cocoa, style = MaterialTheme.typography.titleMedium)
+                            Text("Analytics", color = MustWakePalette.Cocoa, style = MaterialTheme.typography.titleMedium)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("View progress", color = MustWakePalette.Olive, style = MaterialTheme.typography.labelLarge)
+                                Spacer(Modifier.width(4.dp))
+                                Icon(Icons.Default.ArrowForward, null, tint = MustWakePalette.Olive, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Your alarms", color = TextPrimary, style = MaterialTheme.typography.titleLarge)
+                        Text(if (alarms.isEmpty()) "Create a rhythm that works for you" else "\${enabledAlarmCount} active of \${alarms.size}", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Surface(color = MustWakePalette.WarmCanvas, shape = RoundedCornerShape(50)) {
+                        Text("\${alarms.size}", modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp), color = MustWakePalette.DeepTerracotta, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+            if (alarms.isEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = MustWakePalette.CardCream),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MustWakePalette.Border)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Create first alarm", fontWeight = FontWeight.SemiBold)
+                            Box(Modifier.size(76.dp).clip(CircleShape).background(MustWakePalette.SoftRose), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.AlarmAdd, null, tint = MustWakePalette.Terracotta, modifier = Modifier.size(34.dp))
+                            }
+                            Text("Your first morning starts here", color = TextPrimary, style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                "Set a wake-up time, choose a mission and let MustWake help you build consistency.",
+                                color = TextSecondary,
+                                style = MaterialTheme.typography.bodyMedium,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                            Button(onClick = onAddAlarmClick, shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = ElectricCoral)) {
+                                Icon(Icons.Default.Add, null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Create your first alarm")
+                            }
                         }
                     }
                 }
             } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = 88.dp)
-                ) {
-                    items(alarms, key = { it.id }) { alarm ->
-                        AlarmCard(
-                            alarm = alarm,
-                            onClick = { onEditAlarmClick(alarm) },
-                            onToggle = { enabled -> onToggleAlarm(alarm, enabled) },
-                            onTestClick = { onTestAlarmClick(alarm) }
-                        )
-                    }
+                items(alarms, key = { it.id }) { alarm ->
+                    AlarmCard(
+                        alarm = alarm,
+                        onClick = { onEditAlarmClick(alarm) },
+                        onToggle = { enabled -> onToggleAlarm(alarm, enabled) },
+                        onTestClick = { onTestAlarmClick(alarm) }
+                    )
                 }
             }
         }
