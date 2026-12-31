@@ -131,8 +131,8 @@ class AlarmRingingService : Service() {
         )
         when (intent.action) {
             ACTION_STOP_ALARM -> {
-                val requestedAlarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
-                if (requestedAlarmId >= 0 && requestedAlarmId != currentRingingAlarmId) {
+                val requestedAlarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, Int.MIN_VALUE)
+                if (requestedAlarmId != currentRingingAlarmId) {
                     MustWakeDiagnostics.record(
                         this,
                         level = "WARN",
@@ -163,14 +163,16 @@ class AlarmRingingService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_PAUSE_FOR_SOLVING -> {
-                if (currentRingingAlarmId != -1 && !isPausedForSolving) {
+                val requestedAlarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, Int.MIN_VALUE)
+                if (requestedAlarmId == currentRingingAlarmId && currentRingingAlarmId != -1 && !isPausedForSolving) {
                     isPausedForSolving = true
                     exoPlayer?.pause()
                     vibrator?.cancel()
                 }
             }
             ACTION_RESUME_RINGING -> {
-                if (currentRingingAlarmId != -1 && isPausedForSolving) {
+                val requestedAlarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, Int.MIN_VALUE)
+                if (requestedAlarmId == currentRingingAlarmId && currentRingingAlarmId != -1 && isPausedForSolving) {
                     isPausedForSolving = false
                     exoPlayer?.volume = 1.0f
                     exoPlayer?.play()
