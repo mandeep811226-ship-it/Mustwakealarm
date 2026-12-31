@@ -25,9 +25,9 @@ class IndicConformerModelManager(context: Context) {
             tokens.isFile && tokens.length() in 1_000L..500_000L
     }
 
-    suspend fun download(onProgress: (Long, Long?) -> Unit = { _, _ -> }) = withContext(Dispatchers.IO) {
+    private fun isInstalledModelUsable(): Boolean = model.isFile && model.length() in MIN_MODEL_BYTES..MAX_MODEL_BYTES &&\n        tokens.isFile && tokens.length() in 1_000L..500_000L &&\n        runCatching { tokens.readText(Charsets.UTF_8).lineSequence().count { it.isNotBlank() } > 100 }.getOrDefault(false)\n\n    suspend fun download(onProgress: (Long, Long?) -> Unit = { _, _ -> }) = withContext(Dispatchers.IO) {
         mutex.withLock {
-            if (model.isFile && tokens.isFile && model.length() in MIN_MODEL_BYTES..MAX_MODEL_BYTES) return@withLock
+            if (isInstalledModelUsable()) return@withLock
             dir.mkdirs()
             diagnostic("indicconformer_download_started", "language=pa;runtime=sherpa-onnx")
             downloadOne(MODEL_URL, File(dir, "$MODEL_NAME.part"), model, MIN_MODEL_BYTES, MAX_MODEL_BYTES, onProgress)
@@ -76,11 +76,11 @@ class IndicConformerModelManager(context: Context) {
             }
             check(count in minimum..maximum) { "Downloaded model file has an invalid size: $count bytes." }
             check(total == null || total == count) { "Model download was incomplete." }
-            // Record a digest for diagnostics; transport is HTTPS and the model revision is pinned below.
+            // Record a digest for diagnostics. The upstream URL currently tracks the repository main branch; this is not a pinned checksum.
             val sha = digest.digest().joinToString("") { "%02x".format(it) }
             target.delete()
             check(partial.renameTo(target)) { "Could not finalize model file." }
-            diagnostic("indicconformer_file_verified", "file=${target.name};bytes=$count;sha256=$sha")
+            diagnostic("indicconformer_file_downloaded", "file=${target.name};bytes=$count;sha256=$sha")
         } catch (t: Throwable) {
             partial.delete()
             throw t
@@ -97,7 +97,7 @@ class IndicConformerModelManager(context: Context) {
         private val mutex = Mutex()
         const val MODEL_NAME = "indicconformer-pa.int8.onnx"
         const val TOKENS_NAME = "indicconformer-tokens.txt"
-        // Pinned model repository. The Punjabi graph is an INT8 sherpa-onnx NeMo-CTC export.
+        // Punjabi graph: INT8 sherpa-onnx NeMo-CTC export. URLs currently track upstream main.
         const val MODEL_URL = "https://huggingface.co/Gowtham-Docglasses-AI/indic-conformer-600m-sherpa-onnx-int8/resolve/main/indicconformer-pa.int8.onnx"
         const val TOKENS_URL = "https://huggingface.co/Gowtham-Docglasses-AI/indic-conformer-600m-sherpa-onnx-int8/resolve/main/indicconformer-tokens.txt"
         private const val MIN_MODEL_BYTES = 50L * 1024L * 1024L
