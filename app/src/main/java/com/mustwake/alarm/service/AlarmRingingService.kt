@@ -589,6 +589,9 @@ class AlarmRingingService : Service() {
 
         val audioUri = resolveAudioUri(alarm.customAudioUri)
         player.setMediaItem(MediaItem.fromUri(audioUri))
+        // Publish the player before prepare/play. A pause or microphone-silence
+        // command can now reach it even during startup.
+        exoPlayer = player
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 val stateName = when (playbackState) {
@@ -655,7 +658,6 @@ class AlarmRingingService : Service() {
             if (isPausedForSolving) player.pause() else player.play()
         }
 
-        exoPlayer = player
     }
 
     private fun startFallbackAudio() {
