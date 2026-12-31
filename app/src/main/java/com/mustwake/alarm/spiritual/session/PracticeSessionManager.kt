@@ -110,7 +110,7 @@ class PracticeSessionManager(private val context: Context) {
         return true
     }
 
-    suspend fun recordValidUtterance(sessionId: String, timeoutSeconds: Int = 15, repetitionCount: Int = 1, nowMillis: Long = System.currentTimeMillis()): Boolean {
+    suspend fun recordValidUtterance(sessionId: String, timeoutSeconds: Int = 15, nowMillis: Long = System.currentTimeMillis(), repetitionCount: Int = 1): Boolean {
         require(timeoutSeconds in setOf(10, 15, 20, 25))
         require(repetitionCount in 1..4)
         val session = dao.getSession(sessionId) ?: return false
