@@ -738,7 +738,7 @@ private fun MemoryMatchScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Text(
                                     if (isFaceUp) tile.face else "✦",
-                                    color = if (isFaceUp) MustWakePalette.Cocoa else MustWakePalette.HeroAccent,
+                                    color = if (isFaceUp) MustWakePalette.OnOliveContainer else MustWakePalette.HeroAccent,
                                     fontSize = if (isFaceUp) 27.sp else 22.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -753,8 +753,8 @@ private fun MemoryMatchScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
         if (complete) {
             Card(colors = CardDefaults.cardColors(containerColor = MustWakePalette.PaleOlive), shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("All pairs matched!", color = MustWakePalette.Olive, style = MaterialTheme.typography.titleLarge)
-                    Text("Finished in ${formatGameTime(elapsed)} with $moves moves.", color = MustWakePalette.Cocoa)
+                    Text("All pairs matched!", color = MustWakePalette.OnOliveContainer, style = MaterialTheme.typography.titleLarge)
+                    Text("Finished in ${formatGameTime(elapsed)} with $moves moves.", color = MustWakePalette.OnOliveContainer)
                     Text(if (bestSeconds == elapsed) "New personal best!" else "Nice focus. Try to beat your time.", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -1054,7 +1054,7 @@ private fun ReactionRushScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
                         ReactionPhase.FINISHED -> "ROUND COMPLETE"
                         ReactionPhase.FAILED -> "FALSE START LIMIT"
                     },
-                    color = if (phase == ReactionPhase.FAILED) MustWakePalette.DeepTerracotta else MustWakePalette.HeroOnSurface,
+                    color = when (phase) { ReactionPhase.FAILED -> MustWakePalette.DeepTerracotta; ReactionPhase.READY -> MustWakePalette.OnOlive; ReactionPhase.FINISHED -> MustWakePalette.OnOliveContainer; else -> MustWakePalette.HeroOnSurface },
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
@@ -1063,7 +1063,7 @@ private fun ReactionRushScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
                 Icon(
                     Icons.Default.Timer,
                     contentDescription = null,
-                    tint = if (phase == ReactionPhase.FAILED) MustWakePalette.Terracotta else MustWakePalette.HeroAccent,
+                    tint = when (phase) { ReactionPhase.FAILED -> MustWakePalette.Terracotta; ReactionPhase.READY -> MustWakePalette.OnOlive; ReactionPhase.FINISHED -> MustWakePalette.OnOliveContainer; else -> MustWakePalette.HeroAccent },
                     modifier = Modifier.size(48.dp)
                 )
                 Spacer(Modifier.height(10.dp))
@@ -1075,7 +1075,7 @@ private fun ReactionRushScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
                         ReactionPhase.FINISHED -> "Average: ${average ?: 0} ms"
                         ReactionPhase.FAILED -> "Too many early taps. Reset and try again."
                     },
-                    color = if (phase == ReactionPhase.FAILED) MustWakePalette.DeepTerracotta else MustWakePalette.HeroOnSurface.copy(alpha = 0.86f),
+                    color = when (phase) { ReactionPhase.FAILED -> MustWakePalette.DeepTerracotta; ReactionPhase.READY -> MustWakePalette.OnOlive; ReactionPhase.FINISHED -> MustWakePalette.OnOliveContainer; else -> MustWakePalette.HeroOnSurface.copy(alpha = 0.86f) },
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -1242,9 +1242,9 @@ private fun StroopSwitchScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
                 colors = CardDefaults.cardColors(containerColor = MustWakePalette.PaleOlive)
             ) {
                 Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("ROUND COMPLETE", color = MustWakePalette.Olive, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("Accuracy: $accuracy% · $correct correct · $mistakes mistakes", color = MustWakePalette.Cocoa)
-                    Text("Best accuracy: $bestAccuracy%", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.bodySmall)
+                    Text("ROUND COMPLETE", color = MustWakePalette.OnOliveContainer, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Accuracy: $accuracy% · $correct correct · $mistakes mistakes", color = MustWakePalette.OnOliveContainer)
+                    Text("Best accuracy: $bestAccuracy%", color = MustWakePalette.OnOliveContainer.copy(alpha = 0.78f), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -1393,7 +1393,7 @@ private fun ChimpGridScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
                                     visibleLabel -> number.toString()
                                     else -> ""
                                 },
-                                color = if (found) MustWakePalette.Olive else MustWakePalette.DeepTerracotta,
+                                color = if (found) MustWakePalette.OnOliveContainer else MustWakePalette.DeepTerracotta,
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.titleMedium
                             )
