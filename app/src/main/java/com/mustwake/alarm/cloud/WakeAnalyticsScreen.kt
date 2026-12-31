@@ -56,6 +56,11 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.max
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
 import com.mustwake.alarm.ui.theme.MustWakePalette
 
 private data class WakeGraphPoint(
@@ -83,6 +88,7 @@ fun WakeAnalyticsScreen(onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var points by remember { mutableStateOf<List<WakeGraphPoint>>(emptyList()) }
     var history by remember { mutableStateOf<List<WakeHistoryRow>>(emptyList()) }
+    var averageWakeHour by remember { mutableStateOf<Double?>(null) }
     var showResetConfirmation by remember { mutableStateOf(false) }
 
     suspend fun load(days: Int) {
@@ -105,9 +111,10 @@ fun WakeAnalyticsScreen(onBack: () -> Unit) {
                     count = dayRows.size,
                     successful = dayRows.count { it.status in setOf("completed", "verified_awake", "awaiting_verification") },
                     missed = dayRows.count { it.status in setOf("missed", "failed") },
-                    averageHour = knownHours.takeIf { it.isNotEmpty() }?.average()
+                    averageHour = averageClockHour(knownHours)
                 )
             }
+            averageWakeHour = averageClockHour(parsed.mapNotNull { it.hour })
             history = parsed.take(40).map {
                 WakeHistoryRow(
                     day = it.day.format(DateTimeFormatter.ofPattern("dd MMM")),
@@ -236,8 +243,7 @@ fun WakeAnalyticsScreen(onBack: () -> Unit) {
                 val total = points.sumOf { it.count }
                 val successes = points.sumOf { it.successful }
                 val missed = points.sumOf { it.missed }
-                val avgHour = points.mapNotNull { it.averageHour }
-                    .takeIf { it.isNotEmpty() }?.average()
+                val avgHour = averageWakeHour
 
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -412,6 +418,17 @@ private fun WakeCountChart(points: List<WakeGraphPoint>, modifier: Modifier = Mo
             )
         }
     }
+}
+
+
+private fun averageClockHour(hours: List<Double>): Double? {
+    if (hours.isEmpty()) return null
+    val angles = hours.map { it * (2.0 * PI / 24.0) }
+    val meanSin = angles.map(::sin).average()
+    val meanCos = angles.map(::cos).average()
+    if (hypot(meanSin, meanCos) < 1e-6) return null
+    val meanAngle = atan2(meanSin, meanCos)
+    return ((meanAngle * 24.0 / (2.0 * PI)) + 24.0) % 24.0
 }
 
 private fun formatHour(hour: Double): String {
