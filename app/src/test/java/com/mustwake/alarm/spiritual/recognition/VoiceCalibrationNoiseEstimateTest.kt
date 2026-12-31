@@ -36,4 +36,26 @@ class VoiceCalibrationNoiseEstimateTest {
         assertTrue(estimate.floorRms in 0.001..0.003)
         assertEquals(0.002, estimate.medianRms, 0.000001)
     }
+
+    @Test
+    fun speechContaminatingCalibrationUsesConservativeFallback() {
+        val estimate = VoiceCalibrationNoiseEstimate(
+            floorRms = 0.030,
+            medianRms = 0.040,
+            peakRms = 0.090
+        )
+
+        assertEquals(0.004, resolveVoiceCalibrationNoiseFloor(estimate)!!, 0.000001)
+    }
+
+    @Test
+    fun steadyHighRoomNoiseIsRejectedForEnrollment() {
+        val estimate = VoiceCalibrationNoiseEstimate(
+            floorRms = 0.030,
+            medianRms = 0.031,
+            peakRms = 0.040
+        )
+
+        assertEquals(null, resolveVoiceCalibrationNoiseFloor(estimate))
+    }
 }
