@@ -6,7 +6,6 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,7 +33,6 @@ import com.mustwake.alarm.ui.screens.PermissionSetupScreen
 import com.mustwake.alarm.ui.screens.SpiritualPracticesScreen
 import com.mustwake.alarm.ui.screens.checkAllAlarmPermissions
 import com.mustwake.alarm.ui.theme.MustWakeAlarmTheme
-import com.mustwake.alarm.ui.theme.MustWakeThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -51,30 +49,13 @@ class MainActivity : ComponentActivity() {
         getSharedPreferences("mustwake_research_ui", MODE_PRIVATE).edit().clear().apply()
         runCatching { File(filesDir, "ai-research").deleteRecursively() }
         runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null); if (containsAlias("mustwake_research_secrets_v2")) deleteEntry("mustwake_research_secrets_v2") } }
-        val preferences = getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
         setContent {
-            var themeMode by remember {
-                mutableStateOf(
-                    runCatching {
-                        MustWakeThemeMode.valueOf(
-                            preferences.getString("theme_mode", MustWakeThemeMode.SYSTEM.name)
-                                ?: MustWakeThemeMode.SYSTEM.name
-                        )
-                    }.getOrDefault(MustWakeThemeMode.SYSTEM)
-                )
-            }
-            MustWakeAlarmTheme(themeMode = themeMode) {
+            MustWakeAlarmTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    MustWakeAppContent(
-                        themeMode = themeMode,
-                        onThemeModeChange = { selected ->
-                            themeMode = selected
-                            preferences.edit().putString("theme_mode", selected.name).apply()
-                        }
-                    )
+                    MustWakeAppContent()
                 }
             }
         }
@@ -82,10 +63,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun MustWakeAppContent(
-    themeMode: MustWakeThemeMode,
-    onThemeModeChange: (MustWakeThemeMode) -> Unit
-) {
+fun MustWakeAppContent() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val database = remember { AlarmDatabase.getDatabase(context) }
