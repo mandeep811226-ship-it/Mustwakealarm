@@ -108,7 +108,6 @@ class AlarmReceiver : BroadcastReceiver() {
                     return@launch
                 }
 
-                val alarmDao = database.alarmDao()
                 val alarm = alarmDao.getAlarmById(alarmId)
                 if (alarm != null) {
                     val validRepeatDays = alarm.getRepeatDaysList()
