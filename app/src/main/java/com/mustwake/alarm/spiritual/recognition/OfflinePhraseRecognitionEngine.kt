@@ -7,7 +7,7 @@ data class PhraseRecognitionProfile(val id: String, val languageTag: String, val
     init { require(id.isNotBlank()); require(languageTag.isNotBlank()); require(acceptedPhrases.isNotEmpty()) }
 }
 sealed interface PhraseRecognitionResult {
-    data class Accepted(val normalizedPhrase: String): PhraseRecognitionResult
+    data class Accepted(val normalizedPhrase: String, val repetitionCount: Int = 1): PhraseRecognitionResult
     data object NoMatch: PhraseRecognitionResult
     data object Uncertain: PhraseRecognitionResult
 }
@@ -22,9 +22,12 @@ object ExactPhraseValidator {
         if(normalized.isBlank()) return PhraseRecognitionResult.NoMatch
         val allowed = profile.acceptedPhrases.map(PhraseNormalizer::normalize).filter { it.isNotBlank() }.toSet()
         // Accept exact repetitions of a configured full phrase (e.g. Wahe Guru, Wahe Guru).
-        val matched = allowed.firstOrNull { phrase ->
-            normalized == phrase || (2..4).any { repetitions -> normalized == phrase.repeat(repetitions) }
+        val matched = allowed.firstNotNullOfOrNull { phrase ->
+            when {
+                normalized == phrase -> phrase to 1
+                else -> (2..4).firstOrNull { repetitions -> normalized == phrase.repeat(repetitions) }?.let { phrase to it }
+            }
         }
-        return if (matched != null) PhraseRecognitionResult.Accepted(matched) else PhraseRecognitionResult.Uncertain
+        return if (matched != null) PhraseRecognitionResult.Accepted(matched.first, matched.second) else PhraseRecognitionResult.Uncertain
     }
 }
