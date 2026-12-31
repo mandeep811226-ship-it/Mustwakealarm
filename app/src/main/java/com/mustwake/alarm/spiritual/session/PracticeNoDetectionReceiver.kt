@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.mustwake.alarm.data.AlarmDatabase
+import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import com.mustwake.alarm.service.AlarmRingingService
 import com.mustwake.alarm.service.AlarmScheduler
 import kotlinx.coroutines.CoroutineScope
@@ -32,7 +33,22 @@ class PracticeNoDetectionReceiver : BroadcastReceiver() {
                     putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
                     putExtra(PracticeSessionManager.EXTRA_SESSION_ID, sessionId)
                 }
-                context.startForegroundService(serviceIntent)
+                try {
+                    context.startForegroundService(serviceIntent)
+                } catch (error: RuntimeException) {
+                    val retryScheduled = runCatching {
+                        PracticeSessionManager(context).retryNoDetectionReringAfterDispatchFailure(sessionId)
+                    }.getOrDefault(false)
+                    MustWakeDiagnostics.record(
+                        context,
+                        level = "ERROR",
+                        category = "alarm",
+                        event = "practice_no_detection_rering_dispatch_failed",
+                        details = "error_type=${error.javaClass.simpleName};retry_scheduled=$retryScheduled",
+                        alarmId = alarmId,
+                        occurrenceId = session.occurrenceId
+                    )
+                }
             } finally {
                 pending.finish()
             }
