@@ -96,13 +96,14 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
                         "capture_session_id=$captureSessionId;source=$safeCaptureContext;audio_duration_ms=$audioDurationMillis;rms=${"%.5f".format(java.util.Locale.ROOT, utteranceRms)};peak=$utterancePeak"
                     )
                     val samples = FloatArray(utterance.size) { utterance[it] / 32768.0f }
-                    val stream = activeRecognizer.createStream()
+                    val decoder = recognizer ?: error("Punjabi recognizer is not ready.")
+                    val stream = decoder.createStream()
                     try {
                         stream.acceptWaveform(samples, SAMPLE_RATE)
                         val inferenceStartedAt = SystemClock.elapsedRealtime()
-                        activeRecognizer.decode(stream)
+                        decoder.decode(stream)
                         val inferenceDurationMillis = SystemClock.elapsedRealtime() - inferenceStartedAt
-                        val transcript = activeRecognizer.getResult(stream).text
+                        val transcript = decoder.getResult(stream).text
                         onInferenceCompleted(audioDurationMillis, inferenceDurationMillis, transcript.length)
                         diagnostic(
                             "indicconformer_transcription_completed",
@@ -129,8 +130,7 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
         var maximumPeakAmplitude = 0
         try {
             val loadStartedAt = SystemClock.elapsedRealtime()
-            val activeRecognizer = obtainRecognizer(config, modelPath, tokensPath)
-            recognizer = activeRecognizer
+            recognizer = obtainRecognizer(config, modelPath, tokensPath)
             diagnostic(
                 "indicconformer_recognizer_ready",
                 "source=$safeCaptureContext;initialization_ms=${SystemClock.elapsedRealtime() - loadStartedAt};reused=${recognizerWasReused(modelPath, tokensPath)}"
