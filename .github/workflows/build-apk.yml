@@ -58,6 +58,8 @@ jobs:
           arch: x86_64
           profile: pixel_2
           disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          emulator-boot-timeout: 600
           script: ./gradlew connectedDebugAndroidTest --no-daemon --stacktrace --warning-mode all
       - name: Upload instrumentation test APK
         uses: actions/upload-artifact@v4
