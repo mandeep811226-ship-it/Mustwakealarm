@@ -286,8 +286,6 @@ fun MustWakeAppContent() {
         else -> {
             HomeScreen(
                 alarms = alarms,
-                themeMode = themeMode,
-                onThemeModeChange = onThemeModeChange,
                 onOpenDiagnosticsClick = { showDiagnostics = true },
                 onOpenTestLabClick = { showTestLab = true },
                 onOpenSpiritualPracticesClick = { showSpiritualPractices = true },
