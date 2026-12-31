@@ -48,6 +48,9 @@ interface SpiritualPracticeDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveSession(session: PracticeSessionEntity)
 
+    @Query("SELECT * FROM practice_sessions ORDER BY sessionStartedAtMillis DESC LIMIT :limit")
+    suspend fun getRecentSessions(limit: Int = 1000): List<PracticeSessionEntity>
+
     @Query("SELECT * FROM practice_sessions WHERE sessionId = :sessionId LIMIT 1")
     suspend fun getSession(sessionId: String): PracticeSessionEntity?
 
