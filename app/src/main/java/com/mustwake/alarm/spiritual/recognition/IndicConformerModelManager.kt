@@ -29,8 +29,12 @@ class IndicConformerModelManager(context: Context) {
             if (isInstalledModelUsable()) return@withLock
             dir.mkdirs()
             diagnostic("indicconformer_download_started", "language=pa;runtime=sherpa-onnx")
-            downloadOne(MODEL_URL, File(dir, "$MODEL_NAME.part"), model, MIN_MODEL_BYTES, MAX_MODEL_BYTES, onProgress)
-            downloadOne(TOKENS_URL, File(dir, "$TOKENS_NAME.part"), tokens, 1_000L, 500_000L) { _, _ -> }
+            if (!isModelFileUsable()) {
+                downloadOne(MODEL_URL, File(dir, "$MODEL_NAME.part"), model, MIN_MODEL_BYTES, MAX_MODEL_BYTES, onProgress)
+            }
+            if (!areTokensUsable()) {
+                downloadOne(TOKENS_URL, File(dir, "$TOKENS_NAME.part"), tokens, 1_000L, 500_000L) { _, _ -> }
+            }
             val tokenText = tokens.readText(Charsets.UTF_8)
             check(tokenText.lineSequence().count { it.isNotBlank() } > 100) { "Punjabi model token table is invalid." }
             diagnostic("indicconformer_model_ready", "model_bytes=${model.length()};tokens_bytes=${tokens.length()}")
