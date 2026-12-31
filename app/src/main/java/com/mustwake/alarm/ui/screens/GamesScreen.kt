@@ -598,7 +598,7 @@ private fun GamesHubScreen(
                     }
                 }
             } else {
-                val historyItems = if (showAllHistory) progress.recentHistory else progress.recentHistory.take(4)
+                val historyItems = if (showAllHistory) GamesProgressStore.allHistory(context) else progress.recentHistory.take(4)
                 items(historyItems.size) { index ->
                     val entry = historyItems[index]
                     Row(
