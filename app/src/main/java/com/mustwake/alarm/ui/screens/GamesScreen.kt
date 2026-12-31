@@ -249,10 +249,10 @@ private fun GamesHubScreen(
                             Modifier.size(54.dp).clip(CircleShape).background(MustWakePalette.HeroOnSurface.copy(alpha = 0.13f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Default.SportsEsports, null, tint = MustWakePalette.SoftGold, modifier = Modifier.size(29.dp))
+                            Icon(Icons.Default.SportsEsports, null, tint = MustWakePalette.HeroAccent, modifier = Modifier.size(29.dp))
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("FREE PLAY", color = MustWakePalette.SoftGold, style = MaterialTheme.typography.labelMedium)
+                            Text("FREE PLAY", color = MustWakePalette.HeroAccent, style = MaterialTheme.typography.labelMedium)
                             Text("Train your focus, one round at a time.", color = MustWakePalette.HeroOnSurface, style = MaterialTheme.typography.titleLarge)
                             Text("Your scores stay on this device.", color = MustWakePalette.HeroOnSurface.copy(alpha = 0.76f), style = MaterialTheme.typography.bodySmall)
                         }
@@ -317,7 +317,7 @@ private fun GamesHubScreen(
                     detail = "Starts with ${selectedDifficulty.startSequenceLength} numbers · ${selectedDifficulty.mistakeLimit} mistake(s) allowed",
                     best = "${selectedDifficulty.label} best level: $sequenceBest",
                     icon = { Icon(Icons.Default.Psychology, null, tint = MustWakePalette.Gold, modifier = Modifier.size(27.dp)) },
-                    tint = MustWakePalette.SoftGold,
+                    tint = MustWakePalette.HeroAccent,
                     onClick = { onSelectGame(GameMode.SEQUENCE) }
                 )
             }
@@ -339,7 +339,7 @@ private fun GamesHubScreen(
                     detail = "${selectedDifficulty.stroopRounds} trials · ${selectedDifficulty.stroopMistakes} mistakes allowed",
                     best = "Best accuracy: ${readStroopBest(prefs, selectedDifficulty)}",
                     icon = { Icon(Icons.Default.Visibility, null, tint = MustWakePalette.Gold, modifier = Modifier.size(27.dp)) },
-                    tint = MustWakePalette.SoftGold,
+                    tint = MustWakePalette.HeroAccent,
                     onClick = { onSelectGame(GameMode.STROOP) }
                 )
             }
@@ -517,7 +517,7 @@ private fun MathSprintScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
             colors = CardDefaults.cardColors(containerColor = MustWakePalette.HeroSurface)
         ) {
             Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(13.dp)) {
-                Text(if (running) "SOLVE THIS" else if (secondsLeft == 0) "ROUND COMPLETE" else "READY TO PLAY", color = MustWakePalette.SoftGold, style = MaterialTheme.typography.labelMedium)
+                Text(if (running) "SOLVE THIS" else if (secondsLeft == 0) "ROUND COMPLETE" else "READY TO PLAY", color = MustWakePalette.HeroAccent, style = MaterialTheme.typography.labelMedium)
                 Text(question.prompt, color = MustWakePalette.HeroOnSurface, style = MaterialTheme.typography.displayMedium, textAlign = TextAlign.Center)
                 Text(feedback, color = MustWakePalette.HeroOnSurface.copy(alpha = 0.82f), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
             }
@@ -834,7 +834,7 @@ private fun SequenceRecallScreen(difficulty: GameDifficulty, onBack: () -> Unit)
             colors = CardDefaults.cardColors(containerColor = MustWakePalette.HeroSurface)
         ) {
             Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(if (!active) "READY" else if (showing) "MEMORISE THIS" else "REPEAT THE SEQUENCE", color = MustWakePalette.SoftGold, style = MaterialTheme.typography.labelMedium)
+                Text(if (!active) "READY" else if (showing) "MEMORISE THIS" else "REPEAT THE SEQUENCE", color = MustWakePalette.HeroAccent, style = MaterialTheme.typography.labelMedium)
                 Text(
                     if (!active) "Watch closely" else if (showing) numbers.joinToString("   ") else List(numbers.size) { if (it < nextIndex) numbers[it].toString() else "•" }.joinToString("   "),
                     color = MustWakePalette.HeroOnSurface,
@@ -1063,7 +1063,7 @@ private fun ReactionRushScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
                 Icon(
                     Icons.Default.Timer,
                     contentDescription = null,
-                    tint = if (phase == ReactionPhase.FAILED) MustWakePalette.Terracotta else MustWakePalette.SoftGold,
+                    tint = if (phase == ReactionPhase.FAILED) MustWakePalette.Terracotta else MustWakePalette.HeroAccent,
                     modifier = Modifier.size(48.dp)
                 )
                 Spacer(Modifier.height(10.dp))
@@ -1186,7 +1186,7 @@ private fun StroopSwitchScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
             ) {
                 Text(
                     if (currentTrial.targetWord) "FOLLOW THE WORD" else "FOLLOW THE INK COLOUR",
-                    color = MustWakePalette.SoftGold,
+                    color = MustWakePalette.HeroAccent,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold
                 )
