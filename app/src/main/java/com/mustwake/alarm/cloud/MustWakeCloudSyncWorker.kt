@@ -1,0 +1,164 @@
+package com.mustwake.alarm.cloud
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.mustwake.alarm.data.AlarmDatabase
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+import java.time.ZoneId
+import java.util.concurrent.TimeUnit
+
+class MustWakeCloudSyncWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : CoroutineWorker(appContext, params) {
+
+    override suspend fun doWork(): Result {
+        return try {
+            val account = SupabaseAuthRepository.refreshIfNeeded(applicationContext)
+                ?: return Result.success()
+            val prefs = applicationContext.getSharedPreferences("mustwake_cloud_sync", Context.MODE_PRIVATE)
+            val boundUser = prefs.getString("bound_user_id", null)
+            if (boundUser != null && boundUser != account.userId) {
+                // Never mix another account's locally retained history into this user's cloud data.
+                return Result.failure()
+            }
+            if (boundUser == null) {
+                prefs.edit().putString("bound_user_id", account.userId).apply()
+            }
+
+            val database = AlarmDatabase.getDatabase(applicationContext)
+            val occurrenceRows = database.occurrenceDao().getRecentOccurrences(1000)
+            val wakePayload = JSONArray()
+            occurrenceRows.forEach { occurrence ->
+                val localTime = Instant.ofEpochMilli(occurrence.createdAtMillis).atZone(ZoneId.systemDefault())
+                val alarm = database.alarmDao().getAlarmById(occurrence.alarmId)
+                wakePayload.put(
+                    JSONObject()
+                        .put("occurrence_id", occurrence.occurrenceId)
+                        .put("user_id", account.userId)
+                        .put("alarm_id", occurrence.alarmId)
+                        .put("scheduled_at", Instant.ofEpochMilli(occurrence.scheduledAtMillis).toString())
+                        .put("started_at", Instant.ofEpochMilli(occurrence.createdAtMillis).toString())
+                        .put("updated_at", Instant.ofEpochMilli(occurrence.updatedAtMillis).toString())
+                        .put("status", occurrence.state.lowercase())
+                        .put("wake_method", alarm?.wakeMethod ?: "UNKNOWN")
+                        .put("local_day", localTime.toLocalDate().toString())
+                        .put("local_wake_hour", localTime.hour + localTime.minute / 60.0)
+                )
+            }
+            upsertBatches(applicationContext, "wake_sessions", "occurrence_id", wakePayload)
+
+            val practiceRows = database.spiritualPracticeDao().getRecentSessions(1000)
+            val practicePayload = JSONArray()
+            practiceRows.forEach { session ->
+                practicePayload.put(
+                    JSONObject()
+                        .put("session_id", session.sessionId)
+                        .put("user_id", account.userId)
+                        .put("alarm_id", session.alarmId)
+                        .put("occurrence_id", session.occurrenceId ?: JSONObject.NULL)
+                        .put("practice_id", session.practiceId)
+                        .put("state", session.state)
+                        .put("accepted_repetitions", session.acceptedRepetitions)
+                        .put("elapsed_practice_ms", session.elapsedPracticeMillis)
+                        .put("session_started_at", Instant.ofEpochMilli(session.sessionStartedAtMillis).toString())
+                        .put("last_valid_detection_at", session.lastValidDetectionAtMillis?.let {
+                            Instant.ofEpochMilli(it).toString()
+                        } ?: JSONObject.NULL)
+                        .put("updated_at", Instant.ofEpochMilli(session.updatedAtMillis).toString())
+                )
+            }
+            upsertBatches(applicationContext, "practice_sessions", "session_id", practicePayload)
+
+            // Upload event metadata only. Free-form details are intentionally excluded because
+            // diagnostic messages can contain device-specific or user-generated data.
+            val since = System.currentTimeMillis() - 4L * 24L * 60L * 60L * 1000L
+            val diagnosticRows = database.diagnosticEventDao().getSince(since, 2000)
+            val diagnosticPayload = JSONArray()
+            diagnosticRows.forEach { event ->
+                diagnosticPayload.put(
+                    JSONObject()
+                        .put("event_id", "diagnostic-${event.id}")
+                        .put("user_id", account.userId)
+                        .put("occurred_at", Instant.ofEpochMilli(event.timestampMillis).toString())
+                        .put("level", event.level)
+                        .put("category", event.category)
+                        .put("event", event.event)
+                        .put("alarm_id", event.alarmId ?: JSONObject.NULL)
+                        .put("occurrence_id", event.occurrenceId ?: JSONObject.NULL)
+                )
+            }
+            upsertBatches(applicationContext, "diagnostic_events", "event_id", diagnosticPayload)
+
+            prefs.edit()
+                .putLong("last_successful_sync_at", System.currentTimeMillis())
+                .putString("last_sync_user_email", account.email.orEmpty())
+                .apply()
+            Result.success()
+        } catch (error: Exception) {
+            com.mustwake.alarm.diagnostics.MustWakeDiagnostics.record(
+                applicationContext,
+                level = "WARN",
+                category = "CLOUD_SYNC",
+                event = "cloud_sync_failed",
+                details = error.javaClass.simpleName
+            )
+            if (runAttemptCount < 5) Result.retry() else Result.failure()
+        }
+    }
+
+    private suspend fun upsertBatches(
+        context: Context,
+        table: String,
+        conflictColumn: String,
+        payload: JSONArray
+    ) {
+        var offset = 0
+        while (offset < payload.length()) {
+            val batch = JSONArray()
+            val end = minOf(offset + 200, payload.length())
+            for (index in offset until end) batch.put(payload.getJSONObject(index))
+            check(SupabaseAuthRepository.upsert(context, table, conflictColumn, batch)) {
+                "Cloud session expired; sign in again."
+            }
+            offset = end
+        }
+    }
+}
+
+object MustWakeCloudSyncScheduler {
+    private const val PERIODIC_WORK = "mustwake-cloud-periodic-sync"
+    private const val ONE_TIME_WORK = "mustwake-cloud-sync-now"
+
+    fun schedule(context: Context) {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val periodic = PeriodicWorkRequestBuilder<MustWakeCloudSyncWorker>(6, TimeUnit.HOURS)
+            .setConstraints(constraints)
+            .build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            PERIODIC_WORK,
+            ExistingPeriodicWorkPolicy.KEEP,
+            periodic
+        )
+        val immediate = OneTimeWorkRequestBuilder<MustWakeCloudSyncWorker>()
+            .setConstraints(constraints)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            ONE_TIME_WORK,
+            ExistingWorkPolicy.KEEP,
+            immediate
+        )
+    }
+}
