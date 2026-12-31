@@ -1,5 +1,14 @@
 package com.mustwake.alarm
 
+import com.mustwake.alarm.cloud.MustWakeAuthScreen
+import com.mustwake.alarm.cloud.MustWakeCloudSyncScheduler
+import com.mustwake.alarm.cloud.SupabaseAuthRepository
+import com.mustwake.alarm.cloud.WakeAnalyticsScreen
+import androidx.lifecycle.lifecycleScope
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.CircularProgressIndicator
+
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -43,6 +52,15 @@ import java.security.KeyStore
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SupabaseAuthRepository.restoreCachedSession(this)
+        intent?.data?.let { callbackUri ->
+            lifecycleScope.launch {
+                val result = SupabaseAuthRepository.handleOAuthRedirect(this@MainActivity, callbackUri)
+                if (!result.signedIn) {
+                    Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
         runCatching { WorkManager.getInstance(this).cancelAllWorkByTag("com.mustwake.alarm.research.AIResearchWorker") }
         getSharedPreferences("mustwake_research_secrets", MODE_PRIVATE).edit().clear().apply()
         getSharedPreferences("mustwake_groq", MODE_PRIVATE).edit().clear().apply()
@@ -60,11 +78,47 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.data?.let { callbackUri ->
+            lifecycleScope.launch {
+                val result = SupabaseAuthRepository.handleOAuthRedirect(this@MainActivity, callbackUri)
+                if (!result.signedIn) {
+                    Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
 }
 
 @Composable
 fun MustWakeAppContent() {
     val context = LocalContext.current
+    val authSession by SupabaseAuthRepository.session.collectAsState()
+    var authReady by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        SupabaseAuthRepository.restoreCachedSession(context)
+        authReady = true
+    }
+
+    if (SupabaseAuthRepository.isConfigured && (!authReady || authSession == null)) {
+        if (authReady) {
+            MustWakeAuthScreen()
+        } else {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        }
+        return
+    }
+
+    LaunchedEffect(authSession?.userId) {
+        if (authSession != null) MustWakeCloudSyncScheduler.schedule(context)
+    }
+
     val scope = rememberCoroutineScope()
     val database = remember { AlarmDatabase.getDatabase(context) }
     val dao = remember { database.alarmDao() }
@@ -151,6 +205,7 @@ fun MustWakeAppContent() {
     }
 
     var showDiagnostics by remember { mutableStateOf(false) }
+    var showAnalytics by remember { mutableStateOf(false) }
     var showTestLab by remember { mutableStateOf(false) }
     var showSpiritualPractices by remember { mutableStateOf(false) }
     var editingAlarm by remember { mutableStateOf<AlarmEntity?>(null) }
@@ -189,6 +244,9 @@ fun MustWakeAppContent() {
         }
         showDiagnostics -> {
             DiagnosticsScreen(onBack = { showDiagnostics = false })
+        }
+        showAnalytics -> {
+            WakeAnalyticsScreen(onBack = { showAnalytics = false })
         }
         isCreatingNew || editingAlarm != null -> {
             EditAlarmScreen(
@@ -287,6 +345,8 @@ fun MustWakeAppContent() {
             HomeScreen(
                 alarms = alarms,
                 onOpenDiagnosticsClick = { showDiagnostics = true },
+                onOpenAnalyticsClick = { showAnalytics = true },
+                onSignOutClick = { scope.launch { SupabaseAuthRepository.signOut(context) } },
                 onOpenTestLabClick = { showTestLab = true },
                 onOpenSpiritualPracticesClick = { showSpiritualPractices = true },
                 onOpenPermissionsClick = {
