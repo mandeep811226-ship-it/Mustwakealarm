@@ -68,8 +68,11 @@ import com.mustwake.alarm.spiritual.data.SpiritualPracticeEntity
 import com.mustwake.alarm.spiritual.data.PracticeSessionEntity
 import com.mustwake.alarm.spiritual.session.PracticeSessionManager
 import com.mustwake.alarm.service.AlarmScheduler
-import com.mustwake.alarm.spiritual.recognition.VoiceTemplateStore
-import com.mustwake.alarm.spiritual.recognition.VoiceTemplateMicrophonePipeline
+import com.mustwake.alarm.spiritual.recognition.IndicConformerModelManager
+import com.mustwake.alarm.spiritual.recognition.IndicConformerMicrophonePipeline
+import com.mustwake.alarm.spiritual.recognition.PhraseRecognitionProfile
+import com.mustwake.alarm.spiritual.recognition.ExactPhraseValidator
+import com.mustwake.alarm.spiritual.recognition.PhraseRecognitionResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
