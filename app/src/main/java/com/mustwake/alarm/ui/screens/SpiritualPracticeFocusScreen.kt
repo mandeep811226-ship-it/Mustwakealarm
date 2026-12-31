@@ -199,7 +199,7 @@ fun SpiritualPracticeFocusScreen(
         try {
             val modelManager = IndicConformerModelManager(context)
             if (!modelManager.isReady()) {
-                modelProgress = "Downloading Punjabi model (one-time download, approximately 190 MB)…"
+                modelProgress = "Downloading Punjabi model (one-time download, approximately 660 MB)…"
                 modelManager.download { downloaded, total ->
                     scope.launch(Dispatchers.Main.immediate) {
                         modelProgress = if (total != null && total > 0L) {
