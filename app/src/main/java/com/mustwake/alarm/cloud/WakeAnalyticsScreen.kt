@@ -56,6 +56,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.max
+import com.mustwake.alarm.ui.theme.MustWakePalette
 
 private data class WakeGraphPoint(
     val day: LocalDate,
@@ -127,12 +128,13 @@ fun WakeAnalyticsScreen(onBack: () -> Unit) {
     if (showResetConfirmation) {
         AlertDialog(
             onDismissRequest = { showResetConfirmation = false },
-            title = { Text("Reset wake-up analytics?") },
+            shape = RoundedCornerShape(26.dp),
+            containerColor = MustWakePalette.CardCream,
+            title = { Text("Reset wake-up analytics?", color = MustWakePalette.Cocoa, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "This permanently deletes cloud wake-up history for this signed-in account. " +
-                        "Local alarms, practice sessions, voice profiles, and diagnostic logs stay on this device. " +
-                        "Pre-reset wake records will not be uploaded again."
+                    "This permanently deletes cloud wake-up history for this signed-in account. Local alarms, practice sessions and voice profiles are not deleted. Old wake records will not be uploaded again.",
+                    color = MustWakePalette.MutedCocoa
                 )
             },
             confirmButton = {
@@ -155,15 +157,21 @@ fun WakeAnalyticsScreen(onBack: () -> Unit) {
                 ) { Text("Reset history", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { showResetConfirmation = false }) { Text("Cancel") }
+                TextButton(onClick = { showResetConfirmation = false }) { Text("Cancel", color = MustWakePalette.MutedCocoa) }
             }
         )
     }
 
     Scaffold(
+        containerColor = MustWakePalette.Ivory,
         topBar = {
             TopAppBar(
-                title = { Text("Wake-up History", fontWeight = FontWeight.SemiBold) },
+                title = {
+                    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                        Text("Your progress", fontWeight = FontWeight.Bold, color = MustWakePalette.Cocoa)
+                        Text("Wake-up history & consistency", style = MaterialTheme.typography.bodySmall, color = MustWakePalette.MutedCocoa)
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Back")
@@ -173,20 +181,25 @@ fun WakeAnalyticsScreen(onBack: () -> Unit) {
                     TextButton(
                         enabled = !loading,
                         onClick = { showResetConfirmation = true }
-                    ) { Text("Reset") }
-                }
+                    ) { Text("Reset", color = MustWakePalette.Terracotta) }
+                },
+                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MustWakePalette.Ivory)
             )
         }
     ) { insets ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(insets).padding(horizontal = 16.dp)
+            modifier = Modifier.fillMaxSize().padding(insets).padding(horizontal = 18.dp)
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(7, 30, 90).forEach { days ->
                     FilterChip(
                         selected = periodDays == days,
                         onClick = { periodDays = days },
-                        label = { Text("${days}D") }
+                        label = { Text("${days} days") },
+                        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MustWakePalette.SoftRose,
+                            selectedLabelColor = MustWakePalette.DeepTerracotta
+                        )
                     )
                 }
             }
@@ -213,11 +226,12 @@ fun WakeAnalyticsScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(12.dp))
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = MustWakePalette.CardCream),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MustWakePalette.Border)
                 ) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("Daily wake-ups", fontWeight = FontWeight.SemiBold)
+                    Column(Modifier.padding(18.dp)) {
+                        Text("Daily wake-ups", fontWeight = FontWeight.SemiBold, color = MustWakePalette.Cocoa)
                         Text("Number of recorded alarm occurrences", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                         Spacer(Modifier.height(12.dp))
                         WakeCountChart(points, Modifier.fillMaxWidth().height(170.dp))
@@ -226,15 +240,16 @@ fun WakeAnalyticsScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(12.dp))
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = MustWakePalette.SoftRose)
                 ) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("Average wake-up time", fontWeight = FontWeight.SemiBold)
+                    Column(Modifier.padding(18.dp)) {
+                        Text("Average wake-up time", fontWeight = FontWeight.SemiBold, color = MustWakePalette.DeepTerracotta)
                         Text(
                             avgHour?.let(::formatHour) ?: "Not enough completed history",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MustWakePalette.DeepTerracotta
                         )
                         Text("Based on device-local wake time", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                     }
@@ -243,11 +258,24 @@ fun WakeAnalyticsScreen(onBack: () -> Unit) {
                 Text("Recent sessions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
                 if (history.isEmpty()) {
-                    Text("No cloud wake records yet. Keep the app online so local history can sync.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Card(
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MustWakePalette.WarmCanvas)
+                    ) {
+                        Text(
+                            "No cloud wake records yet. Keep the app online so local history can sync.",
+                            modifier = Modifier.padding(18.dp),
+                            color = MustWakePalette.MutedCocoa
+                        )
+                    }
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(history) { row ->
-                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                            Card(
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = MustWakePalette.CardCream),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, MustWakePalette.Border.copy(alpha = 0.75f))
+                            ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(12.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -293,10 +321,20 @@ private fun parseWakeRows(rows: JSONArray): List<ParsedWakeRow> =
 
 @Composable
 private fun MetricCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier = modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.padding(12.dp)) {
-            Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+    val container = when (label) {
+        "Completed" -> MustWakePalette.PaleOlive
+        "Missed" -> MustWakePalette.SoftRose
+        else -> MustWakePalette.DeepTerracotta
+    }
+    val content = if (label == "Wake-ups") androidx.compose.ui.graphics.Color.White else MustWakePalette.Cocoa
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = container)
+    ) {
+        Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(label, fontSize = 11.sp, color = content.copy(alpha = 0.78f), maxLines = 1)
+            Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = content)
         }
     }
 }
