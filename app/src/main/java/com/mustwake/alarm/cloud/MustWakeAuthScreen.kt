@@ -26,14 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.credentials.CredentialManager
-import androidx.credentials.GetCredentialRequest
-import androidx.credentials.CustomCredential
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
-import java.security.SecureRandom
-import java.security.MessageDigest
-import android.util.Base64
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -105,53 +97,13 @@ fun MustWakeAuthScreen() {
             Spacer(Modifier.height(10.dp))
             OutlinedButton(
                 onClick = {
-                    loading = true
                     message = null
-                    scope.launch {
-                        try {
-                            // Supabase expects the raw nonce, while Google must receive its SHA-256 hash.
-                            val nonceBytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
-                            val rawNonce = Base64.encodeToString(
-                                nonceBytes,
-                                Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
-                            )
-                            val hashedNonce = MessageDigest.getInstance("SHA-256")
-                                .digest(rawNonce.toByteArray(Charsets.UTF_8))
-                                .joinToString("") { byte -> "%02x".format(byte) }
-                            val googleOption = GetGoogleIdOption.Builder()
-                                .setFilterByAuthorizedAccounts(false)
-                                .setServerClientId(com.mustwake.alarm.BuildConfig.GOOGLE_WEB_CLIENT_ID)
-                                .setNonce(hashedNonce)
-                                .setAutoSelectEnabled(false)
-                                .build()
-                            val request = GetCredentialRequest.Builder()
-                                .addCredentialOption(googleOption)
-                                .build()
-                            val credentialManager = CredentialManager.create(context)
-                            val response = credentialManager.getCredential(
-                                context = context,
-                                request = request
-                            )
-                            val credential = response.credential
-                            if (credential !is CustomCredential ||
-                                credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-                            ) {
-                                error("Google returned an unsupported sign-in credential.")
-                            }
-                            val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
-                            val result = SupabaseAuthRepository.signInWithGoogleIdToken(
-                                context = context,
-                                idToken = googleCredential.idToken,
-                                nonce = rawNonce
-                            )
-                            message = result.message
-                        } catch (error: androidx.credentials.exceptions.GetCredentialCancellationException) {
-                            message = "Google sign-in was cancelled."
-                        } catch (error: Exception) {
-                            message = error.message ?: "Google sign-in failed."
-                        } finally {
-                            loading = false
-                        }
+                    try {
+                        // Use Supabase OAuth in the browser; the mustwake:// callback
+                        // returns the authorization code to MainActivity for PKCE exchange.
+                        SupabaseAuthRepository.startGoogleSignIn(context)
+                    } catch (error: Exception) {
+                        message = error.message ?: "Could not start Google sign-in."
                     }
                 },
                 enabled = !loading,
