@@ -47,8 +47,6 @@ fun HomeScreen(
     onEditAlarmClick: (AlarmEntity) -> Unit,
     onToggleAlarm: (AlarmEntity, Boolean) -> Unit,
     onTestAlarmClick: (AlarmEntity) -> Unit,
-    themeMode: MustWakeThemeMode,
-    onThemeModeChange: (MustWakeThemeMode) -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -60,7 +58,6 @@ fun HomeScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    var showThemePicker by remember { mutableStateOf(false) }
     var showProtectionSettings by remember { mutableStateOf(false) }
     var alarmProtection by remember {
         mutableStateOf(context.getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
@@ -412,40 +409,6 @@ fun HomeScreen(
         )
     }
 
-    if (showThemePicker) {
-        AlertDialog(
-            onDismissRequest = { showThemePicker = false },
-            title = { Text("Appearance") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MustWakeThemeMode.entries.forEach { option ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                .clickable { onThemeModeChange(option); showThemePicker = false }
-                                .padding(vertical = 8.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = themeMode == option,
-                                onClick = { onThemeModeChange(option); showThemePicker = false }
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                when (option) {
-                                    MustWakeThemeMode.SYSTEM -> "System default"
-                                    MustWakeThemeMode.LIGHT -> "Light mode"
-                                    MustWakeThemeMode.DARK -> "Dark mode"
-                                }
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showThemePicker = false }) { Text("Done") }
-            }
-        )
-    }
 }
 
 @Composable
