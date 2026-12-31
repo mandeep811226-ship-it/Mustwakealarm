@@ -9,6 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.sqrt
 
+internal const val MAX_VOICE_CALIBRATION_NOISE_FLOOR_RMS = 0.025
+
 internal data class VoiceCalibrationNoiseEstimate(
     val floorRms: Double,
     val medianRms: Double,
@@ -35,9 +37,16 @@ internal fun estimateVoiceCalibrationNoise(levels: List<Double>): VoiceCalibrati
     )
 }
 
+internal fun resolveVoiceCalibrationNoiseFloor(estimate: VoiceCalibrationNoiseEstimate): Double? {
+    if (estimate.floorRms <= MAX_VOICE_CALIBRATION_NOISE_FLOOR_RMS) return estimate.floorRms
+    // A wide level spread suggests the user started speaking during calibration.
+    // A steady high floor is more likely genuine environmental noise.
+    return if (estimate.peakRms >= estimate.floorRms * 1.8) 0.004 else null
+}
+
 /** Bounded on-device capture for voice enrollment and test clips. */
 class VoiceSampleRecorder(private val context: Context) {
-    companion object { const val CAPTURE_ACTIVITY_RMS = VoiceActivityGate.START_RMS; private const val CALIBRATION_WINDOW_COUNT = 25; private const val MAX_CALIBRATION_NOISE_FLOOR_RMS = 0.025 }
+    companion object { const val CAPTURE_ACTIVITY_RMS = VoiceActivityGate.START_RMS; private const val CALIBRATION_WINDOW_COUNT = 25 }
 
     data class Progress(
         val fraction: Float,
@@ -149,23 +158,14 @@ class VoiceSampleRecorder(private val context: Context) {
                 } else {
                     if (vad == null) {
                         val noiseEstimate = estimateVoiceCalibrationNoise(calibrationLevels)
-                        calibrationNoiseFloorRms = noiseEstimate.floorRms
-                        if (calibrationNoiseFloorRms > MAX_CALIBRATION_NOISE_FLOOR_RMS) {
-                            // A phrase spoken immediately at capture start can contaminate
-                            // every calibration window. A large peak-to-floor spread is more
-                            // consistent with speech than steady room noise; use a conservative
-                            // fallback floor and let the utterance/silence checks validate it.
-                            val speechLikeCalibration = noiseEstimate.peakRms >= noiseEstimate.floorRms * 1.8
-                            if (speechLikeCalibration) {
-                                calibrationNoiseFloorRms = 0.004
-                            } else {
+                        calibrationNoiseFloorRms = resolveVoiceCalibrationNoiseFloor(noiseEstimate)
+                            ?: run {
                                 val floor = String.format(java.util.Locale.ROOT, "%.5f", noiseEstimate.floorRms)
                                 val median = String.format(java.util.Locale.ROOT, "%.5f", noiseEstimate.medianRms)
                                 throw IllegalStateException(
                                     "The room is too noisy for reliable enrollment (noise floor $floor, median $median). Move away from fans, traffic, and speakers, then retry."
                                 )
                             }
-                        }
                         val adaptiveStart = (calibrationNoiseFloorRms * 2.6).coerceAtLeast(0.00055)
                         vad = AdaptiveVoiceActivityDetector(
                             initialNoiseFloorRms = calibrationNoiseFloorRms.coerceAtLeast(0.00005),
