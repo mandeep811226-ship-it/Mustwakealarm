@@ -25,7 +25,7 @@ object ExactPhraseValidator {
         val matched = allowed.firstNotNullOfOrNull { phrase ->
             when {
                 normalized == phrase -> phrase to 1
-                else -> (2..4).firstOrNull { repetitions -> normalized == phrase.repeat(repetitions) }?.let { phrase to it }
+                else -> (2..12).firstOrNull { repetitions -> normalized == phrase.repeat(repetitions) }?.let { phrase to it }
             }
         }
         return if (matched != null) PhraseRecognitionResult.Accepted(matched.first, matched.second) else PhraseRecognitionResult.Uncertain
