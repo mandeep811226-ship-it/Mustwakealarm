@@ -190,7 +190,30 @@ fun SpiritualPracticeFocusScreen(
     }
 
     LaunchedEffect(practice.id) {
-        voiceTrained = withContext(Dispatchers.IO) { VoiceTemplateStore(context).isTrained(practice.id) }
+        voiceTrained = false
+        recognitionProvider = "AI4Bharat IndicConformer · Punjabi"
+        recognitionStatus = "Checking offline Punjabi speech model…"
+        try {
+            val modelManager = IndicConformerModelManager(context)
+            if (!modelManager.isReady()) {
+                modelProgress = "Downloading Punjabi model (one-time download, approximately 190 MB)…"
+                modelManager.download { downloaded, total ->
+                    scope.launch(Dispatchers.Main.immediate) {
+                        modelProgress = if (total != null && total > 0L) {
+                            "Punjabi model · " + (downloaded / 1_048_576L) + " / " + (total / 1_048_576L) + " MB"
+                        } else "Punjabi model · " + (downloaded / 1_048_576L) + " MB downloaded"
+                    }
+                }
+            }
+            voiceTrained = modelManager.isReady()
+            modelProgress = null
+            recognitionStatus = if (voiceTrained) "Punjabi offline model is ready." else "Punjabi model installation did not complete. Tap Retry."
+            logDiagnostic("INFO", "indicconformer_model_status", "ready=$voiceTrained")
+        } catch (failure: Throwable) {
+            modelProgress = null
+            recognitionStatus = "Punjabi model unavailable: " + (failure.message ?: "download failed") + ". Tap Retry."
+            logDiagnostic("ERROR", "indicconformer_model_install_failed", "type=" + failure.javaClass.simpleName)
+        }
     }
 
     DisposableEffect(session?.sessionId) {
@@ -235,112 +258,80 @@ fun SpiritualPracticeFocusScreen(
         // active until the practice reaches its explicit completion hand-off.
     }
 
-    LaunchedEffect(session?.sessionId, session?.state, session?.alarmRingingForNoDetection, practice.id, voicePermissionGranted, complete, isPaused, inForeground, retryNonce) {
+    LaunchedEffect(session?.sessionId, session?.state, session?.alarmRingingForNoDetection, practice.id, voicePermissionGranted, complete, isPaused, inForeground, retryNonce, voiceTrained) {
         isListening = false
         val active = session ?: return@LaunchedEffect
-        logDiagnostic("INFO", "dtw_recognition_effect_started", "permission=$voicePermissionGranted; complete=$complete; paused=$isPaused; foreground=$inForeground; retry=$retryNonce")
+        logDiagnostic("INFO", "indicconformer_recognition_effect_started", "permission=$voicePermissionGranted;model_ready=$voiceTrained;complete=$complete;paused=$isPaused;foreground=$inForeground;retry=$retryNonce")
         if (!voicePermissionGranted || complete || isPaused || !inForeground || active.state != "LISTENING" || active.alarmRingingForNoDetection) {
             recognitionStatus = when {
-                !voicePermissionGranted -> "Microphone permission is required for on-device voice counting."
+                !voicePermissionGranted -> "Microphone permission is required for offline voice counting."
                 complete -> "Practice target reached."
                 active.alarmRingingForNoDetection -> "No Jaap detected. Alarm is ringing. Tap Resume Jaap."
                 active.state != "LISTENING" -> "Alarm is ringing. Tap Start Jaap when ready."
                 else -> "Voice recognition paused."
             }
-            recognitionProvider = "On-device DTW"
-            modelProgress = null
+            recognitionProvider = "AI4Bharat IndicConformer · Punjabi"
+            return@LaunchedEffect
+        }
+        if (!voiceTrained) {
+            recognitionStatus = "Punjabi IndicConformer model is not ready. Wait for installation or tap Retry."
             return@LaunchedEffect
         }
         try {
-            recognitionStatus = "Loading your personal voice profile…"
-            val profileLoad = withContext(Dispatchers.IO) { VoiceTemplateStore(context).loadDetailed(practice.id) }
-            val enrolledProfile = profileLoad.profile
-            if (enrolledProfile == null) {
-                voiceTrained = false
-                recognitionStatus = "Voice profile unavailable: " + (profileLoad.failureReason ?: "unknown profile error") + " Open Spiritual Practices and record at least 6 samples of your own voice."
-                recognitionProvider = "DTW · enrollment required"
-                modelProgress = null
-                logDiagnostic("WARN", "dtw_profile_unavailable", "profile_present=false;re_enrollment_required=true;reason=${profileLoad.failureReason ?: "unknown"}")
-                return@LaunchedEffect
-            }
-            modelProgress = null
-            recognitionProvider = "On-device DTW · personal voice template"
-            recognitionStatus = "Starting microphone after alarm has been silenced…"
+            val modelManager = IndicConformerModelManager(context)
+            recognitionProvider = "AI4Bharat IndicConformer · Punjabi · offline"
+            recognitionStatus = "Starting Punjabi speech recognition…"
             isListening = false
             micRms = 0.0
-            micNoiseFloor = 0.0
-            micSnrDb = 0.0
-            micSampleRateHz = 0
-            micAgcEnabled = false
-            activeMicDescription = "Measuring active input…"
             micSamples = 0L
-            micActivityWindows = 0L
-            micFeatureFrames = 0L
-            micUtterances = 0L
             lastUtteranceResult = "Microphone starting…"
-            // Let alarm-player audio focus and routing settle before AudioRecord claims the mic.
             val handoffStartedAt = android.os.SystemClock.elapsedRealtime()
-            delay(200L)
-            logDiagnostic("INFO", "audio_input_handoff_completed",
-                "handoff_delay_ms=" + (android.os.SystemClock.elapsedRealtime() - handoffStartedAt) +
-                    ";voice_templates=" + enrolledProfile.templates.size + ";speaker_verification=disabled;alarm_silence_acknowledged=true")
-            VoiceTemplateMicrophonePipeline(context).listen(
-                profile = enrolledProfile,
+            delay(250L)
+            logDiagnostic("INFO", "audio_input_handoff_completed", "handoff_delay_ms=" + (android.os.SystemClock.elapsedRealtime() - handoffStartedAt) + ";engine=indicconformer_pa;alarm_silence_acknowledged=true")
+            IndicConformerMicrophonePipeline(context).listen(
+                modelPath = modelManager.modelPath(),
+                tokensPath = modelManager.tokensPath(),
                 onLevel = { level -> scope.launch(Dispatchers.Main.immediate) { micRms = level } },
-                onStats = { stats ->
-                    scope.launch(Dispatchers.Main.immediate) {
-                        micRms = stats.rmsLevel
-                        micNoiseFloor = stats.noiseFloorRms
-                        micSnrDb = stats.signalToNoiseDb
-                        micSampleRateHz = stats.inputSampleRateHz
-                        micAgcEnabled = stats.agcEnabled
-                        activeMicDescription = stats.activeMicrophones
-                        micSamples = stats.totalSamplesCaptured
-                        micActivityWindows = stats.audioActivityWindows
-                        micFeatureFrames = stats.featureFramesCaptured
-                        micUtterances = stats.utterancesEvaluated
-                    }
-                },
-                onUtteranceEvaluated = { evaluation ->
-                    scope.launch(Dispatchers.Main.immediate) {
-                        lastUtteranceResult = evaluation.reason + " · frames=" + evaluation.featureFrames +
-                            " · target=" + (if (evaluation.positiveScore.isFinite()) String.format(java.util.Locale.ROOT, "%.4f", evaluation.positiveScore) else "n/a") +
-                            " · non-target=" + (if (evaluation.negativeScore.isFinite()) String.format(java.util.Locale.ROOT, "%.4f", evaluation.negativeScore) else "no match")
-                        logDiagnostic(
-                            if (evaluation.accepted) "INFO" else "WARN",
-                            "dtw_utterance_evaluated",
-                            "reason=${evaluation.reason};accepted=${evaluation.accepted};frames=${evaluation.featureFrames};positive_score=${evaluation.positiveScore};negative_score=${evaluation.negativeScore};speaker_verification=disabled"
-                        )
-                    }
-                },
                 onStarted = {
                     scope.launch(Dispatchers.Main.immediate) {
                         isListening = true
-                        recognitionStatus = "Microphone active · speak the full phrase."
-                        logDiagnostic("INFO", "dtw_microphone_started", "audio_record_state=RECORDING")
+                        recognitionStatus = "Microphone active · speak Waheguru in Punjabi."
+                        logDiagnostic("INFO", "indicconformer_microphone_started", "sample_rate=16000;language=pa")
                     }
                 },
                 onStopped = {
                     scope.launch(Dispatchers.Main.immediate) {
                         isListening = false
-                        logDiagnostic("INFO", "dtw_microphone_stopped", "audio_record_released=true")
+                        logDiagnostic("INFO", "indicconformer_microphone_stopped", "audio_record_released=true")
                     }
                 },
-                onMatch = { match ->
-                    logDiagnostic("INFO", "dtw_personal_voice_match", "voice_match_score=${match.score};optional_negative_score=${match.negativeScore};template=${match.templateIndex}")
+                onTranscript = { transcript ->
+                    val profile = PhraseRecognitionProfile(
+                        id = "builtin.waheguru.pa",
+                        languageTag = "pa-IN",
+                        acceptedPhrases = setOf("ਵਾਹਿਗੁਰੂ", "ਵਾਹੇਗੁਰੂ", "ਵਾਹਿਗੁਰੂ ਜੀ", "waheguru", "wahe guru", "waheguru ji")
+                    )
+                    val result = ExactPhraseValidator.validate(transcript, profile)
                     scope.launch(Dispatchers.Main.immediate) {
-                        val accepted = PracticeSessionManager(context)
-                            .recordValidUtterance(active.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
-                        logDiagnostic("INFO", "dtw_detection_persist_result", "accepted=$accepted")
-                        if (accepted) {
-                            val latest = dao.getSession(active.sessionId)
-                            if (latest != null) {
-                                session = latest
-                                count = latest.acceptedRepetitions
-                                accumulatedMillis = latest.elapsedPracticeMillis
-                                logDiagnostic("INFO", "dtw_repetition_count_updated", "count=${latest.acceptedRepetitions};elapsedMillis=${latest.elapsedPracticeMillis}")
+                        lastUtteranceResult = when (result) {
+                            is PhraseRecognitionResult.Accepted -> "Accepted Punjabi phrase · " + result.normalizedPhrase
+                            PhraseRecognitionResult.NoMatch -> "No speech detected."
+                            PhraseRecognitionResult.Uncertain -> "Speech heard, but it did not match the complete Waheguru phrase."
+                        }
+                        logDiagnostic(if (result is PhraseRecognitionResult.Accepted) "INFO" else "WARN", "indicconformer_phrase_validated", "accepted=" + (result is PhraseRecognitionResult.Accepted) + ";transcript_present=" + !transcript.isNullOrBlank() + ";transcript_length=" + (transcript?.length ?: 0))
+                        if (result is PhraseRecognitionResult.Accepted) {
+                            val accepted = PracticeSessionManager(context).recordValidUtterance(active.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
+                            logDiagnostic("INFO", "indicconformer_detection_persist_result", "accepted=$accepted")
+                            if (accepted) {
+                                val latest = dao.getSession(active.sessionId)
+                                if (latest != null) {
+                                    session = latest
+                                    count = latest.acceptedRepetitions
+                                    accumulatedMillis = latest.elapsedPracticeMillis
+                                    logDiagnostic("INFO", "indicconformer_repetition_count_updated", "count=" + latest.acceptedRepetitions + ";elapsedMillis=" + latest.elapsedPracticeMillis)
+                                }
+                                recognitionStatus = "Waheguru detected · repetition saved."
                             }
-                            recognitionStatus = "Your enrolled voice phrase was detected · count updated."
                         }
                     }
                 }
@@ -350,13 +341,13 @@ fun SpiritualPracticeFocusScreen(
         } catch (error: Throwable) {
             modelProgress = null
             isListening = false
-            logDiagnostic("ERROR", "dtw_microphone_pipeline_failed", "${error::class.java.name}: ${error.message ?: "no message"}")
-            recognitionStatus = "On-device DTW unavailable: ${error.message ?: "microphone or profile error"}. Tap Retry."
+            logDiagnostic("ERROR", "indicconformer_microphone_pipeline_failed", error.javaClass.name + ": " + (error.message ?: "no message"))
+            recognitionStatus = "Punjabi offline recognition unavailable: " + (error.message ?: "microphone or model error") + ". Tap Retry."
         } finally {
             isListening = false
             val latest = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { dao.getSession(active.sessionId) }
             if (latest?.alarmRingingForNoDetection == true) {
-                logDiagnostic("INFO", "microphone_stop_ack_sent", "recorder_released=true;session_id=${active.sessionId}")
+                logDiagnostic("INFO", "microphone_stop_ack_sent", "recorder_released=true;session_id=" + active.sessionId)
                 runCatching {
                     context.startService(Intent(context, com.mustwake.alarm.service.AlarmRingingService::class.java).apply {
                         action = com.mustwake.alarm.service.AlarmRingingService.ACTION_SPIRITUAL_MICROPHONE_STOPPED_ACK
@@ -416,7 +407,7 @@ fun SpiritualPracticeFocusScreen(
                             isPaused -> "PAUSED"
                             !voicePermissionGranted -> "MICROPHONE ACCESS NEEDED"
                             isListening -> "LISTENING"
-                            modelProgress != null -> "PREPARING ON-DEVICE DTW"
+                            modelProgress != null -> "PREPARING PUNJABI MODEL"
                             session?.alarmRingingForNoDetection == true -> "ALARM RINGING · JAAP PAUSED"
                             session?.state != "LISTENING" -> "READY TO START"
                             else -> "GETTING READY"
@@ -545,20 +536,12 @@ fun SpiritualPracticeFocusScreen(
                         Text("VAD-active frames: $micActivityWindows · MFCC frames: $micFeatureFrames · phrase scans: $micUtterances", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("Last phrase check: $lastUtteranceResult", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     }
-                    if (!voiceTrained) {
-                        OutlinedButton(
-                            onClick = { resumeAudioAfterEnrollment = practiceAudioPlaying; if (practiceAudioPlaying) audioPlayer.pause(); showVoiceEnrollment = true },
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.secondary)
-                        ) { Text("Train my voice (offline)") }
-                    } else {
-                        Text("Your target phrase and non-target rejection samples are saved on this device. Live counting uses offline DTW matching; speaker identity is not verified.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (recognitionStatus.startsWith("On-device DTW unavailable")) {
+                    Text("No personal voice training required. Punjabi speech is processed offline on this device.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    if (!voiceTrained || recognitionStatus.contains("unavailable", ignoreCase = true)) {
                         OutlinedButton(onClick = {
-                            logDiagnostic("INFO", "dtw_recognition_retry_tapped", "previousStatus=${recognitionStatus.take(180)}")
+                            logDiagnostic("INFO", "indicconformer_retry_tapped", "previousStatus=" + recognitionStatus.take(180))
                             retryNonce++
-                        }) { Text("Retry") }
+                        }) { Text("Retry model / recognition") }
                     }
                     if (permissionDenied && !voicePermissionGranted) {
                         OutlinedButton(onClick = {
@@ -601,7 +584,7 @@ fun SpiritualPracticeFocusScreen(
                                 segmentStartedAt = System.currentTimeMillis()
                                 audioPlayer.pause()
                                 isPaused = false
-                                recognitionStatus = "Alarm silenced. Listening for your enrolled phrase."
+                                recognitionStatus = "Alarm silenced. Listening for Waheguru in Punjabi."
                                 logDiagnostic("INFO", "practice_start_resume_button_succeeded", "count=" + latest.acceptedRepetitions + ";timeout=" + alarm.spiritualNoDetectionTimeoutSeconds)
                                 retryNonce++
                             } else {
@@ -659,20 +642,4 @@ fun SpiritualPracticeFocusScreen(
             }
         }
     }
-    if (showVoiceEnrollment) {
-        VoiceEnrollmentDialog(
-            practiceId = practice.id,
-            practiceName = practice.name,
-            onSaved = {
-                showVoiceEnrollment = false
-                scope.launch {
-                    voiceTrained = withContext(Dispatchers.IO) { VoiceTemplateStore(context).isTrained(practice.id) }
-                    if (resumeAudioAfterEnrollment) audioPlayer.resume()
-                    retryNonce++
-                }
-            },
-            onDismiss = { showVoiceEnrollment = false; if (resumeAudioAfterEnrollment) audioPlayer.resume() }
-        )
-    }
 }
-
