@@ -3,7 +3,7 @@
 create extension if not exists pgcrypto;
 
 create table if not exists public.wake_sessions (
-    occurrence_id text primary key,
+    occurrence_id text not null,
     user_id uuid not null references auth.users(id) on delete cascade,
     alarm_id integer not null,
     scheduled_at timestamptz not null,
@@ -14,7 +14,8 @@ create table if not exists public.wake_sessions (
     wake_method text not null default 'UNKNOWN',
     local_day date not null,
     local_wake_hour numeric(4,2),
-    synced_at timestamptz not null default now()
+    synced_at timestamptz not null default now(),
+    primary key (user_id, occurrence_id)
 );
 create index if not exists wake_sessions_user_scheduled_idx
     on public.wake_sessions(user_id, scheduled_at desc);
@@ -22,7 +23,7 @@ create index if not exists wake_sessions_user_local_day_idx
     on public.wake_sessions(user_id, local_day desc);
 
 create table if not exists public.practice_sessions (
-    session_id text primary key,
+    session_id text not null,
     user_id uuid not null references auth.users(id) on delete cascade,
     alarm_id integer not null,
     occurrence_id text,
@@ -33,14 +34,15 @@ create table if not exists public.practice_sessions (
     session_started_at timestamptz not null,
     last_valid_detection_at timestamptz,
     updated_at timestamptz not null,
-    synced_at timestamptz not null default now()
+    synced_at timestamptz not null default now(),
+    primary key (user_id, session_id)
 );
 create index if not exists practice_sessions_user_started_idx
     on public.practice_sessions(user_id, session_started_at desc);
 
 -- Deliberately excludes diagnostic detail text, audio, transcripts and content URIs.
 create table if not exists public.diagnostic_events (
-    event_id text primary key,
+    event_id text not null,
     user_id uuid not null references auth.users(id) on delete cascade,
     occurred_at timestamptz not null,
     level text not null,
@@ -48,7 +50,8 @@ create table if not exists public.diagnostic_events (
     event text not null,
     alarm_id integer,
     occurrence_id text,
-    synced_at timestamptz not null default now()
+    synced_at timestamptz not null default now(),
+    primary key (user_id, event_id)
 );
 create index if not exists diagnostic_events_user_occurred_idx
     on public.diagnostic_events(user_id, occurred_at desc);
