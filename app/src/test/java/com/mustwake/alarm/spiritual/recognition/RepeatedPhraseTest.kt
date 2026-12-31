@@ -28,4 +28,17 @@ class RepeatedPhraseTest {
             assertEquals("Expected uncertain result for: $it", PhraseRecognitionResult.Uncertain, check(it))
         }
     }
+    @Test fun oneCharacterOmissionIsAcceptedAsTolerantAsrMatch() {
+        val satnaam = PhraseRecognitionProfile("satnaam", "pa-IN", setOf("satnaam"))
+        val result = ExactPhraseValidator.validate("satnam", satnaam)
+        assertTrue(result is PhraseRecognitionResult.Accepted)
+        assertTrue((result as PhraseRecognitionResult.Accepted).similarity >= 0.60)
+        assertTrue(!result.exact)
+    }
+
+    @Test fun unrelatedExtraWordsAreNotFuzzyAccepted() {
+        val satnaam = PhraseRecognitionProfile("satnaam", "pa-IN", setOf("satnaam"))
+        assertEquals(PhraseRecognitionResult.Uncertain, ExactPhraseValidator.validate("hello satnaam", satnaam))
+    }
+
 }
