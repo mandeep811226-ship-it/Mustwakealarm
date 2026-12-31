@@ -238,7 +238,7 @@ private fun GamesHubScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(26.dp),
-                    colors = CardDefaults.cardColors(containerColor = MustWakePalette.DeepTerracotta)
+                    colors = CardDefaults.cardColors(containerColor = MustWakePalette.HeroSurface)
                 ) {
                     Row(
                         Modifier.fillMaxWidth().padding(20.dp),
@@ -253,8 +253,8 @@ private fun GamesHubScreen(
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("FREE PLAY", color = MustWakePalette.SoftGold, style = MaterialTheme.typography.labelMedium)
-                            Text("Train your focus, one round at a time.", color = Color.White, style = MaterialTheme.typography.titleLarge)
-                            Text("Your scores stay on this device.", color = Color.White.copy(alpha = 0.76f), style = MaterialTheme.typography.bodySmall)
+                            Text("Train your focus, one round at a time.", color = MustWakePalette.HeroOnSurface, style = MaterialTheme.typography.titleLarge)
+                            Text("Your scores stay on this device.", color = MustWakePalette.HeroOnSurface.copy(alpha = 0.76f), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
@@ -514,12 +514,12 @@ private fun MathSprintScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(26.dp),
-            colors = CardDefaults.cardColors(containerColor = MustWakePalette.DeepTerracotta)
+            colors = CardDefaults.cardColors(containerColor = MustWakePalette.HeroSurface)
         ) {
             Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(13.dp)) {
                 Text(if (running) "SOLVE THIS" else if (secondsLeft == 0) "ROUND COMPLETE" else "READY TO PLAY", color = MustWakePalette.SoftGold, style = MaterialTheme.typography.labelMedium)
-                Text(question.prompt, color = Color.White, style = MaterialTheme.typography.displayMedium, textAlign = TextAlign.Center)
-                Text(feedback, color = Color.White.copy(alpha = 0.82f), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                Text(question.prompt, color = MustWakePalette.HeroOnSurface, style = MaterialTheme.typography.displayMedium, textAlign = TextAlign.Center)
+                Text(feedback, color = MustWakePalette.HeroOnSurface.copy(alpha = 0.82f), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
             }
         }
         for (row in question.choices.chunked(2)) {
@@ -738,7 +738,7 @@ private fun MemoryMatchScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Text(
                                     if (isFaceUp) tile.face else "✦",
-                                    color = if (isFaceUp) MustWakePalette.Cocoa else MustWakePalette.SoftGold,
+                                    color = if (isFaceUp) MustWakePalette.Cocoa else MustWakePalette.HeroAccent,
                                     fontSize = if (isFaceUp) 27.sp else 22.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -831,17 +831,17 @@ private fun SequenceRecallScreen(difficulty: GameDifficulty, onBack: () -> Unit)
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(23.dp),
-            colors = CardDefaults.cardColors(containerColor = MustWakePalette.DeepTerracotta)
+            colors = CardDefaults.cardColors(containerColor = MustWakePalette.HeroSurface)
         ) {
             Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(if (!active) "READY" else if (showing) "MEMORISE THIS" else "REPEAT THE SEQUENCE", color = MustWakePalette.SoftGold, style = MaterialTheme.typography.labelMedium)
                 Text(
                     if (!active) "Watch closely" else if (showing) numbers.joinToString("   ") else List(numbers.size) { if (it < nextIndex) numbers[it].toString() else "•" }.joinToString("   "),
-                    color = Color.White,
+                    color = MustWakePalette.HeroOnSurface,
                     style = MaterialTheme.typography.headlineMedium,
                     textAlign = TextAlign.Center
                 )
-                Text(feedback, color = Color.White.copy(alpha = 0.82f), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                Text(feedback, color = MustWakePalette.HeroOnSurface.copy(alpha = 0.82f), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
             }
         }
         for (row in (1..9).chunked(3)) {
@@ -1177,7 +1177,7 @@ private fun StroopSwitchScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(26.dp),
-            colors = CardDefaults.cardColors(containerColor = MustWakePalette.DeepTerracotta)
+            colors = CardDefaults.cardColors(containerColor = MustWakePalette.HeroSurface)
         ) {
             Column(
                 Modifier.fillMaxWidth().padding(21.dp),
@@ -1199,7 +1199,7 @@ private fun StroopSwitchScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
                 )
                 Text(
                     if (currentTrial.targetWord) "Choose what the word says." else "Choose the colour of the letters.",
-                    color = Color.White.copy(alpha = 0.84f),
+                    color = MustWakePalette.HeroOnSurface.copy(alpha = 0.84f),
                     style = MaterialTheme.typography.bodySmall,
                     textAlign = TextAlign.Center
                 )
