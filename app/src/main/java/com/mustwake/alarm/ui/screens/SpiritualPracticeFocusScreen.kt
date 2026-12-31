@@ -226,9 +226,8 @@ fun SpiritualPracticeFocusScreen(
         segmentStartedAt = System.currentTimeMillis()
         elapsedMillis = active.elapsedPracticeMillis
         if (practice.audioMode == "LOCAL_FILE" && !practice.audioUri.isNullOrBlank()) {
-            practiceAudioStatus = "Preparing practice audio…"
-            runCatching { audioPlayer.play(Uri.parse(practice.audioUri)) }
-                .onFailure { practiceAudioStatus = "Practice audio error: ${it.message ?: "could not open audio"}" }
+            // Never auto-play devotional audio over the alarm or into the mic.
+            practiceAudioStatus = "Practice audio ready. Play it during a paused break."
         } else {
             practiceAudioStatus = "No local practice audio selected."
         }
@@ -485,14 +484,21 @@ fun SpiritualPracticeFocusScreen(
                         Text(practiceAudioStatus, color = if (practiceAudioPlaying) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
                         Text("Output: $audioRouteLabel", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedButton(enabled = !isListening, onClick = { if (practiceAudioPlaying) audioPlayer.pause() else audioPlayer.resume() }) {
+                            OutlinedButton(
+                                enabled = !isListening && session?.state == "PAUSED" && session?.alarmRingingForNoDetection != true,
+                                onClick = {
+                                    if (practiceAudioPlaying) audioPlayer.pause()
+                                    else runCatching { audioPlayer.play(Uri.parse(practice.audioUri)) }
+                                        .onFailure { practiceAudioStatus = "Practice audio error: ${it.message ?: "could not play"}" }
+                                }
+                            ) {
                                 Text(if (practiceAudioPlaying) "Pause audio" else "Resume audio")
                             }
                             OutlinedButton(onClick = {
                                 practiceAudioStatus = "Replaying practice audio…"
                                 runCatching { audioPlayer.play(Uri.parse(practice.audioUri)) }
                                     .onFailure { practiceAudioStatus = "Practice audio error: ${it.message ?: "could not play"}" }
-                            }, enabled = !isListening) { Text("Replay") }
+                            }, enabled = !isListening && session?.state == "PAUSED" && session?.alarmRingingForNoDetection != true) { Text("Replay") }
                         }
                     }
                 }
