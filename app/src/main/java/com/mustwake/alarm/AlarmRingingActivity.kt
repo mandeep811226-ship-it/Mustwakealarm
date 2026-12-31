@@ -343,7 +343,7 @@ class AlarmRingingActivity : ComponentActivity() {
                                             action = AlarmRingingService.ACTION_STOP_ALARM
                                             putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
                                         })
-                                        stopService(Intent(this@AlarmRingingActivity, com.mustwake.alarm.service.DirectBootAlarmService::class.java))
+                                        com.mustwake.alarm.service.DirectBootAlarmService.stopForHandoff(this@AlarmRingingActivity)
                                         finishAndRemoveTask()
                                     }
                                 }
@@ -405,7 +405,7 @@ class AlarmRingingActivity : ComponentActivity() {
                                         putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
                                     }
                                     startService(stopIntent)
-                                    stopService(Intent(this@AlarmRingingActivity, com.mustwake.alarm.service.DirectBootAlarmService::class.java))
+                                    com.mustwake.alarm.service.DirectBootAlarmService.stopForHandoff(this@AlarmRingingActivity)
                                     finishAndRemoveTask()
                                 }
                             }
