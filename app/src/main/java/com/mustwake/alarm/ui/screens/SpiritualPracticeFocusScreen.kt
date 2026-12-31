@@ -391,21 +391,21 @@ fun SpiritualPracticeFocusScreen(
         onDispose { audioPlayer.release() }
     }
 
-    Scaffold(containerColor = Color(0xFF10110F)) { padding ->
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).padding(horizontal = 22.dp, vertical = 18.dp).verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("MUSTWAKE  ·  SIMRAN", color = Color(0xFFD6B36A), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Text("MUSTWAKE  ·  SIMRAN", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.background(Color(0xFF1C2922), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 7.dp)
+                    modifier = Modifier.background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
-                    Box(Modifier.size(7.dp).background(if (isListening) Color(0xFF70D6A0) else Color(0xFFD6B36A), RoundedCornerShape(50)))
+                    Box(Modifier.size(7.dp).background(if (isListening) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary, RoundedCornerShape(50)))
                     Text(
                         when {
                             complete -> "TARGET COMPLETE"
@@ -417,7 +417,7 @@ fun SpiritualPracticeFocusScreen(
                             session?.state != "LISTENING" -> "READY TO START"
                             else -> "GETTING READY"
                         },
-                        color = Color(0xFFB9D7C5),
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -430,29 +430,29 @@ fun SpiritualPracticeFocusScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(
-                    modifier = Modifier.size(72.dp).background(Color(0xFF242219), RoundedCornerShape(24.dp)),
+                    modifier = Modifier.size(72.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(24.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("ੴ", color = Color(0xFFD6B36A), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                    Text("ੴ", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                 }
-                Text(practice.displayText, color = Color(0xFFF5F1E8), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold)
+                Text(practice.displayText, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold)
                 Text(
                     "Remember the Naam. Focus on the moment.",
-                    color = Color(0xFFB6B0A2),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium
                 )
 
                 if (countVisible) {
-                    Text(count.toString(), color = Color(0xFFF5F1E8), style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold)
+                    Text(count.toString(), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold)
                     Text(
                         if (targetCount > 0) "OF $targetCount REPETITIONS" else "REPETITIONS",
-                        color = Color(0xFFD6B36A),
+                        color = MaterialTheme.colorScheme.secondary,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold
                     )
                 } else {
-                    Text("Stay with your Simran", color = Color(0xFFF5F1E8), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
-                    Text("Your progress is being saved privately.", color = Color(0xFF8E938C), style = MaterialTheme.typography.bodySmall)
+                    Text("Stay with your Simran", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
+                    Text("Your progress is being saved privately.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
 
                 OutlinedButton(
@@ -463,8 +463,8 @@ fun SpiritualPracticeFocusScreen(
                             dao.updatePractice(practice.copy(countVisible = countVisible, updatedAtMillis = System.currentTimeMillis()))
                         }
                     },
-                    border = BorderStroke(1.dp, Color(0xFF5B5139)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFE0C17B))
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.secondary)
                 ) {
                     Icon(if (countVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
@@ -473,12 +473,12 @@ fun SpiritualPracticeFocusScreen(
 
                 if (practice.audioMode == "LOCAL_FILE" && !practice.audioUri.isNullOrBlank()) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().background(Color(0xFF1A1B18), RoundedCornerShape(16.dp)).padding(14.dp),
+                        modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp)).padding(14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(practiceAudioStatus, color = if (practiceAudioPlaying) Color(0xFF9CD9B2) else Color(0xFFD6C28E), style = MaterialTheme.typography.bodySmall)
-                        Text("Output: $audioRouteLabel", color = Color(0xFF9B9C94), style = MaterialTheme.typography.labelSmall)
+                        Text(practiceAudioStatus, color = if (practiceAudioPlaying) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
+                        Text("Output: $audioRouteLabel", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             OutlinedButton(enabled = !isListening, onClick = { if (practiceAudioPlaying) audioPlayer.pause() else audioPlayer.resume() }) {
                                 Text(if (practiceAudioPlaying) "Pause audio" else "Resume audio")
@@ -494,54 +494,54 @@ fun SpiritualPracticeFocusScreen(
 
                 Text(
                     "PRACTICE TIME  ·  " + (elapsedMillis / 60_000L).toString() + " MIN",
-                    color = Color(0xFFD6B36A),
+                    color = MaterialTheme.colorScheme.secondary,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold
                 )
 
                 Column(
-                    modifier = Modifier.fillMaxWidth().background(Color(0xFF1A1B18), RoundedCornerShape(18.dp)).padding(16.dp),
+                    modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(18.dp)).padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         "ENGINE: $recognitionProvider",
-                        color = Color(0xFF9CD9B2),
+                        color = MaterialTheme.colorScheme.tertiary,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         recognitionStatus,
-                        color = if (isListening) Color(0xFF9CD9B2) else Color(0xFFD6C28E),
+                        color = if (isListening) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium
                     )
                     modelProgress?.let {
-                        Text(it, color = Color(0xFFB6B0A2), style = MaterialTheme.typography.labelSmall)
+                        Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                     }
                     if (isListening || micSamples > 0L) {
-                        Text("Mic RMS: " + String.format(java.util.Locale.ROOT, "%.5f", micRms) + " · input samples: " + micSamples, style = MaterialTheme.typography.labelSmall, color = Color(0xFFB6B0A2))
-                        Text("Noise floor: " + String.format(java.util.Locale.ROOT, "%.5f", micNoiseFloor) + " · SNR: " + String.format(java.util.Locale.ROOT, "%.1f", micSnrDb) + " dB", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB6B0A2))
+                        Text("Mic RMS: " + String.format(java.util.Locale.ROOT, "%.5f", micRms) + " · input samples: " + micSamples, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Noise floor: " + String.format(java.util.Locale.ROOT, "%.5f", micNoiseFloor) + " · SNR: " + String.format(java.util.Locale.ROOT, "%.1f", micSnrDb) + " dB", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             "Capture rate: " + (if (micSampleRateHz > 0) {
                                 String.format(java.util.Locale.ROOT, "%.1f", micSampleRateHz / 1000.0) + " kHz → 16 kHz"
                             } else "Detecting microphone route…") +
                                 " · AGC " + (if (micAgcEnabled) "on" else "off/unavailable"),
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFB6B0A2)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Text("Active mic: " + activeMicDescription, style = MaterialTheme.typography.labelSmall, color = Color(0xFFB6B0A2))
-                        Text("VAD-active frames: $micActivityWindows · MFCC frames: $micFeatureFrames · phrase scans: $micUtterances", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB6B0A2))
-                        Text("Last phrase check: $lastUtteranceResult", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD6C28E))
+                        Text("Active mic: " + activeMicDescription, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("VAD-active frames: $micActivityWindows · MFCC frames: $micFeatureFrames · phrase scans: $micUtterances", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Last phrase check: $lastUtteranceResult", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     }
                     if (!voiceTrained) {
                         OutlinedButton(
                             onClick = { resumeAudioAfterEnrollment = practiceAudioPlaying; if (practiceAudioPlaying) audioPlayer.pause(); showVoiceEnrollment = true },
-                            border = BorderStroke(1.dp, Color(0xFF5B5139)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFE0C17B))
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.secondary)
                         ) { Text("Train my voice (offline)") }
                     } else {
-                        Text("Your target phrase and non-target rejection samples are saved on this device. Live counting uses offline DTW matching; speaker identity is not verified.", color = Color(0xFF9B9C94), style = MaterialTheme.typography.bodySmall)
+                        Text("Your target phrase and non-target rejection samples are saved on this device. Live counting uses offline DTW matching; speaker identity is not verified.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
                     if (recognitionStatus.startsWith("On-device DTW unavailable")) {
                         OutlinedButton(onClick = {
@@ -556,7 +556,7 @@ fun SpiritualPracticeFocusScreen(
                         }) { Text("Open app settings") }
                     }
                     if (!voicePermissionGranted) {
-                        Text("Microphone access is required for voice-verified repetitions.", color = Color(0xFFB6B0A2), style = MaterialTheme.typography.bodySmall)
+                        Text("Microphone access is required for voice-verified repetitions.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         OutlinedButton(onClick = {
                             logDiagnostic("INFO", "microphone_permission_request_tapped")
                             microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -569,7 +569,7 @@ fun SpiritualPracticeFocusScreen(
                 Text(
                     "Alarm audio should play before Jaap starts. START JAAP pauses it while the microphone listens; if no valid full phrase is accepted within " +
                         alarm.spiritualNoDetectionTimeoutSeconds + " seconds, the alarm rings again.",
-                    color = Color(0xFF9B9C94),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
                 )
 
@@ -604,8 +604,8 @@ fun SpiritualPracticeFocusScreen(
                     enabled = voicePermissionGranted && voiceTrained && !complete && session != null,
                     modifier = Modifier.fillMaxWidth().height(58.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (session?.alarmRingingForNoDetection == true) Color(0xFFD6B36A) else Color(0xFF70B88C),
-                        contentColor = Color(0xFF10110F)
+                        containerColor = if (session?.alarmRingingForNoDetection == true) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     )
                 ) {
                     Icon(Icons.Default.Check, contentDescription = null)
@@ -619,7 +619,7 @@ fun SpiritualPracticeFocusScreen(
 
                 Text(
                     "Only a correctly recognized full phrase increases the count.",
-                    color = Color(0xFF9B9C94),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -637,14 +637,14 @@ fun SpiritualPracticeFocusScreen(
                         }
                     },
                     modifier = Modifier.fillMaxWidth().height(56.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD6B36A), contentColor = Color(0xFF171710))
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary, contentColor = MaterialTheme.colorScheme.onSecondary)
                 ) {
                     Icon(Icons.Default.Check, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text("I’M AWAKE", fontWeight = FontWeight.Bold)
                 }
             } else {
-                Text("Your progress is saved automatically.", color = Color(0xFF777A73), style = MaterialTheme.typography.bodySmall)
+                Text("Your progress is saved automatically.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }
     }
