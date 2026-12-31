@@ -114,6 +114,12 @@ object DirectBootScheduleStore {
         }
     }
 
+    fun currentTriggerAtMillis(context: Context, alarmId: Int): Long {
+        val prefs = context.createDeviceProtectedStorageContext()
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return prefs.getLong(key(alarmId, "next"), 0L)
+    }
+
     fun advanceAfterFire(context: Context, alarmId: Int) {
         val safeContext = context.createDeviceProtectedStorageContext()
         val prefs = safeContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
