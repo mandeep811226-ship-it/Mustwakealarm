@@ -176,6 +176,28 @@ class AlarmDatabaseMigrationTest {
             assertEquals(true, reRingingRestored?.alarmRingingForNoDetection)
             assertEquals(reRingingSession.noDetectionDeadlineAtMillis, reRingingRestored?.noDetectionDeadlineAtMillis)
 
+            // If Android rejects a re-ring foreground-service start, the claim
+            // must be released with a new durable retry deadline and no lost count.
+            val retryDispatchSession = reRingingSession.copy(
+                sessionId = "rer-ing-dispatch-retry-session",
+                acceptedRepetitions = 9,
+                updatedAtMillis = rollbackAt + 20L
+            )
+            migrated.spiritualPracticeDao().saveSession(retryDispatchSession)
+            val retryNow = retryDispatchSession.updatedAtMillis + 1L
+            val retryDeadline = retryNow + 5_000L
+            assertEquals(1, migrated.spiritualPracticeDao().releaseNoDetectionReringForRetry(
+                retryDispatchSession.sessionId, retryDeadline, retryNow
+            ))
+            val retryScheduled = migrated.spiritualPracticeDao().getSession(retryDispatchSession.sessionId)
+            assertEquals("LISTENING", retryScheduled?.state)
+            assertEquals(false, retryScheduled?.alarmRingingForNoDetection)
+            assertEquals(9, retryScheduled?.acceptedRepetitions)
+            assertEquals(retryDeadline, retryScheduled?.noDetectionDeadlineAtMillis)
+            assertEquals(0, migrated.spiritualPracticeDao().releaseNoDetectionReringForRetry(
+                retryDispatchSession.sessionId, retryDeadline + 5_000L, retryNow + 1L
+            ))
+
             val afterFirstPhrase = migrated.spiritualPracticeDao().getSession(flowSession.sessionId)
             assertEquals(4, afterFirstPhrase?.acceptedRepetitions)
             val expiredAt = firstDeadline + 15_001L
