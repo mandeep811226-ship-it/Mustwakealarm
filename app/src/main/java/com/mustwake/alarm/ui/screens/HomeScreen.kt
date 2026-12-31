@@ -4,6 +4,7 @@ import android.content.Intent
 import android.provider.Settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -158,6 +161,32 @@ fun HomeScreen(
                     colors = CardDefaults.cardColors(containerColor = MustWakePalette.DeepTerracotta)
                 ) {
                     Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Canvas(modifier = Modifier.fillMaxWidth().height(104.dp)) {
+                            val w = size.width
+                            val h = size.height
+                            drawCircle(MustWakePalette.SoftGold.copy(alpha = 0.95f), h * 0.22f, Offset(w * 0.72f, h * 0.34f))
+                            val farRidge = Path().apply {
+                                moveTo(0f, h * 0.82f); lineTo(w * 0.25f, h * 0.36f)
+                                lineTo(w * 0.48f, h * 0.78f); lineTo(w * 0.67f, h * 0.48f)
+                                lineTo(w, h * 0.88f); lineTo(w, h); lineTo(0f, h); close()
+                            }
+                            drawPath(farRidge, Color(0xFFB77C63).copy(alpha = 0.78f))
+                            val nearRidge = Path().apply {
+                                moveTo(0f, h * 0.94f); lineTo(w * 0.34f, h * 0.61f)
+                                lineTo(w * 0.57f, h * 0.88f); lineTo(w * 0.82f, h * 0.58f)
+                                lineTo(w, h * 0.82f); lineTo(w, h); lineTo(0f, h); close()
+                            }
+                            drawPath(nearRidge, MustWakePalette.Olive.copy(alpha = 0.88f))
+                            val leaf = MustWakePalette.PaleOlive.copy(alpha = 0.95f)
+                            drawLine(leaf, Offset(w * 0.08f, h * 0.94f), Offset(w * 0.13f, h * 0.53f), 2.2.dp.toPx())
+                            drawLine(leaf, Offset(w * 0.11f, h * 0.75f), Offset(w * 0.045f, h * 0.62f), 2.dp.toPx())
+                            drawLine(leaf, Offset(w * 0.12f, h * 0.68f), Offset(w * 0.19f, h * 0.55f), 2.dp.toPx())
+                            drawCircle(leaf, 5.dp.toPx(), Offset(w * 0.045f, h * 0.62f))
+                            drawCircle(leaf, 5.dp.toPx(), Offset(w * 0.19f, h * 0.55f))
+                            drawLine(leaf, Offset(w * 0.94f, h * 0.96f), Offset(w * 0.89f, h * 0.58f), 2.2.dp.toPx())
+                            drawLine(leaf, Offset(w * 0.91f, h * 0.76f), Offset(w * 0.97f, h * 0.66f), 2.dp.toPx())
+                            drawCircle(leaf, 5.dp.toPx(), Offset(w * 0.97f, h * 0.66f))
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
