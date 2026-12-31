@@ -31,6 +31,8 @@ android {
         val supabasePublishableKey = providers.environmentVariable("SUPABASE_PUBLISHABLE_KEY").orElse(providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY")).getOrElse("")
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
+        val googleWebClientId = providers.environmentVariable("GOOGLE_WEB_CLIENT_ID").orElse(providers.gradleProperty("GOOGLE_WEB_CLIENT_ID")).getOrElse("")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         externalNativeBuild { cmake { cppFlags += listOf("-std=c++17", "-O2") } }
@@ -90,6 +92,9 @@ ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.5")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
