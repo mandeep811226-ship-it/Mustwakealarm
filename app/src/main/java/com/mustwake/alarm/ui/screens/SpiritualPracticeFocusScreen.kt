@@ -108,15 +108,14 @@ fun SpiritualPracticeFocusScreen(
     var segmentStartedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var accumulatedMillis by remember { mutableLongStateOf(0L) }
     var isPaused by remember { mutableStateOf(false) }
-    var recognitionStatus by remember { mutableStateOf("Preparing on-device DTW detector…") }
-    var recognitionProvider by remember { mutableStateOf("On-device DTW") }
+    var recognitionStatus by remember { mutableStateOf("Checking offline Punjabi model…") }
+    var recognitionProvider by remember { mutableStateOf("AI4Bharat IndicConformer · Punjabi") }
     var modelProgress by remember { mutableStateOf<String?>(null) }
     var practiceAudioStatus by remember { mutableStateOf("Practice audio is not configured.") }
     var practiceAudioPlaying by remember { mutableStateOf(false) }
     var audioRouteLabel by remember { mutableStateOf("Checking audio output…") }
     var voicePermissionGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     var permissionDenied by remember { mutableStateOf(false) }
-    var showVoiceEnrollment by remember { mutableStateOf(false) }
     var voiceTrained by remember(practice.id) { mutableStateOf(false) }
     var micRms by remember { mutableStateOf(0.0) }
     var micNoiseFloor by remember { mutableStateOf(0.0) }
@@ -129,7 +128,6 @@ fun SpiritualPracticeFocusScreen(
     var lastInferenceMillis by remember { mutableLongStateOf(0L) }
     var micUtterances by remember { mutableLongStateOf(0L) }
     var lastUtteranceResult by remember { mutableStateOf("No phrase evaluated yet.") }
-    var resumeAudioAfterEnrollment by remember { mutableStateOf(false) }
     val microphonePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         voicePermissionGranted = granted
         permissionDenied = !granted
@@ -299,6 +297,7 @@ fun SpiritualPracticeFocusScreen(
             IndicConformerMicrophonePipeline(context).listen(
                 modelPath = modelManager.modelPath(),
                 tokensPath = modelManager.tokensPath(),
+                captureContext = "spiritual_practice",
                 onLevel = { level -> scope.launch(Dispatchers.Main.immediate) { micRms = level } },
                 onCaptureMetrics = { metrics ->
                     scope.launch(Dispatchers.Main.immediate) {
