@@ -552,6 +552,36 @@ fun SpiritualPracticeFocusScreen(
                     }
                 }
 
+                if (complete) {
+Button(
+                        onClick = {
+                            val current = session ?: return@Button
+                            scope.launch {
+                                val completedSession = PracticeSessionManager(context)
+                                    .completeAwaitingAwakeConfirmation(current.sessionId)
+                                if (completedSession) {
+                                    session = dao.getSession(current.sessionId)
+                                        ?: current.copy(
+                                            state = "AWAITING_AWAKE_CONFIRMATION",
+                                            updatedAtMillis = System.currentTimeMillis()
+                                        )
+                                    onConfirmAwake(current.sessionId)
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(56.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MustWakePalette.Olive,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Icon(Icons.Default.Check, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("I’M AWAKE", fontWeight = FontWeight.Bold)
+                    }
+                }
+
                 Card(
                     modifier = Modifier.fillMaxWidth().height(focusHeight),
                     shape = RoundedCornerShape(26.dp),
@@ -707,35 +737,6 @@ fun SpiritualPracticeFocusScreen(
                 }
 
                 if (complete) {
-                    // The completion action is deliberately first and replaces START JAAP.
-                    Button(
-                        onClick = {
-                            val current = session ?: return@Button
-                            scope.launch {
-                                val completedSession = PracticeSessionManager(context)
-                                    .completeAwaitingAwakeConfirmation(current.sessionId)
-                                if (completedSession) {
-                                    session = dao.getSession(current.sessionId)
-                                        ?: current.copy(
-                                            state = "AWAITING_AWAKE_CONFIRMATION",
-                                            updatedAtMillis = System.currentTimeMillis()
-                                        )
-                                    onConfirmAwake(current.sessionId)
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().height(56.dp),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MustWakePalette.Olive,
-                            contentColor = Color.White
-                        )
-                    ) {
-                        Icon(Icons.Default.Check, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("I’M AWAKE", fontWeight = FontWeight.Bold)
-                    }
-
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
@@ -762,8 +763,7 @@ fun SpiritualPracticeFocusScreen(
                             }
                         }
                     }
-                } else {
-                    Card(
+                } else {                    Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = MustWakePalette.CardCream),
