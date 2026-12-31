@@ -333,12 +333,12 @@ fun SpiritualPracticeFocusScreen(
                         }
                         logDiagnostic(if (result is PhraseRecognitionResult.Accepted) "INFO" else "WARN", "indicconformer_phrase_validated", "accepted=" + (result is PhraseRecognitionResult.Accepted) + ";transcript_present=" + !transcript.isNullOrBlank() + ";transcript_length=" + (transcript?.length ?: 0))
                         if (result is PhraseRecognitionResult.Accepted) {
-                            var acceptedCount = 0
-                            for (repetition in 0 until result.repetitionCount) {
-                                val accepted = PracticeSessionManager(context).recordValidUtterance(active.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
-                                if (!accepted) break
-                                acceptedCount++
-                            }
+                            val accepted = PracticeSessionManager(context).recordValidUtterance(
+                                active.sessionId,
+                                alarm.spiritualNoDetectionTimeoutSeconds,
+                                repetitionCount = result.repetitionCount
+                            )
+                            val acceptedCount = if (accepted) result.repetitionCount else 0
                             logDiagnostic("INFO", "indicconformer_detection_persist_result", "accepted_repetitions=$acceptedCount;recognized_repetitions=" + result.repetitionCount)
                             if (acceptedCount > 0) {
                                 val latest = dao.getSession(active.sessionId)
