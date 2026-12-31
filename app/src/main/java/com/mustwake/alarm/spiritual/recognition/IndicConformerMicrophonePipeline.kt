@@ -20,6 +20,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlin.math.sqrt
 import kotlin.math.abs
+import java.util.UUID
 
 /** Live microphone metrics for the Test Lab. No audio samples are exposed or persisted. */
 data class IndicConformerCaptureMetrics(
@@ -37,6 +38,7 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
     suspend fun listen(
         modelPath: String,
         tokensPath: String,
+        captureContext: String = "unspecified",
         onTranscript: (String?) -> Unit,
         onStarted: () -> Unit = {},
         onLevel: (Double) -> Unit = {},
@@ -45,6 +47,8 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
         onInferenceCompleted: (Long, Long, Int) -> Unit = { _, _, _ -> },
         onStopped: () -> Unit = {}
     ): Nothing = withContext(Dispatchers.IO) {
+        val captureSessionId = UUID.randomUUID().toString().take(8)
+        val safeCaptureContext = captureContext.replace(Regex("[^A-Za-z0-9_-]"), "").take(24)
         check(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             "Microphone permission is required."
         }
@@ -79,7 +83,7 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
             check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Microphone did not start." }
             captureStartedAt = SystemClock.elapsedRealtime()
             onStarted()
-            diagnostic("indicconformer_capture_started", "sample_rate=16000;language=pa;source=VOICE_RECOGNITION;channels=mono;encoding=pcm16")
+            diagnostic("indicconformer_capture_started", "capture_session_id=$captureSessionId;source=$safeCaptureContext;sample_rate=16000;language=pa;input=VOICE_RECOGNITION;channels=mono;encoding=pcm16")
             while (currentCoroutineContext().isActive) {
                 val n = recorder.read(frame, filled, frame.size - filled, AudioRecord.READ_BLOCKING)
                 if (n < 0) error("Microphone read failed: $n")
@@ -129,7 +133,7 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
                             onUtteranceCaptured(audioDurationMillis, utteranceRms, utterancePeak)
                             diagnostic(
                                 "indicconformer_utterance_captured",
-                                "audio_duration_ms=$audioDurationMillis;rms=${"%.5f".format(java.util.Locale.ROOT, utteranceRms)};peak=$utterancePeak"
+                                "capture_session_id=$captureSessionId;source=$safeCaptureContext;audio_duration_ms=$audioDurationMillis;rms=${"%.5f".format(java.util.Locale.ROOT, utteranceRms)};peak=$utterancePeak"
                             )
                             val samples = FloatArray(utterance.size) { utterance[it] / 32768.0f }
                             val stream = activeRecognizer.createStream()
@@ -142,7 +146,7 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
                                 onInferenceCompleted(audioDurationMillis, inferenceDurationMillis, transcript.length)
                                 diagnostic(
                                     "indicconformer_transcription_completed",
-                                    "present=${transcript.isNotBlank()};length=${transcript.length};audio_duration_ms=$audioDurationMillis;inference_ms=$inferenceDurationMillis"
+                                    "capture_session_id=$captureSessionId;source=$safeCaptureContext;present=${transcript.isNotBlank()};length=${transcript.length};audio_duration_ms=$audioDurationMillis;inference_ms=$inferenceDurationMillis"
                                 )
                                 onTranscript(transcript)
                             } finally {
@@ -164,7 +168,7 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
             recognizer?.release()
             onStopped()
             val elapsed = if (captureStartedAt > 0L) SystemClock.elapsedRealtime() - captureStartedAt else 0L
-            diagnostic("indicconformer_capture_stopped", "audio_buffers_cleared=true;total_samples=$totalSamples;capture_duration_ms=$elapsed")
+            diagnostic("indicconformer_capture_stopped", "capture_session_id=$captureSessionId;source=$safeCaptureContext;audio_buffers_cleared=true;total_samples=$totalSamples;capture_duration_ms=$elapsed")
         }
         error("Microphone capture stopped.")
     }
