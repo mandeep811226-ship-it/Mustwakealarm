@@ -21,12 +21,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
@@ -475,379 +478,423 @@ fun SpiritualPracticeFocusScreen(
     }
 
     Scaffold(containerColor = MustWakePalette.Ivory) { padding ->
-        Column(
-            Modifier.fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxSize().padding(padding)
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            val compact = maxHeight < 760.dp
+            val pageGap = if (compact) 7.dp else 10.dp
+            val sidePadding = if (compact) 14.dp else 20.dp
+            val verticalPadding = if (compact) 6.dp else 12.dp
+            val focusHeight = if (compact) 166.dp else 194.dp
+
+            Column(
+                Modifier.fillMaxSize().padding(
+                    horizontal = sidePadding,
+                    vertical = verticalPadding
+                ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(pageGap)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        "MUSTWAKE  ·  SIMRAN",
-                        color = MustWakePalette.Gold,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        practice.name,
-                        color = MustWakePalette.MutedCocoa,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                Surface(
-                    color = if (isListening) MustWakePalette.PaleOlive else MustWakePalette.SoftGold,
-                    shape = RoundedCornerShape(50)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(
+                            "MUSTWAKE  ·  SIMRAN",
+                            color = MustWakePalette.Gold,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            practice.name,
+                            color = MustWakePalette.MutedCocoa,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Surface(
+                        color = when {
+                            complete -> MustWakePalette.PaleOlive
+                            isListening -> MustWakePalette.PaleOlive
+                            else -> MustWakePalette.SoftGold
+                        },
+                        shape = RoundedCornerShape(50)
                     ) {
-                        Box(
-                            Modifier.size(7.dp)
-                                .background(
-                                    if (isListening) MustWakePalette.Olive else MustWakePalette.Gold,
+                        Row(
+                            Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                Modifier.size(7.dp).background(
+                                    if (isListening || complete) MustWakePalette.Olive else MustWakePalette.Gold,
                                     RoundedCornerShape(50)
                                 )
+                            )
+                            Text(
+                                when {
+                                    complete -> "COMPLETED"
+                                    isPaused -> "PAUSED"
+                                    !voicePermissionGranted -> "MIC ACCESS NEEDED"
+                                    isListening && micSpeechDetected -> "VOICE DETECTED"
+                                    isListening -> "LISTENING"
+                                    modelProgress != null -> "PREPARING MODEL"
+                                    session?.alarmRingingForNoDetection == true -> "ALARM RINGING"
+                                    session?.state != "LISTENING" -> "READY"
+                                    else -> "GETTING READY"
+                                },
+                                color = MustWakePalette.Cocoa,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                Card(
+                    modifier = Modifier.fillMaxWidth().height(focusHeight),
+                    shape = RoundedCornerShape(26.dp),
+                    colors = CardDefaults.cardColors(containerColor = MustWakePalette.CardCream),
+                    border = BorderStroke(1.dp, MustWakePalette.Border)
+                ) {
+                    Column(
+                        Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = if (compact) 9.dp else 13.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        Box(
+                            Modifier.size(if (compact) 42.dp else 50.dp)
+                                .background(MustWakePalette.SoftGold, RoundedCornerShape(16.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "ੴ",
+                                color = MustWakePalette.Gold,
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text(
+                            practice.displayText,
+                            color = MustWakePalette.Cocoa,
+                            style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            maxLines = 1
+                        )
+                        Text(
+                            "Remember the Naam. Focus on the moment.",
+                            color = MustWakePalette.MutedCocoa,
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            maxLines = 1
+                        )
+                        AudioPulseVisualizer(
+                            level = micRms,
+                            listening = isListening,
+                            voiceDetected = micSpeechDetected,
+                            modifier = Modifier.fillMaxWidth().height(if (compact) 42.dp else 54.dp)
                         )
                         Text(
                             when {
-                                complete -> "COMPLETED"
-                                isPaused -> "PAUSED"
-                                !voicePermissionGranted -> "MIC ACCESS NEEDED"
-                                isListening && micSpeechDetected -> "VOICE DETECTED"
-                                isListening -> "LISTENING"
-                                modelProgress != null -> "PREPARING MODEL"
-                                session?.alarmRingingForNoDetection == true -> "ALARM RINGING"
-                                session?.state != "LISTENING" -> "READY"
-                                else -> "GETTING READY"
+                                complete -> "Your Jaap is complete"
+                                !voicePermissionGranted -> "Allow microphone access to begin"
+                                isListening && micSpeechDetected -> "Listening to your voice"
+                                isListening -> "Listening · speak your Jaap naturally"
+                                else -> "Voice visualiser activates when Jaap starts"
                             },
-                            color = MustWakePalette.Cocoa,
+                            color = if (isListening && micSpeechDetected) MustWakePalette.Olive else MustWakePalette.MutedCocoa,
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1
                         )
                     }
                 }
-            }
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(28.dp),
-                colors = CardDefaults.cardColors(containerColor = MustWakePalette.CardCream),
-                border = BorderStroke(1.dp, MustWakePalette.Border)
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MustWakePalette.WarmCanvas)
                 ) {
-                    Box(
-                        Modifier.size(58.dp)
-                            .background(MustWakePalette.SoftGold, RoundedCornerShape(20.dp)),
-                        contentAlignment = Alignment.Center
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = if (compact) 9.dp else 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text(
-                            "ੴ",
-                            color = MustWakePalette.Gold,
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Text(
-                        practice.displayText,
-                        color = MustWakePalette.Cocoa,
-                        style = MaterialTheme.typography.displaySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                    Text(
-                        "Remember the Naam. Focus on the moment.",
-                        color = MustWakePalette.MutedCocoa,
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    if (countVisible) "YOUR PROGRESS" else "MINDFUL SESSION",
+                                    color = MustWakePalette.MutedCocoa,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (countVisible && targetCount > 0) {
+                                    Text(
+                                        "of $targetCount repetitions",
+                                        color = MustWakePalette.Gold,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    logDiagnostic("INFO", "practice_count_visibility_toggled", "visible=${!countVisible}")
+                                    countVisible = !countVisible
+                                    scope.launch {
+                                        dao.updatePractice(
+                                            practice.copy(
+                                                countVisible = countVisible,
+                                                updatedAtMillis = System.currentTimeMillis()
+                                            )
+                                        )
+                                    }
+                                },
+                                border = BorderStroke(1.dp, MustWakePalette.Border),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MustWakePalette.Terracotta),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Icon(
+                                    if (countVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(if (countVisible) "Hide count" else "Show count", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
 
-                    AudioPulseVisualizer(
-                        level = micRms,
-                        listening = isListening,
-                        voiceDetected = micSpeechDetected,
-                        modifier = Modifier.fillMaxWidth().height(82.dp)
-                    )
-                    Text(
-                        when {
-                            !voicePermissionGranted -> "Allow microphone access to begin."
-                            isListening && micSpeechDetected -> "Listening to your voice"
-                            isListening -> "Listening · speak your Jaap naturally"
-                            else -> "Voice visualiser activates when Jaap starts"
-                        },
-                        color = if (isListening && micSpeechDetected) MustWakePalette.Olive else MustWakePalette.MutedCocoa,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MustWakePalette.WarmCanvas)
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (countVisible) {
                             Text(
-                                if (countVisible) "YOUR PROGRESS" else "MINDFUL SESSION",
+                                count.toString(),
+                                color = MustWakePalette.Cocoa,
+                                style = if (compact) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.displayMedium,
+                                fontWeight = FontWeight.Bold,
+                                lineHeight = if (compact) 39.sp else 48.sp
+                            )
+                        } else {
+                            Text(
+                                "Stay with your Simran",
+                                color = MustWakePalette.Cocoa,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "PRACTICE TIME",
                                 color = MustWakePalette.MutedCocoa,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold
                             )
-                            if (countVisible && targetCount > 0) {
-                                Text(
-                                    "of $targetCount repetitions",
-                                    color = MustWakePalette.Gold,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
+                            Text(
+                                "${elapsedMillis / 60_000L} MIN",
+                                color = MustWakePalette.DeepTerracotta,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
-                        OutlinedButton(
-                            onClick = {
-                                logDiagnostic("INFO", "practice_count_visibility_toggled", "visible=${!countVisible}")
-                                countVisible = !countVisible
-                                scope.launch {
-                                    dao.updatePractice(
-                                        practice.copy(
-                                            countVisible = countVisible,
+                    }
+                }
+
+                if (complete) {
+                    // The completion action is deliberately first and replaces START JAAP.
+                    Button(
+                        onClick = {
+                            val current = session ?: return@Button
+                            scope.launch {
+                                val completedSession = PracticeSessionManager(context)
+                                    .completeAwaitingAwakeConfirmation(current.sessionId)
+                                if (completedSession) {
+                                    session = dao.getSession(current.sessionId)
+                                        ?: current.copy(
+                                            state = "AWAITING_AWAKE_CONFIRMATION",
                                             updatedAtMillis = System.currentTimeMillis()
                                         )
-                                    )
+                                    onConfirmAwake(current.sessionId)
                                 }
-                            },
-                            border = BorderStroke(1.dp, MustWakePalette.Border),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MustWakePalette.Terracotta),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 7.dp)
-                        ) {
-                            Icon(
-                                if (countVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                contentDescription = null,
-                                modifier = Modifier.size(17.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (countVisible) "Hide count" else "Show count")
-                        }
-                    }
-                    if (countVisible) {
-                        Text(
-                            count.toString(),
-                            color = MustWakePalette.Cocoa,
-                            style = MaterialTheme.typography.displayLarge,
-                            fontWeight = FontWeight.Bold
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(56.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MustWakePalette.Olive,
+                            contentColor = Color.White
                         )
-                    } else {
-                        Text(
-                            "Stay with your Simran",
-                            color = MustWakePalette.Cocoa,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            "PRACTICE TIME",
-                            color = MustWakePalette.MutedCocoa,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            "${elapsedMillis / 60_000L} MIN",
-                            color = MustWakePalette.DeepTerracotta,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MustWakePalette.CardCream),
-                border = BorderStroke(1.dp, MustWakePalette.Border)
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    Text(
-                        "OFFLINE VOICE RECOGNITION",
-                        color = MustWakePalette.Olive,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        recognitionStatus,
-                        color = if (isListening) MustWakePalette.Olive else MustWakePalette.DeepTerracotta,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    modelProgress?.let { progress ->
-                        Text(progress, color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.labelSmall)
-                        LinearProgressIndicator(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MustWakePalette.Olive,
-                            trackColor = MustWakePalette.PaleOlive
-                        )
-                    }
-                    Text(
-                        "AI4Bharat IndicConformer · Punjabi · On-device",
-                        color = MustWakePalette.MutedCocoa,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text(
-                        "Your voice is processed offline. No personal voice training is required.",
-                        color = MustWakePalette.MutedCocoa,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    if (!voiceTrained || recognitionStatus.contains("unavailable", ignoreCase = true)) {
-                        OutlinedButton(
-                            onClick = {
-                                logDiagnostic("INFO", "indicconformer_retry_tapped", "previousStatus=" + recognitionStatus.take(180))
-                                retryNonce++
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(15.dp)
-                        ) {
-                            Text("Retry model / recognition")
-                        }
-                    }
-                    if (!voicePermissionGranted) {
-                        Text(
-                            "Microphone access is required for voice-verified repetitions.",
-                            color = MustWakePalette.MutedCocoa,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        OutlinedButton(
-                            onClick = {
-                                if (permissionDenied) {
-                                    logDiagnostic("INFO", "app_settings_opened_for_microphone_permission")
-                                    context.startActivity(
-                                        Intent(
-                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                            Uri.fromParts("package", context.packageName, null)
-                                        )
-                                    )
-                                } else {
-                                    logDiagnostic("INFO", "microphone_permission_request_tapped")
-                                    microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(15.dp)
-                        ) {
-                            Text(if (permissionDenied) "Open app settings" else "Enable microphone")
-                        }
+                        Icon(Icons.Default.Check, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("I’M AWAKE", fontWeight = FontWeight.Bold)
                     }
 
-                    TextButton(
-                        onClick = { showRecognitionDetails = !showRecognitionDetails },
-                        modifier = Modifier.fillMaxWidth()
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MustWakePalette.PaleOlive)
                     ) {
-                        Text(if (showRecognitionDetails) "Hide microphone details" else "Show microphone details")
-                        Spacer(Modifier.width(6.dp))
-                        Icon(
-                            if (showRecognitionDetails) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    AnimatedVisibility(
-                        visible = showRecognitionDetails,
-                        enter = fadeIn() + expandVertically(),
-                        exit = fadeOut() + shrinkVertically()
-                    ) {
-                        Column(
-                            Modifier.fillMaxWidth()
-                                .background(MustWakePalette.WarmCanvas, RoundedCornerShape(16.dp))
-                                .padding(13.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text("ENGINEERING READINGS", color = MustWakePalette.Olive, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                            if (isListening || micSamples > 0L) {
+                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MustWakePalette.Olive)
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    "Input level · RMS ${String.format(java.util.Locale.ROOT, "%.5f", micRms)}",
-                                    color = MustWakePalette.MutedCocoa,
-                                    style = MaterialTheme.typography.bodySmall
+                                    "YOUR JAAP IS COMPLETED",
+                                    color = MustWakePalette.Cocoa,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    "Samples · $micSamples  |  Noise floor · ${String.format(java.util.Locale.ROOT, "%.5f", micNoiseFloor)}",
-                                    color = MustWakePalette.MutedCocoa,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                Text(
-                                    "Signal-to-noise · ${String.format(java.util.Locale.ROOT, "%.1f", micSnrDb)} dB",
-                                    color = MustWakePalette.MutedCocoa,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                Text(
-                                    "Format · ${if (micSampleRateHz > 0) "16 kHz mono PCM16" else "Microphone not started"}",
-                                    color = MustWakePalette.MutedCocoa,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                Text("Active input · $activeMicDescription", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.bodySmall)
-                                Text("Voice activity · ${if (micSpeechDetected) "Speech detected" else "Quiet / waiting"}", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.bodySmall)
-                                Text(
-                                    "Utterances · $micUtterances  |  Last segment · ${lastUtteranceDurationMillis} ms",
-                                    color = MustWakePalette.MutedCocoa,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                Text("Last inference · ${lastInferenceMillis} ms", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.bodySmall)
-                                Text("Last phrase check · $lastUtteranceResult", color = MustWakePalette.DeepTerracotta, style = MaterialTheme.typography.bodySmall)
-                            } else {
-                                Text(
-                                    "Microphone readings will appear here after you start Jaap.",
+                                    if (targetCount > 0) "All $targetCount repetitions saved." else "Your practice target is complete.",
                                     color = MustWakePalette.MutedCocoa,
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
                         }
                     }
-                }
-            }
-
-            if (practice.audioMode == "LOCAL_FILE" && !practice.audioUri.isNullOrBlank()) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MustWakePalette.PaleOlive)
-                ) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                } else {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MustWakePalette.CardCream),
+                        border = BorderStroke(1.dp, MustWakePalette.Border)
                     ) {
-                        Text(
-                            practiceAudioStatus,
-                            color = if (practiceAudioPlaying) MustWakePalette.Olive else MustWakePalette.MutedCocoa,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Text("Output · $audioRouteLabel", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.labelSmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 9.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    "OFFLINE VOICE RECOGNITION",
+                                    color = MustWakePalette.Olive,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (!voiceTrained || recognitionStatus.contains("unavailable", ignoreCase = true)) {
+                                    TextButton(
+                                        onClick = {
+                                            logDiagnostic("INFO", "indicconformer_retry_tapped", "previousStatus=" + recognitionStatus.take(180))
+                                            retryNonce++
+                                        },
+                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 5.dp, vertical = 2.dp)
+                                    ) {
+                                        Text("Retry", color = MustWakePalette.Terracotta, style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                            }
+                            Text(
+                                recognitionStatus,
+                                color = if (isListening) MustWakePalette.Olive else MustWakePalette.DeepTerracotta,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2
+                            )
+                            modelProgress?.let { progress ->
+                                Text(progress, color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = MustWakePalette.Olive,
+                                    trackColor = MustWakePalette.PaleOlive
+                                )
+                            }
+                            Text(
+                                "AI4Bharat IndicConformer · Punjabi · On-device",
+                                color = MustWakePalette.MutedCocoa,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            if (!voicePermissionGranted) {
+                                Text(
+                                    "Microphone access is needed for voice counting.",
+                                    color = MustWakePalette.MutedCocoa,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                                OutlinedButton(
+                                    onClick = {
+                                        if (permissionDenied) {
+                                            context.startActivity(
+                                                Intent(
+                                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                    Uri.fromParts("package", context.packageName, null)
+                                                )
+                                            )
+                                        } else {
+                                            microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 5.dp)
+                                ) {
+                                    Text(if (permissionDenied) "Open app settings" else "Enable microphone")
+                                }
+                            }
+                            TextButton(
+                                onClick = { showRecognitionDetails = !showRecognitionDetails },
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 2.dp)
+                            ) {
+                                Text(
+                                    if (showRecognitionDetails) "Hide microphone details" else "Show microphone details",
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Icon(
+                                    if (showRecognitionDetails) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                            AnimatedVisibility(
+                                visible = showRecognitionDetails,
+                                enter = fadeIn() + expandVertically(),
+                                exit = fadeOut() + shrinkVertically()
+                            ) {
+                                Column(
+                                    Modifier.fillMaxWidth()
+                                        .heightIn(max = 118.dp)
+                                        .verticalScroll(rememberScrollState())
+                                        .background(MustWakePalette.WarmCanvas, RoundedCornerShape(13.dp))
+                                        .padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text("ENGINEERING READINGS", color = MustWakePalette.Olive, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                    Text("Input RMS ${String.format(java.util.Locale.ROOT, "%.5f", micRms)} · Samples $micSamples", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.labelSmall)
+                                    Text("Noise floor ${String.format(java.util.Locale.ROOT, "%.5f", micNoiseFloor)} · SNR ${String.format(java.util.Locale.ROOT, "%.1f", micSnrDb)} dB", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.labelSmall)
+                                    Text("16 kHz mono PCM16 · $activeMicDescription", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.labelSmall)
+                                    Text("Voice activity ${if (micSpeechDetected) "Speech detected" else "Quiet / waiting"} · Utterances $micUtterances", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.labelSmall)
+                                    Text("Last segment ${lastUtteranceDurationMillis} ms · Inference ${lastInferenceMillis} ms", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.labelSmall)
+                                    Text("Last phrase check · $lastUtteranceResult", color = MustWakePalette.DeepTerracotta, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+
+                    if (practice.audioMode == "LOCAL_FILE" && !practice.audioUri.isNullOrBlank()) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                if (practiceAudioPlaying) "Practice audio playing" else practiceAudioStatus,
+                                modifier = Modifier.weight(1f),
+                                color = MustWakePalette.MutedCocoa,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1
+                            )
                             OutlinedButton(
                                 enabled = !isListening && session?.state == "PAUSED" && session?.alarmRingingForNoDetection != true,
                                 onClick = {
@@ -855,158 +902,96 @@ fun SpiritualPracticeFocusScreen(
                                     else runCatching { audioPlayer.play(Uri.parse(practice.audioUri)) }
                                         .onFailure { practiceAudioStatus = "Practice audio error: ${it.message ?: "could not play"}" }
                                 },
-                                modifier = Modifier.weight(1f)
-                            ) { Text(if (practiceAudioPlaying) "Pause audio" else "Resume audio") }
-                            OutlinedButton(
-                                onClick = {
-                                    practiceAudioStatus = "Replaying practice audio…"
-                                    runCatching { audioPlayer.play(Uri.parse(practice.audioUri)) }
-                                        .onFailure { practiceAudioStatus = "Practice audio error: ${it.message ?: "could not play"}" }
-                                },
-                                enabled = !isListening && session?.state == "PAUSED" && session?.alarmRingingForNoDetection != true,
-                                modifier = Modifier.weight(1f)
-                            ) { Text("Replay") }
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) { Text(if (practiceAudioPlaying) "Pause" else "Play", style = MaterialTheme.typography.labelSmall) }
                         }
                     }
-                }
-            }
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MustWakePalette.SoftGold)
-            ) {
-                Text(
-                    "Alarm audio pauses while your microphone listens. If no valid full phrase is accepted within ${alarm.spiritualNoDetectionTimeoutSeconds} seconds, the alarm rings again. Your accepted progress stays saved.",
-                    modifier = Modifier.padding(14.dp),
-                    color = MustWakePalette.DeepTerracotta,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
+                    Text(
+                        "No valid Jaap for ${alarm.spiritualNoDetectionTimeoutSeconds}s → alarm resumes · progress saved",
+                        color = MustWakePalette.MutedCocoa,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1
+                    )
 
-            val waitingForUserStart = session?.state != "LISTENING" || session?.alarmRingingForNoDetection == true
-            if (waitingForUserStart) {
-                Button(
-                    onClick = {
-                        val current = session ?: return@Button
-                        scope.launch {
-                            val started = PracticeSessionManager(context).beginListening(
-                                current.sessionId,
-                                alarm.spiritualNoDetectionTimeoutSeconds
+                    val waitingForUserStart = session?.state != "LISTENING" ||
+                        session?.alarmRingingForNoDetection == true
+                    if (waitingForUserStart) {
+                        Button(
+                            onClick = {
+                                val current = session ?: return@Button
+                                scope.launch {
+                                    val started = PracticeSessionManager(context).beginListening(
+                                        current.sessionId,
+                                        alarm.spiritualNoDetectionTimeoutSeconds
+                                    )
+                                    if (started) {
+                                        val latest = dao.getSession(current.sessionId) ?: return@launch
+                                        session = latest
+                                        accumulatedMillis = latest.elapsedPracticeMillis
+                                        segmentStartedAt = System.currentTimeMillis()
+                                        audioPlayer.pause()
+                                        isPaused = false
+                                        recognitionStatus = "Alarm silenced. Listening for Waheguru in Punjabi."
+                                        logDiagnostic("INFO", "practice_start_resume_button_succeeded", "count=" + latest.acceptedRepetitions + ";timeout=" + alarm.spiritualNoDetectionTimeoutSeconds)
+                                        retryNonce++
+                                    } else {
+                                        val latest = dao.getSession(current.sessionId)
+                                        if (latest != null) session = latest
+                                        recognitionStatus = "Could not confirm that the alarm is silent. Microphone was not started. Wait for the alarm state to settle, then retry."
+                                        logDiagnostic("WARN", "practice_start_resume_button_rejected", "state_changed_before_transition=true;microphone_started=false")
+                                    }
+                                }
+                            },
+                            enabled = voicePermissionGranted && voiceTrained &&
+                                practice.languageTag.lowercase().startsWith("pa") &&
+                                session != null,
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            shape = RoundedCornerShape(17.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MustWakePalette.Terracotta,
+                                contentColor = Color.White,
+                                disabledContainerColor = MustWakePalette.Nude,
+                                disabledContentColor = MustWakePalette.MutedCocoa
                             )
-                            if (started) {
-                                val latest = dao.getSession(current.sessionId) ?: return@launch
-                                session = latest
-                                accumulatedMillis = latest.elapsedPracticeMillis
-                                segmentStartedAt = System.currentTimeMillis()
-                                audioPlayer.pause()
-                                isPaused = false
-                                recognitionStatus = "Alarm silenced. Listening for Waheguru in Punjabi."
-                                logDiagnostic("INFO", "practice_start_resume_button_succeeded", "count=" + latest.acceptedRepetitions + ";timeout=" + alarm.spiritualNoDetectionTimeoutSeconds)
-                                retryNonce++
-                            } else {
-                                val latest = dao.getSession(current.sessionId)
-                                if (latest != null) session = latest
-                                recognitionStatus = "Could not confirm that the alarm is silent. Microphone was not started. Wait for the alarm state to settle, then retry."
-                                logDiagnostic("WARN", "practice_start_resume_button_rejected", "state_changed_before_transition=true;microphone_started=false")
+                        ) {
+                            Icon(Icons.Default.Check, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                if (session?.alarmRingingForNoDetection == true) "RESUME JAAP" else "START JAAP",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    } else {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MustWakePalette.PaleOlive,
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Row(
+                                Modifier.padding(10.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Check, contentDescription = null, tint = MustWakePalette.Olive, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(7.dp))
+                                Text("JAAP ACTIVE · KEEP GOING", color = MustWakePalette.Olive, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                             }
                         }
-                    },
-                    enabled = voicePermissionGranted && voiceTrained && practice.languageTag.lowercase().startsWith("pa") && !complete && session != null,
-                    modifier = Modifier.fillMaxWidth().height(58.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MustWakePalette.Terracotta,
-                        contentColor = Color.White,
-                        disabledContainerColor = MustWakePalette.Nude,
-                        disabledContentColor = MustWakePalette.MutedCocoa
-                    )
-                ) {
-                    Icon(Icons.Default.Check, contentDescription = null)
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        if (session?.alarmRingingForNoDetection == true) "RESUME JAAP" else "START JAAP",
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            } else {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MustWakePalette.PaleOlive,
-                    shape = RoundedCornerShape(18.dp)
-                ) {
-                    Row(
-                        Modifier.padding(16.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.Check, contentDescription = null, tint = MustWakePalette.Olive)
-                        Spacer(Modifier.width(9.dp))
-                        Text("JAAP ACTIVE · KEEP GOING", color = MustWakePalette.Olive, fontWeight = FontWeight.Bold)
                     }
                 }
-            }
 
-            if (complete) {
-                Column(
-                    modifier = Modifier.fillMaxWidth()
-                        .background(MustWakePalette.PaleOlive, RoundedCornerShape(22.dp))
-                        .padding(22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(Icons.Default.Check, contentDescription = null, tint = MustWakePalette.Olive)
+                if (complete) {
                     Text(
-                        "YOUR JAAP IS COMPLETED",
-                        color = MustWakePalette.Cocoa,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        if (targetCount > 0) "All $targetCount repetitions completed successfully."
-                        else "Your spiritual practice target has been completed.",
+                        "Your progress is saved automatically.",
                         color = MustWakePalette.MutedCocoa,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Text(
-                        "Voice recognition has stopped. Your progress is saved.",
-                        color = MustWakePalette.MutedCocoa,
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.labelSmall
                     )
                 }
-                Button(
-                    onClick = {
-                        val current = session ?: return@Button
-                        scope.launch {
-                            val completed = PracticeSessionManager(context).completeAwaitingAwakeConfirmation(current.sessionId)
-                            if (completed) {
-                                session = dao.getSession(current.sessionId) ?: current.copy(state = "AWAITING_AWAKE_CONFIRMATION", updatedAtMillis = System.currentTimeMillis())
-                                onConfirmAwake(current.sessionId)
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().height(56.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MustWakePalette.Olive,
-                        contentColor = Color.White
-                    )
-                ) {
-                    Icon(Icons.Default.Check, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("I’M AWAKE", fontWeight = FontWeight.Bold)
-                }
-            } else {
-                Text(
-                    "Your progress is saved automatically.",
-                    color = MustWakePalette.MutedCocoa,
-                    style = MaterialTheme.typography.bodySmall
-                )
             }
         }
     }
 }
-
 @Composable
 private fun AudioPulseVisualizer(
     level: Double,
