@@ -104,7 +104,7 @@ fun HomeScreen(
             FloatingActionButton(
                 onClick = onAddAlarmClick,
                 containerColor = ElectricCoral,
-                contentColor = Color.White,
+                contentColor = MustWakePalette.OnTerracotta,
                 shape = RoundedCornerShape(22.dp),
                 modifier = Modifier.size(62.dp)
             ) {
@@ -413,7 +413,7 @@ private fun AlarmCard(
                         Text(
                             if (alarm.isEnabled) "ACTIVE" else "PAUSED",
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                            color = if (alarm.isEnabled) MustWakePalette.Olive else TextSecondary,
+                            color = if (alarm.isEnabled) MustWakePalette.OnOliveContainer else TextSecondary,
                             style = MaterialTheme.typography.labelMedium
                         )
                     }
