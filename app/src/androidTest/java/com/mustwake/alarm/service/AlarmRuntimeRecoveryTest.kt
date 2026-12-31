@@ -56,8 +56,12 @@ class AlarmRuntimeRecoveryTest {
         DirectBootScheduleStore.save(context, AlarmEntity(id = id, hour = 7, minute = 15, repeatDays = "", isEnabled = true), System.currentTimeMillis() + 60_000L)
         DirectBootScheduleStore.advanceAfterFire(context, id)
         assertFalse(prefs.getStringSet("alarm_ids", emptySet()).orEmpty().contains(id.toString()))
+        assertTrue(DirectBootScheduleStore.pendingOneTimeFiredIds(context).contains(id))
+
+        // Acknowledge only after BootReceiver has persisted the Room-side disable.
+        DirectBootScheduleStore.clearOneTimeFiredId(context, id)
+        assertFalse(DirectBootScheduleStore.pendingOneTimeFiredIds(context).contains(id))
         DirectBootScheduleStore.remove(context, id)
-        assertFalse(prefs.getBoolean("alarm_${id}_fired_once", false))
     }
 
     @Test
