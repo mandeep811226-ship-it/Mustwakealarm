@@ -15,6 +15,10 @@ import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
@@ -66,7 +70,54 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
             recordBufferBytes
         )
         var recognizer: OfflineRecognizer? = null
-        val segmenter = Pcm16UtteranceSegmenter(maximumUtteranceMillis = 30_000)
+        val segmenter = Pcm16UtteranceSegmenter(
+            trailingSilenceMillis = 300,
+            maximumUtteranceMillis = 30_000
+        )
+        // Keep native ASR off the AudioRecord read loop.
+        val inferenceQueue = Channel<ShortArray>(capacity = INFERENCE_QUEUE_CAPACITY)
+        var droppedInferenceUtterances = 0
+        val inferenceWorker = launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
+            for (utterance in inferenceQueue) {
+                try {
+                    val audioDurationMillis = utterance.size.toLong() * 1_000L / SAMPLE_RATE
+                    var utteranceEnergy = 0.0
+                    var utterancePeak = 0
+                    utterance.forEach {
+                        val absolute = abs(it.toInt())
+                        if (absolute > utterancePeak) utterancePeak = absolute
+                        val v = it.toDouble() / 32768.0
+                        utteranceEnergy += v * v
+                    }
+                    val utteranceRms = sqrt(utteranceEnergy / utterance.size)
+                    onUtteranceCaptured(audioDurationMillis, utteranceRms, utterancePeak)
+                    diagnostic(
+                        "indicconformer_utterance_captured",
+                        "capture_session_id=$captureSessionId;source=$safeCaptureContext;audio_duration_ms=$audioDurationMillis;rms=${"%.5f".format(java.util.Locale.ROOT, utteranceRms)};peak=$utterancePeak"
+                    )
+                    val samples = FloatArray(utterance.size) { utterance[it] / 32768.0f }
+                    val stream = activeRecognizer.createStream()
+                    try {
+                        stream.acceptWaveform(samples, SAMPLE_RATE)
+                        val inferenceStartedAt = SystemClock.elapsedRealtime()
+                        activeRecognizer.decode(stream)
+                        val inferenceDurationMillis = SystemClock.elapsedRealtime() - inferenceStartedAt
+                        val transcript = activeRecognizer.getResult(stream).text
+                        onInferenceCompleted(audioDurationMillis, inferenceDurationMillis, transcript.length)
+                        diagnostic(
+                            "indicconformer_transcription_completed",
+                            "capture_session_id=$captureSessionId;source=$safeCaptureContext;present=${transcript.isNotBlank()};length=${transcript.length};audio_duration_ms=$audioDurationMillis;inference_ms=$inferenceDurationMillis"
+                        )
+                        onTranscript(transcript)
+                    } finally {
+                        stream.release()
+                        samples.fill(0f)
+                    }
+                } finally {
+                    utterance.fill(0)
+                }
+            }
+        }
         val frame = ShortArray(Pcm16UtteranceSegmenter.SAMPLES_PER_FRAME)
         var filled = 0
         var totalSamples = 0L
@@ -90,6 +141,7 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
             captureStartedAt = SystemClock.elapsedRealtime()
             onStarted()
             diagnostic("indicconformer_capture_started", "capture_session_id=$captureSessionId;source=$safeCaptureContext;sample_rate=16000;language=pa;input=VOICE_RECOGNITION;channels=mono;encoding=pcm16;record_buffer_bytes=$recordBufferBytes;record_buffer_ms=$RECORD_BUFFER_MILLIS")
+            inferenceWorker.start()
             while (currentCoroutineContext().isActive) {
                 val n = recorder.read(frame, filled, frame.size - filled, AudioRecord.READ_BLOCKING)
                 if (n < 0) error("Microphone read failed: $n")
@@ -129,48 +181,26 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
                     filled = 0
                     if (utterance != null) {
                         capturedUtterances++
-                        try {
-                            val audioDurationMillis = utterance.size.toLong() * 1_000L / SAMPLE_RATE
-                            var utteranceEnergy = 0.0
-                            var utterancePeak = 0
-                            utterance.forEach {
-                                val absolute = abs(it.toInt())
-                                if (absolute > utterancePeak) utterancePeak = absolute
-                                val v = it.toDouble() / 32768.0
-                                utteranceEnergy += v * v
-                            }
-                            val utteranceRms = sqrt(utteranceEnergy / utterance.size)
-                            onUtteranceCaptured(audioDurationMillis, utteranceRms, utterancePeak)
+                        val queued = inferenceQueue.trySend(utterance)
+                        if (queued.isFailure) {
+                            droppedInferenceUtterances++
+                            utterance.fill(0)
                             diagnostic(
-                                "indicconformer_utterance_captured",
-                                "capture_session_id=$captureSessionId;source=$safeCaptureContext;audio_duration_ms=$audioDurationMillis;rms=${"%.5f".format(java.util.Locale.ROOT, utteranceRms)};peak=$utterancePeak"
+                                "indicconformer_inference_queue_full",
+                                "capture_session_id=$captureSessionId;source=$safeCaptureContext;dropped=$droppedInferenceUtterances;queue_capacity=$INFERENCE_QUEUE_CAPACITY"
                             )
-                            val samples = FloatArray(utterance.size) { utterance[it] / 32768.0f }
-                            val stream = activeRecognizer.createStream()
-                            try {
-                                stream.acceptWaveform(samples, SAMPLE_RATE)
-                                val inferenceStartedAt = SystemClock.elapsedRealtime()
-                                activeRecognizer.decode(stream)
-                                val inferenceDurationMillis = SystemClock.elapsedRealtime() - inferenceStartedAt
-                                val transcript = activeRecognizer.getResult(stream).text
-                                onInferenceCompleted(audioDurationMillis, inferenceDurationMillis, transcript.length)
-                                diagnostic(
-                                    "indicconformer_transcription_completed",
-                                    "capture_session_id=$captureSessionId;source=$safeCaptureContext;present=${transcript.isNotBlank()};length=${transcript.length};audio_duration_ms=$audioDurationMillis;inference_ms=$inferenceDurationMillis"
-                                )
-                                onTranscript(transcript)
-                            } finally {
-                                stream.release()
-                                samples.fill(0f)
-                                utterance.fill(0)
-                            }
-                        } finally {
-                            frame.fill(0)
                         }
+                        frame.fill(0)
                     }
                 }
             }
         } finally {
+            inferenceQueue.close()
+            inferenceWorker.cancelAndJoin()
+            while (true) {
+                val pending = inferenceQueue.tryReceive().getOrNull() ?: break
+                pending.fill(0)
+            }
             segmenter.reset()
             frame.fill(0)
             runCatching { recorder.stop() }
@@ -179,7 +209,7 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
             val elapsed = if (captureStartedAt > 0L) SystemClock.elapsedRealtime() - captureStartedAt else 0L
             diagnostic(
                 "indicconformer_capture_stopped",
-                "capture_session_id=$captureSessionId;source=$safeCaptureContext;audio_buffers_cleared=true;total_samples=$totalSamples;capture_duration_ms=$elapsed;speech_active_frames=$speechActiveFrames;utterances_captured=$capturedUtterances;max_frame_rms=${"%.5f".format(java.util.Locale.ROOT, maximumFrameRms)};max_peak_amplitude=$maximumPeakAmplitude"
+                "capture_session_id=$captureSessionId;source=$safeCaptureContext;audio_buffers_cleared=true;total_samples=$totalSamples;capture_duration_ms=$elapsed;speech_active_frames=$speechActiveFrames;utterances_captured=$capturedUtterances;inference_queue_dropped=$droppedInferenceUtterances;max_frame_rms=${"%.5f".format(java.util.Locale.ROOT, maximumFrameRms)};max_peak_amplitude=$maximumPeakAmplitude"
             )
         }
         // Cancellation is the normal way the UI stops this long-running capture loop.
@@ -242,6 +272,7 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
 
         private const val SAMPLE_RATE = 16_000
         private const val RECORD_BUFFER_MILLIS = 4_000
+        private const val INFERENCE_QUEUE_CAPACITY = 4
         private const val METRICS_CALLBACK_INTERVAL_MILLIS = 200L
     }
 }
