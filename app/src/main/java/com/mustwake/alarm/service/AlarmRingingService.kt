@@ -44,6 +44,12 @@ class AlarmRingingService : Service() {
         const val EXTRA_IS_BACKUP_MISSION = "EXTRA_IS_BACKUP_MISSION"
         const val CHANNEL_ID = "mustwake_alarm_ringing_channel"
         const val NOTIFICATION_ID = 9001
+        const val EXTRA_RECOVERED_RESTART = "com.mustwake.alarm.EXTRA_RECOVERED_RESTART"
+        private const val ACTIVE_STATE_PREFS = "mustwake_active_alarm_service"
+        private const val ACTIVE_ALARM_ID_KEY = "alarm_id"
+        private const val ACTIVE_ACTION_KEY = "action"
+        private const val ACTIVE_SESSION_ID_KEY = "practice_session_id"
+        private const val ACTIVE_SCHEDULED_AT_KEY = "scheduled_at"
 
         @Volatile
         var currentRingingAlarmId: Int = -1
@@ -93,18 +99,61 @@ class AlarmRingingService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // A sticky restart with a null Intent cannot safely reconstruct which
-        // alarm/backup action was active. Do not leave an idle foreground service
-        // running after Android recreates it without the original command.
+        // Android may recreate a sticky foreground service with a null Intent
+        // after reclaiming the app process. Rebuild the last active alarm command
+        // from durable local state instead of silently abandoning the ringing alarm.
         if (intent == null) {
+            val prefs = getSharedPreferences(ACTIVE_STATE_PREFS, Context.MODE_PRIVATE)
+            val savedAlarmId = prefs.getInt(ACTIVE_ALARM_ID_KEY, Int.MIN_VALUE)
+            val savedAction = prefs.getString(ACTIVE_ACTION_KEY, null)
+            val savedSessionId = prefs.getString(ACTIVE_SESSION_ID_KEY, null)
+            val savedScheduledAt = prefs.getLong(ACTIVE_SCHEDULED_AT_KEY, 0L)
+            val validAlarmId = savedAlarmId > 0 || savedAlarmId == AlarmPreviewStore.PREVIEW_ALARM_ID
+            val validAction = savedAction == ACTION_START_ALARM ||
+                savedAction == ACTION_START_BACKUP_ALARM ||
+                savedAction == ACTION_SPIRITUAL_NO_DETECTION_RERING
+            val backupStillDue = savedAction != ACTION_START_BACKUP_ALARM ||
+                WakeVerificationStore.load(this, savedAlarmId)?.stage == WakeVerificationStore.STAGE_BACKUP
+            if (validAlarmId && validAction && backupStillDue) {
+                MustWakeDiagnostics.record(
+                    this,
+                    level = "WARN",
+                    category = "SERVICE",
+                    event = "active_alarm_service_recovery_started",
+                    details = "Recovered active command=$savedAction",
+                    alarmId = savedAlarmId
+                )
+                val recoveredIntent = Intent(this, AlarmRingingService::class.java).apply {
+                    action = savedAction
+                    putExtra(AlarmScheduler.EXTRA_ALARM_ID, savedAlarmId)
+                    putExtra(AlarmScheduler.EXTRA_SCHEDULED_AT, savedScheduledAt)
+                    putExtra(EXTRA_RECOVERED_RESTART, true)
+                    if (!savedSessionId.isNullOrBlank()) {
+                        putExtra(PracticeSessionManager.EXTRA_SESSION_ID, savedSessionId)
+                    }
+                }
+                return onStartCommand(recoveredIntent, flags, startId)
+            }
+            clearPersistedActiveAlarm()
+            // If the active alarm was stopped just before process death, finish
+            // any durable overlapping-alarm hand-off that was queued behind it.
+            val queued = PendingAlarmQueue.dequeue(this)
+            if (queued != null) {
+                val queuedIntent = Intent(this, AlarmRingingService::class.java).apply {
+                    action = queued.action
+                    putExtra(AlarmScheduler.EXTRA_ALARM_ID, queued.alarmId)
+                    putExtra(AlarmScheduler.EXTRA_SCHEDULED_AT, queued.scheduledAtMillis)
+                }
+                return onStartCommand(queuedIntent, flags, startId)
+            }
             MustWakeDiagnostics.record(
                 this,
                 level = "WARN",
                 category = "SERVICE",
-                event = "service_restart_without_intent",
-                details = "Ignoring sticky restart without a recoverable alarm command"
+                event = "service_restart_without_active_alarm",
+                details = "No recoverable active alarm command was persisted"
             )
-            stopSelf(startId)
+            stopSelfResult(startId)
             return START_NOT_STICKY
         }
         val commandAlarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
@@ -142,7 +191,7 @@ class AlarmRingingService : Service() {
                         details = "Stop for alarm $requestedAlarmId ignored; active alarm is $currentRingingAlarmId",
                         alarmId = requestedAlarmId
                     )
-                    return START_NOT_STICKY
+                    return currentStartResult()
                 }
                 if (currentRingingAlarmId != -1) MustWakeDiagnostics.record(this, category = "ALARM", event = "ringing_service_stopped", details = "Stop action received; backupActive=$isBackupMissionActive", alarmId = currentRingingAlarmId)
                 val queued = PendingAlarmQueue.dequeue(this)
@@ -252,6 +301,11 @@ class AlarmRingingService : Service() {
                     currentRingingAlarmId = alarmId
                     isBackupMissionActive = false
                     isPausedForSolving = false
+                    persistActiveAlarm(
+                        alarmId = alarmId,
+                        action = ACTION_SPIRITUAL_NO_DETECTION_RERING,
+                        sessionId = intent.getStringExtra(PracticeSessionManager.EXTRA_SESSION_ID)
+                    )
                     startForegroundWithLockscreenIntent(alarmId, "No Jaap detected — continue your practice", false)
                     acquireScreenWakeLock()
                     serviceScope.launch {
@@ -339,7 +393,7 @@ class AlarmRingingService : Service() {
                         details = "Backup ringing already active",
                         alarmId = alarmId
                     )
-                    return START_NOT_STICKY
+                    return currentStartResult()
                 }
                 val isDeadlineTrigger = intent.action == ACTION_TRIGGER_BACKUP_IF_DUE
                 if (isDeadlineTrigger) {
@@ -357,8 +411,8 @@ class AlarmRingingService : Service() {
                         // Keep the service alive when another alarm currently owns it.
                         // stopSelf(startId) here can terminate the active alarm because
                         // this ignored delivery has the newest startId.
-                        if (currentRingingAlarmId == -1) stopSelf(startId)
-                        return START_NOT_STICKY
+                        if (currentRingingAlarmId == -1) stopSelfResult(startId)
+                        return currentStartResult()
                     }
                 }
                 val asBackup = intent.action == ACTION_START_BACKUP_ALARM || isDeadlineTrigger
@@ -378,11 +432,16 @@ class AlarmRingingService : Service() {
                             details = "Active alarm $currentRingingAlarmId retains playback; incoming alarm $alarmId was " + (if (queued) "queued." else "not queued."),
                             alarmId = alarmId
                         )
-                        return START_NOT_STICKY
+                        return currentStartResult()
                     }
                     currentRingingAlarmId = alarmId
                     isBackupMissionActive = asBackup
                     isPausedForSolving = false
+                    persistActiveAlarm(
+                        alarmId = alarmId,
+                        action = if (asBackup) ACTION_START_BACKUP_ALARM else ACTION_START_ALARM,
+                        scheduledAtMillis = intent.getLongExtra(AlarmScheduler.EXTRA_SCHEDULED_AT, 0L)
+                    )
                     val initialTitle = if (asBackup) "Backup Check Missed — Wake Up!" else "Wake Up!"
                     startForegroundWithLockscreenIntent(alarmId, initialTitle, asBackup)
                     acquireScreenWakeLock()
@@ -408,6 +467,16 @@ class AlarmRingingService : Service() {
                             startAudioAndVolumeLock(alarm)
                             if (alarm.vibrate) startVibration()
                             launchRingingActivity(alarmId, asBackup)
+                        } else if (intent.getBooleanExtra(EXTRA_RECOVERED_RESTART, false)) {
+                            MustWakeDiagnostics.record(
+                                this@AlarmRingingService,
+                                level = "ERROR",
+                                category = "SERVICE",
+                                event = "recovered_active_alarm_configuration_missing",
+                                details = "The alarm was deleted; recovered foreground service is stopping",
+                                alarmId = alarmId
+                            )
+                            stopAlarmAndShutdown()
                         } else {
                             isVolumeLocked = true
                             shouldVibrate = true
@@ -419,14 +488,50 @@ class AlarmRingingService : Service() {
             }
         }
         // Control broadcasts can arrive after the alarm has already ended and
-        // start this Service from a stopped state. Do not leave an idle instance
-        // alive, and do not request a sticky restart that cannot reconstruct the
-        // original alarm command safely.
+        // start this Service from a stopped state. Keep legitimate active rings
+        // sticky; stale/no-op commands must not leave an idle Service alive.
         if (currentRingingAlarmId == -1) {
             stopSelfResult(startId)
+            return START_NOT_STICKY
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
+
+    private fun persistActiveAlarm(
+        alarmId: Int,
+        action: String,
+        sessionId: String? = null,
+        scheduledAtMillis: Long = 0L
+    ) {
+        val editor = getSharedPreferences(ACTIVE_STATE_PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(ACTIVE_ALARM_ID_KEY, alarmId)
+            .putString(ACTIVE_ACTION_KEY, action)
+            .putLong(ACTIVE_SCHEDULED_AT_KEY, scheduledAtMillis)
+        if (sessionId.isNullOrBlank()) editor.remove(ACTIVE_SESSION_ID_KEY)
+        else editor.putString(ACTIVE_SESSION_ID_KEY, sessionId)
+        if (!editor.commit()) {
+            MustWakeDiagnostics.record(
+                this,
+                level = "ERROR",
+                category = "SERVICE",
+                event = "active_alarm_state_persist_failed",
+                details = "The active alarm may not recover after process death",
+                alarmId = alarmId
+            )
+        }
+    }
+
+    private fun clearPersistedActiveAlarm() {
+        getSharedPreferences(ACTIVE_STATE_PREFS, Context.MODE_PRIVATE).edit()
+            .remove(ACTIVE_ALARM_ID_KEY)
+            .remove(ACTIVE_ACTION_KEY)
+            .remove(ACTIVE_SESSION_ID_KEY)
+            .remove(ACTIVE_SCHEDULED_AT_KEY)
+            .commit()
+    }
+
+    private fun currentStartResult(): Int =
+        if (currentRingingAlarmId != -1) START_STICKY else START_NOT_STICKY
 
     private fun sendAlarmSilenceAcknowledgement(request: Intent, alarmId: Int, success: Boolean) {
         val sessionId = request.getStringExtra(PracticeSessionManager.EXTRA_SESSION_ID)
@@ -533,7 +638,7 @@ class AlarmRingingService : Service() {
         if (fadeSeconds > 0) {
             player.volume = 0.15f
             player.prepare()
-            player.play()
+            if (isPausedForSolving) player.pause() else player.play()
             serviceScope.launch {
                 val steps = fadeSeconds * 4
                 for (i in 1..steps) {
@@ -542,12 +647,12 @@ class AlarmRingingService : Service() {
                     val fraction = 0.15f + (0.85f * (i.toFloat() / steps))
                     player.volume = fraction.coerceIn(0.15f, 1.0f)
                 }
-                player.volume = 1.0f
+                if (!isPausedForSolving) player.volume = 1.0f
             }
         } else {
             player.volume = 1.0f
             player.prepare()
-            player.play()
+            if (isPausedForSolving) player.pause() else player.play()
         }
 
         exoPlayer = player
@@ -706,6 +811,7 @@ class AlarmRingingService : Service() {
     }
 
     private fun stopAlarmAndShutdown(stopService: Boolean = true) {
+        clearPersistedActiveAlarm()
         pendingMicrophoneStopAck?.cancel()
         pendingMicrophoneStopAck = null
         pendingMicrophoneStopSessionId = null
