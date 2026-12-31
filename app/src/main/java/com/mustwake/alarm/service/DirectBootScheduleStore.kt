@@ -17,6 +17,7 @@ import java.util.TimeZone
 object DirectBootScheduleStore {
     private const val PREFS = "mustwake_direct_boot_schedule"
     private const val IDS = "alarm_ids"
+    private const val FIRED_ONE_TIME_IDS = "fired_one_time_ids"
     private const val PREFIX = "alarm_"
     private const val ACTION_FIRE = "com.mustwake.alarm.DIRECT_BOOT_FIRE"
     private const val REQUEST_BASE = 710_000
@@ -43,11 +44,32 @@ object DirectBootScheduleStore {
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val ids = prefs.getStringSet(IDS, emptySet()).orEmpty().toMutableSet()
         ids.remove(alarmId.toString())
+        val firedOneTimeIds = prefs.getStringSet(FIRED_ONE_TIME_IDS, emptySet()).orEmpty().toMutableSet()
+        firedOneTimeIds.remove(alarmId.toString())
         prefs.edit().putStringSet(IDS, ids)
+            .putStringSet(FIRED_ONE_TIME_IDS, firedOneTimeIds)
             .remove(key(alarmId, "enabled")).remove(key(alarmId, "hour"))
             .remove(key(alarmId, "minute")).remove(key(alarmId, "days"))
             .remove(key(alarmId, "next")).commit()
         cancelDirectBootAlarm(context, alarmId)
+    }
+
+    /**
+     * One-time alarms that fire before the first unlock cannot update Room.
+     * Record their IDs in device-protected storage so BootReceiver can disable
+     * the credential-protected rows after unlock instead of scheduling them again.
+     */
+    @Synchronized
+    fun consumeOneTimeFiredIds(context: Context): Set<Int> {
+        val prefs = context.createDeviceProtectedStorageContext()
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val ids = prefs.getStringSet(FIRED_ONE_TIME_IDS, emptySet()).orEmpty()
+            .mapNotNull { it.toIntOrNull() }
+            .toSet()
+        if (ids.isNotEmpty()) {
+            prefs.edit().remove(FIRED_ONE_TIME_IDS).commit()
+        }
+        return ids
     }
 
     fun cancelPendingDelivery(context: Context, alarmId: Int) {
@@ -92,7 +114,12 @@ object DirectBootScheduleStore {
             .split(",").mapNotNull { it.trim().toIntOrNull() }
             .filter { it in Calendar.SUNDAY..Calendar.SATURDAY }.distinct()
         if (days.isEmpty()) {
+            // Remove the one-time mirror first, then leave a durable hand-off
+            // marker for BootReceiver to reconcile the Room alarm after unlock.
             remove(context, alarmId)
+            val firedIds = prefs.getStringSet(FIRED_ONE_TIME_IDS, emptySet()).orEmpty().toMutableSet()
+            firedIds.add(alarmId.toString())
+            prefs.edit().putStringSet(FIRED_ONE_TIME_IDS, firedIds).commit()
             return
         }
         val hour = prefs.getInt(key(alarmId, "hour"), 7)
