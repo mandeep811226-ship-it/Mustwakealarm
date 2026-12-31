@@ -151,11 +151,20 @@ class VoiceSampleRecorder(private val context: Context) {
                         val noiseEstimate = estimateVoiceCalibrationNoise(calibrationLevels)
                         calibrationNoiseFloorRms = noiseEstimate.floorRms
                         if (calibrationNoiseFloorRms > MAX_CALIBRATION_NOISE_FLOOR_RMS) {
-                            val floor = String.format(java.util.Locale.ROOT, "%.5f", noiseEstimate.floorRms)
-                            val median = String.format(java.util.Locale.ROOT, "%.5f", noiseEstimate.medianRms)
-                            throw IllegalStateException(
-                                "The room is too noisy for reliable enrollment (noise floor $floor, median $median). Move away from fans, traffic, and speakers, then retry."
-                            )
+                            // A phrase spoken immediately at capture start can contaminate
+                            // every calibration window. A large peak-to-floor spread is more
+                            // consistent with speech than steady room noise; use a conservative
+                            // fallback floor and let the utterance/silence checks validate it.
+                            val speechLikeCalibration = noiseEstimate.peakRms >= noiseEstimate.floorRms * 1.8
+                            if (speechLikeCalibration) {
+                                calibrationNoiseFloorRms = 0.004
+                            } else {
+                                val floor = String.format(java.util.Locale.ROOT, "%.5f", noiseEstimate.floorRms)
+                                val median = String.format(java.util.Locale.ROOT, "%.5f", noiseEstimate.medianRms)
+                                throw IllegalStateException(
+                                    "The room is too noisy for reliable enrollment (noise floor $floor, median $median). Move away from fans, traffic, and speakers, then retry."
+                                )
+                            }
                         }
                         val adaptiveStart = (calibrationNoiseFloorRms * 2.6).coerceAtLeast(0.00055)
                         vad = AdaptiveVoiceActivityDetector(
