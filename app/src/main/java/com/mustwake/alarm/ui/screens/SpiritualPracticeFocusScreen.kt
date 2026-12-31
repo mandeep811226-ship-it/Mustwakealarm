@@ -613,7 +613,7 @@ fun SpiritualPracticeFocusScreen(
                             }
                         }
                     },
-                    enabled = voicePermissionGranted && voiceTrained && !complete && session != null,
+                    enabled = voicePermissionGranted && voiceTrained && practice.languageTag.lowercase().startsWith("pa") && !complete && session != null,
                     modifier = Modifier.fillMaxWidth().height(58.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (session?.alarmRingingForNoDetection == true) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary,
