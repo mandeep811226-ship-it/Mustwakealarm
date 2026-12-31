@@ -4,10 +4,24 @@ import com.mustwake.alarm.cloud.MustWakeAuthScreen
 import com.mustwake.alarm.cloud.MustWakeCloudSyncScheduler
 import com.mustwake.alarm.cloud.SupabaseAuthRepository
 import com.mustwake.alarm.cloud.WakeAnalyticsScreen
+import com.mustwake.alarm.ui.screens.SettingsScreen
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Spa
+import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 
 import android.content.Intent
 import android.os.Build
@@ -42,6 +56,7 @@ import com.mustwake.alarm.ui.screens.PermissionSetupScreen
 import com.mustwake.alarm.ui.screens.SpiritualPracticesScreen
 import com.mustwake.alarm.ui.screens.checkAllAlarmPermissions
 import com.mustwake.alarm.ui.theme.MustWakeAlarmTheme
+import com.mustwake.alarm.ui.theme.MustWakePalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -92,6 +107,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+private enum class MainTab { HOME, PRACTICE, HISTORY, SETTINGS }
 
 @Composable
 fun MustWakeAppContent() {
@@ -205,9 +222,8 @@ fun MustWakeAppContent() {
     }
 
     var showDiagnostics by remember { mutableStateOf(false) }
-    var showAnalytics by remember { mutableStateOf(false) }
     var showTestLab by remember { mutableStateOf(false) }
-    var showSpiritualPractices by remember { mutableStateOf(false) }
+    var activeTab by remember { mutableStateOf(MainTab.HOME) }
     var editingAlarm by remember { mutableStateOf<AlarmEntity?>(null) }
     var isCreatingNew by remember { mutableStateOf(false) }
 
@@ -233,20 +249,11 @@ fun MustWakeAppContent() {
                 }
             )
         }
-        showSpiritualPractices -> {
-            SpiritualPracticesScreen(
-                dao = practiceDao,
-                onBack = { showSpiritualPractices = false }
-            )
-        }
         showTestLab -> {
             TestLabScreen(onBack = { showTestLab = false })
         }
         showDiagnostics -> {
             DiagnosticsScreen(onBack = { showDiagnostics = false })
-        }
-        showAnalytics -> {
-            WakeAnalyticsScreen(onBack = { showAnalytics = false })
         }
         isCreatingNew || editingAlarm != null -> {
             EditAlarmScreen(
@@ -342,46 +349,129 @@ fun MustWakeAppContent() {
             )
         }
         else -> {
-            HomeScreen(
-                alarms = alarms,
-                onOpenDiagnosticsClick = { showDiagnostics = true },
-                onOpenAnalyticsClick = { showAnalytics = true },
-                onSignOutClick = { scope.launch { SupabaseAuthRepository.signOut(context) } },
-                onOpenTestLabClick = { showTestLab = true },
-                onOpenSpiritualPracticesClick = { showSpiritualPractices = true },
-                onOpenPermissionsClick = {
-                    isFirstLaunchOnboarding = false
-                    showPermissionScreen = true
-                },
-                onAddAlarmClick = { isCreatingNew = true },
-                onEditAlarmClick = { alarm -> editingAlarm = alarm },
-                onToggleAlarm = { alarm, enabled ->
-                    val protectionEnabled = context.getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
-                        .getBoolean("alarm_protection_enabled", true)
-                    if (!enabled && WakeProtectionPolicy.shouldBlockAlarmMutation(protectionEnabled, WakeVerificationStore.hasActiveSession(context, alarm.id))) {
-                        Toast.makeText(
-                            context,
-                            "It will only disable after all post-wake verification processes are completed.",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    } else scope.launch {
-                        val updated = alarm.copy(isEnabled = enabled)
-                        withContext(Dispatchers.IO) { dao.updateAlarm(updated) }
-                        if (enabled) {
-                            if (!AlarmScheduler.scheduleAlarm(context, updated)) {
-                                Toast.makeText(
-                                    context,
-                                    "Alarm enabled but not scheduled. Enable exact-alarm access in permissions.",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }
-                        } else {
-                            AlarmScheduler.cancelAlarm(context, updated.id)
-                        }
+            Scaffold(
+                containerColor = MustWakePalette.Ivory,
+                bottomBar = {
+                    NavigationBar(
+                        containerColor = MustWakePalette.CardCream,
+                        tonalElevation = 0.dp
+                    ) {
+                        NavigationBarItem(
+                            selected = activeTab == MainTab.HOME,
+                            onClick = { activeTab = MainTab.HOME },
+                            icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                            label = { Text("Home") },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MustWakePalette.Terracotta,
+                                selectedTextColor = MustWakePalette.DeepTerracotta,
+                                indicatorColor = MustWakePalette.SoftRose,
+                                unselectedIconColor = MustWakePalette.MutedCocoa,
+                                unselectedTextColor = MustWakePalette.MutedCocoa
+                            )
+                        )
+                        NavigationBarItem(
+                            selected = activeTab == MainTab.PRACTICE,
+                            onClick = { activeTab = MainTab.PRACTICE },
+                            icon = { Icon(Icons.Default.Spa, contentDescription = null) },
+                            label = { Text("Practice") },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MustWakePalette.Terracotta,
+                                selectedTextColor = MustWakePalette.DeepTerracotta,
+                                indicatorColor = MustWakePalette.SoftRose,
+                                unselectedIconColor = MustWakePalette.MutedCocoa,
+                                unselectedTextColor = MustWakePalette.MutedCocoa
+                            )
+                        )
+                        NavigationBarItem(
+                            selected = activeTab == MainTab.HISTORY,
+                            onClick = { activeTab = MainTab.HISTORY },
+                            icon = { Icon(Icons.Default.ShowChart, contentDescription = null) },
+                            label = { Text("History") },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MustWakePalette.Terracotta,
+                                selectedTextColor = MustWakePalette.DeepTerracotta,
+                                indicatorColor = MustWakePalette.SoftRose,
+                                unselectedIconColor = MustWakePalette.MutedCocoa,
+                                unselectedTextColor = MustWakePalette.MutedCocoa
+                            )
+                        )
+                        NavigationBarItem(
+                            selected = activeTab == MainTab.SETTINGS,
+                            onClick = { activeTab = MainTab.SETTINGS },
+                            icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                            label = { Text("Settings") },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MustWakePalette.Terracotta,
+                                selectedTextColor = MustWakePalette.DeepTerracotta,
+                                indicatorColor = MustWakePalette.SoftRose,
+                                unselectedIconColor = MustWakePalette.MutedCocoa,
+                                unselectedTextColor = MustWakePalette.MutedCocoa
+                            )
+                        )
                     }
-                },
-                onTestAlarmClick = { alarm -> triggerRingingService(alarm.id) }
-            )
+                }
+            ) { navigationPadding ->
+                Box(Modifier.fillMaxSize().padding(navigationPadding)) {
+                    when (activeTab) {
+                        MainTab.HOME -> HomeScreen(
+                            alarms = alarms,
+                            onOpenDiagnosticsClick = { showDiagnostics = true },
+                            onOpenAnalyticsClick = { activeTab = MainTab.HISTORY },
+                            onSignOutClick = { scope.launch { SupabaseAuthRepository.signOut(context) } },
+                            onOpenTestLabClick = { showTestLab = true },
+                            onOpenSpiritualPracticesClick = { activeTab = MainTab.PRACTICE },
+                            onOpenPermissionsClick = {
+                                isFirstLaunchOnboarding = false
+                                showPermissionScreen = true
+                            },
+                            onAddAlarmClick = { isCreatingNew = true },
+                            onEditAlarmClick = { alarm -> editingAlarm = alarm },
+                            onToggleAlarm = { alarm, enabled ->
+                                val protectionEnabled = context.getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
+                                    .getBoolean("alarm_protection_enabled", true)
+                                if (!enabled && WakeProtectionPolicy.shouldBlockAlarmMutation(protectionEnabled, WakeVerificationStore.hasActiveSession(context, alarm.id))) {
+                                    Toast.makeText(
+                                        context,
+                                        "It will only disable after all post-wake verification processes are completed.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                } else scope.launch {
+                                    val updated = alarm.copy(isEnabled = enabled)
+                                    withContext(Dispatchers.IO) { dao.updateAlarm(updated) }
+                                    if (enabled) {
+                                        if (!AlarmScheduler.scheduleAlarm(context, updated)) {
+                                            Toast.makeText(
+                                                context,
+                                                "Alarm enabled but not scheduled. Enable exact-alarm access in permissions.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                    } else {
+                                        AlarmScheduler.cancelAlarm(context, updated.id)
+                                    }
+                                }
+                            },
+                            onTestAlarmClick = { alarm -> triggerRingingService(alarm.id) }
+                        )
+                        MainTab.PRACTICE -> SpiritualPracticesScreen(
+                            dao = practiceDao,
+                            onBack = { activeTab = MainTab.HOME }
+                        )
+                        MainTab.HISTORY -> WakeAnalyticsScreen(
+                            onBack = { activeTab = MainTab.HOME }
+                        )
+                        MainTab.SETTINGS -> SettingsScreen(
+                            onOpenPermissions = {
+                                isFirstLaunchOnboarding = false
+                                showPermissionScreen = true
+                            },
+                            onOpenTestLab = { showTestLab = true },
+                            onOpenDiagnostics = { showDiagnostics = true },
+                            onSignOut = { scope.launch { SupabaseAuthRepository.signOut(context) } }
+                        )
+                    }
+                }
+            }
         }
     }
 }
