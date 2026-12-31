@@ -2,9 +2,11 @@ package com.mustwake.alarm
 
 import com.mustwake.alarm.cloud.MustWakeCloudSyncScheduler
 
+import android.app.KeyguardManager
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.UserManager
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -40,6 +42,17 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 
 class AlarmRingingActivity : ComponentActivity() {
+    private var awaitingDirectBootUnlock = false
+
+    override fun onResume() {
+        super.onResume()
+        if (awaitingDirectBootUnlock &&
+            getSystemService(UserManager::class.java).isUserUnlocked
+        ) {
+            awaitingDirectBootUnlock = false
+            recreate()
+        }
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -53,6 +66,10 @@ class AlarmRingingActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        val isDirectBootHandoff = intent.getBooleanExtra(
+            com.mustwake.alarm.service.DirectBootAlarmService.EXTRA_DIRECT_BOOT_HANDOFF,
+            false
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
@@ -62,8 +79,48 @@ class AlarmRingingActivity : ComponentActivity() {
             WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
                     WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
                     WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
-                    WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
+                    (if (isDirectBootHandoff) 0 else WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD)
         )
+
+        val savedThemeMode = getSharedPreferences("mustwake_appearance", MODE_PRIVATE)
+            .getString("theme_mode", MustWakeThemeMode.SYSTEM.name)
+            ?: MustWakeThemeMode.SYSTEM.name
+        val themeMode = runCatching { MustWakeThemeMode.valueOf(savedThemeMode) }
+            .getOrDefault(MustWakeThemeMode.SYSTEM)
+
+        if (isDirectBootHandoff && !getSystemService(UserManager::class.java).isUserUnlocked) {
+            awaitingDirectBootUnlock = true
+            setContent {
+                MustWakeAlarmTheme(themeMode = themeMode) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = OledBlack
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(24.dp),
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text("Unlock your phone to continue the alarm mission.")
+                            Button(
+                                onClick = {
+                                    val keyguard = getSystemService(KeyguardManager::class.java)
+                                    keyguard.requestDismissKeyguard(
+                                        this@AlarmRingingActivity,
+                                        object : KeyguardManager.KeyguardDismissCallback() {
+                                            override fun onDismissSucceeded() {
+                                                awaitingDirectBootUnlock = false
+                                                recreate()
+                                            }
+                                        }
+                                    )
+                                }
+                            ) { Text("Unlock to continue") }
+                        }
+                    }
+                }
+            }
+            return
+        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -78,10 +135,6 @@ class AlarmRingingActivity : ComponentActivity() {
         val isBackupMission = intent.getBooleanExtra(
             AlarmRingingService.EXTRA_IS_BACKUP_MISSION,
             AlarmRingingService.isBackupMissionActive
-        )
-        val isDirectBootHandoff = intent.getBooleanExtra(
-            com.mustwake.alarm.service.DirectBootAlarmService.EXTRA_DIRECT_BOOT_HANDOFF,
-            false
         )
         // The ringing Activity is a separate Android Activity; it must load the
         // same persisted appearance mode as MainActivity instead of always
@@ -110,12 +163,6 @@ class AlarmRingingActivity : ComponentActivity() {
                 )
             }
         }
-
-        val savedThemeMode = getSharedPreferences("mustwake_appearance", MODE_PRIVATE)
-            .getString("theme_mode", MustWakeThemeMode.SYSTEM.name)
-            ?: MustWakeThemeMode.SYSTEM.name
-        val themeMode = runCatching { MustWakeThemeMode.valueOf(savedThemeMode) }
-            .getOrDefault(MustWakeThemeMode.SYSTEM)
 
         setContent {
             MustWakeAlarmTheme(themeMode = themeMode) {
@@ -211,10 +258,8 @@ class AlarmRingingActivity : ComponentActivity() {
                                     } else {
                                         startService(mainAlarmIntent)
                                     }
-                                    startService(
-                                        Intent(this@AlarmRingingActivity, com.mustwake.alarm.service.DirectBootAlarmService::class.java).apply {
-                                            action = com.mustwake.alarm.service.DirectBootAlarmService.ACTION_STOP
-                                        }
+                                    stopService(
+                                        Intent(this@AlarmRingingActivity, com.mustwake.alarm.service.DirectBootAlarmService::class.java)
                                     )
                                     MustWakeDiagnostics.record(
                                         applicationContext,
@@ -299,6 +344,7 @@ class AlarmRingingActivity : ComponentActivity() {
                                             action = AlarmRingingService.ACTION_STOP_ALARM
                                             putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
                                         })
+                                        stopService(Intent(this@AlarmRingingActivity, com.mustwake.alarm.service.DirectBootAlarmService::class.java))
                                         finishAndRemoveTask()
                                     }
                                 }
@@ -360,6 +406,7 @@ class AlarmRingingActivity : ComponentActivity() {
                                         putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
                                     }
                                     startService(stopIntent)
+                                    stopService(Intent(this@AlarmRingingActivity, com.mustwake.alarm.service.DirectBootAlarmService::class.java))
                                     finishAndRemoveTask()
                                 }
                             }
