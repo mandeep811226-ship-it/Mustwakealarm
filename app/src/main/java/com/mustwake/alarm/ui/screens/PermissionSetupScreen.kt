@@ -141,7 +141,7 @@ fun PermissionSetupScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = OledBlack)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MustWakePalette.Ivory)
             )
         }
     ) { paddingValues ->
@@ -230,12 +230,12 @@ fun PermissionSetupScreen(
                     .height(54.dp),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (status.allCriticalGranted) MintSuccess else ElectricCoral
+                    containerColor = if (status.allCriticalGranted) MustWakePalette.Olive else MustWakePalette.Terracotta
                 )
             ) {
                 Text(
                     text = if (status.allCriticalGranted) "DONE • GO TO ALARMS" else "CONTINUE TO ALARMS",
-                    color = if (status.allCriticalGranted) OledBlack else Color.White,
+                    color = Color.White,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp
                 )
