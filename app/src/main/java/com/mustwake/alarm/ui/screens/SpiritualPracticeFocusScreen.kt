@@ -298,7 +298,6 @@ fun SpiritualPracticeFocusScreen(
                 modelPath = modelManager.modelPath(),
                 tokensPath = modelManager.tokensPath(),
                 captureContext = "spiritual_practice",
-                onLevel = { level -> scope.launch(Dispatchers.Main.immediate) { micRms = level } },
                 onCaptureMetrics = { metrics ->
                     scope.launch(Dispatchers.Main.immediate) {
                         micRms = metrics.frameRms
