@@ -53,15 +53,7 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
         check(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             "Microphone permission is required."
         }
-        val config = OfflineRecognizerConfig(
-            featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
-            modelConfig = OfflineModelConfig(
-                nemo = OfflineNemoEncDecCtcModelConfig(model = modelPath),
-                tokens = tokensPath,
-                numThreads = 2,
-                provider = "cpu"
-            )
-        )
+        val config = createRecognizerConfig(modelPath, tokensPath)
         val minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         check(minBuffer > 0) { "Android microphone buffer is unavailable ($minBuffer)." }
         // AudioRecord bufferSizeInBytes is measured in BYTES, not samples.
@@ -85,8 +77,13 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
         var maximumFrameRms = 0.0
         var maximumPeakAmplitude = 0
         try {
-            val activeRecognizer = OfflineRecognizer(config = config)
+            val loadStartedAt = SystemClock.elapsedRealtime()
+            val activeRecognizer = obtainRecognizer(config, modelPath, tokensPath)
             recognizer = activeRecognizer
+            diagnostic(
+                "indicconformer_recognizer_ready",
+                "source=$safeCaptureContext;initialization_ms=${SystemClock.elapsedRealtime() - loadStartedAt};reused=${recognizerWasReused(modelPath, tokensPath)}"
+            )
             check(recorder.state == AudioRecord.STATE_INITIALIZED) { "Microphone initialization failed." }
             recorder.startRecording()
             check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Microphone did not start." }
@@ -178,7 +175,6 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
             frame.fill(0)
             runCatching { recorder.stop() }
             recorder.release()
-            recognizer?.release()
             onStopped()
             val elapsed = if (captureStartedAt > 0L) SystemClock.elapsedRealtime() - captureStartedAt else 0L
             diagnostic(
@@ -197,6 +193,53 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
     }
 
     companion object {
+        @Volatile private var cachedRecognizer: OfflineRecognizer? = null
+        @Volatile private var cachedModelPath: String? = null
+        @Volatile private var cachedTokensPath: String? = null
+        @Volatile private var lastRecognizerWasReused: Boolean = false
+
+        private fun createRecognizerConfig(modelPath: String, tokensPath: String) = OfflineRecognizerConfig(
+            featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
+            modelConfig = OfflineModelConfig(
+                nemo = OfflineNemoEncDecCtcModelConfig(model = modelPath),
+                tokens = tokensPath,
+                numThreads = 2,
+                provider = "cpu"
+            )
+        )
+
+        @Synchronized
+        private fun obtainRecognizer(config: OfflineRecognizerConfig, modelPath: String, tokensPath: String): OfflineRecognizer {
+            val current = cachedRecognizer
+            if (current != null && cachedModelPath == modelPath && cachedTokensPath == tokensPath) {
+                lastRecognizerWasReused = true
+                return current
+            }
+            current?.release()
+            lastRecognizerWasReused = false
+            val created = OfflineRecognizer(config = config)
+            cachedRecognizer = created
+            cachedModelPath = modelPath
+            cachedTokensPath = tokensPath
+            return created
+        }
+
+        @Synchronized
+        private fun recognizerWasReused(modelPath: String, tokensPath: String): Boolean =
+            lastRecognizerWasReused && cachedModelPath == modelPath && cachedTokensPath == tokensPath
+
+        suspend fun prepare(context: android.content.Context, modelPath: String, tokensPath: String) = withContext(Dispatchers.IO) {
+            val started = SystemClock.elapsedRealtime()
+            val config = createRecognizerConfig(modelPath, tokensPath)
+            obtainRecognizer(config, modelPath, tokensPath)
+            MustWakeDiagnostics.record(
+                context,
+                category = "SPIRITUAL_RECOGNITION",
+                event = "indicconformer_recognizer_prepared",
+                details = "initialization_ms=${SystemClock.elapsedRealtime() - started}"
+            )
+        }
+
         private const val SAMPLE_RATE = 16_000
         private const val RECORD_BUFFER_MILLIS = 4_000
         private const val METRICS_CALLBACK_INTERVAL_MILLIS = 200L
