@@ -37,10 +37,28 @@ class MustWakeCloudSyncWorker(
             }
 
             val database = AlarmDatabase.getDatabase(applicationContext)
+            val practiceRows = database.spiritualPracticeDao().getRecentSessions(1000)
+            val practiceByOccurrence = practiceRows
+                .filter { !it.occurrenceId.isNullOrBlank() }
+                .associateBy { it.occurrenceId!! }
             val occurrenceRows = database.occurrenceDao().getRecentOccurrences(1000)
             val wakePayload = JSONArray()
             occurrenceRows.forEach { occurrence ->
-                val localTime = Instant.ofEpochMilli(occurrence.createdAtMillis).atZone(ZoneId.systemDefault())
+                val matchingPractice = practiceByOccurrence[occurrence.occurrenceId]
+                val completedAt = when {
+                    occurrence.state == "dismissed" -> occurrence.updatedAtMillis
+                    matchingPractice?.state in setOf("COMPLETED", "AWAITING_AWAKE_CONFIRMATION") ->
+                        matchingPractice.updatedAtMillis
+                    else -> null
+                }
+                val status = when {
+                    occurrence.state == "dismissed" -> "completed"
+                    matchingPractice?.state == "COMPLETED" -> "completed"
+                    matchingPractice?.state == "AWAITING_AWAKE_CONFIRMATION" -> "awaiting_verification"
+                    else -> occurrence.state.lowercase()
+                }
+                val localEventTime = completedAt ?: occurrence.createdAtMillis
+                val localTime = Instant.ofEpochMilli(localEventTime).atZone(ZoneId.systemDefault())
                 val alarm = database.alarmDao().getAlarmById(occurrence.alarmId)
                 wakePayload.put(
                     JSONObject()
@@ -49,16 +67,16 @@ class MustWakeCloudSyncWorker(
                         .put("alarm_id", occurrence.alarmId)
                         .put("scheduled_at", Instant.ofEpochMilli(occurrence.scheduledAtMillis).toString())
                         .put("started_at", Instant.ofEpochMilli(occurrence.createdAtMillis).toString())
+                        .put("completed_at", completedAt?.let { Instant.ofEpochMilli(it).toString() } ?: JSONObject.NULL)
                         .put("updated_at", Instant.ofEpochMilli(occurrence.updatedAtMillis).toString())
-                        .put("status", occurrence.state.lowercase())
+                        .put("status", status)
                         .put("wake_method", alarm?.wakeMethod ?: "UNKNOWN")
                         .put("local_day", localTime.toLocalDate().toString())
-                        .put("local_wake_hour", localTime.hour + localTime.minute / 60.0)
+                        .put("local_wake_hour", completedAt?.let { localTime.hour + localTime.minute / 60.0 } ?: JSONObject.NULL)
                 )
             }
             upsertBatches(applicationContext, "wake_sessions", "occurrence_id", wakePayload)
 
-            val practiceRows = database.spiritualPracticeDao().getRecentSessions(1000)
             val practicePayload = JSONArray()
             practiceRows.forEach { session ->
                 practicePayload.put(
