@@ -258,9 +258,7 @@ class AlarmRingingActivity : ComponentActivity() {
                                     } else {
                                         startService(mainAlarmIntent)
                                     }
-                                    stopService(
-                                        Intent(this@AlarmRingingActivity, com.mustwake.alarm.service.DirectBootAlarmService::class.java)
-                                    )
+                                    com.mustwake.alarm.service.DirectBootAlarmService.stopForHandoff(this@AlarmRingingActivity)
                                     MustWakeDiagnostics.record(
                                         applicationContext,
                                         category = "RECOVERY",
@@ -326,7 +324,7 @@ class AlarmRingingActivity : ComponentActivity() {
                                             action = AlarmRingingService.ACTION_STOP_ALARM
                                             putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
                                         })
-                                        stopService(Intent(this@AlarmRingingActivity, com.mustwake.alarm.service.DirectBootAlarmService::class.java))
+                                        com.mustwake.alarm.service.DirectBootAlarmService.stopForHandoff(this@AlarmRingingActivity)
                                         showPostWakeVerification = true
                                     } else {
                                         withContext(Dispatchers.IO) {
