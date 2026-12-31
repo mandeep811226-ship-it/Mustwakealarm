@@ -592,6 +592,7 @@ private fun SequenceRecallScreen(onBack: () -> Unit) {
                                             prefs.edit().putInt("sequence_best_level", bestLevel).apply()
                                         }
                                         numbers = createNumberSequence((level + 2).coerceAtMost(9))
+                                        showing = true
                                         sequenceRound += 1
                                         nextIndex = 0
                                         feedback = "Correct! Next level."
@@ -634,6 +635,7 @@ private fun SequenceRecallScreen(onBack: () -> Unit) {
                     mistakes = 0
                     nextIndex = 0
                     numbers = createNumberSequence(3)
+                    showing = true
                     sequenceRound += 1
                     feedback = "Watch the numbers, then repeat them."
                     active = true
