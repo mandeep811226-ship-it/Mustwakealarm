@@ -4,7 +4,11 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import com.mustwake.alarm.data.AlarmDatabase
 import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import com.mustwake.alarm.service.AlarmScheduler
@@ -63,15 +67,28 @@ class PracticeSessionManager(private val context: Context) {
         val changed = dao.beginListeningSession(sessionId, deadline, nowMillis)
         if (changed != 1) return false
         cancelDeadline(sessionId, session.alarmId)
+        if (!requestAlarmSilence(session.alarmId, sessionId)) {
+            val rolledBack = dao.rollbackBeginListening(
+                sessionId = sessionId,
+                previousState = session.state,
+                acceptedRepetitions = session.acceptedRepetitions,
+                startedAtMillis = nowMillis,
+                rollbackAtMillis = System.currentTimeMillis()
+            ) == 1
+            MustWakeDiagnostics.record(
+                context = appContext, level = "ERROR", category = "verification",
+                event = "practice_listening_alarm_silence_failed",
+                details = "microphone_start_allowed=false;session_rollback=" + rolledBack,
+                alarmId = session.alarmId, occurrenceId = session.occurrenceId
+            )
+            return false
+        }
         scheduleDeadline(sessionId, session.alarmId, deadline)
-        notifyListeningStarted(session.alarmId)
         MustWakeDiagnostics.record(
-            context = appContext,
-            category = "verification",
+            context = appContext, category = "verification",
             event = "practice_listening_started_by_user",
-            details = "timeout_seconds=$timeoutSeconds;accepted_repetitions_preserved=true",
-            alarmId = session.alarmId,
-            occurrenceId = session.occurrenceId
+            details = "timeout_seconds=" + timeoutSeconds + ";alarm_silence_acknowledged=true;accepted_repetitions_preserved=true",
+            alarmId = session.alarmId, occurrenceId = session.occurrenceId
         )
         return true
     }
@@ -235,14 +252,39 @@ class PracticeSessionManager(private val context: Context) {
         )
     }
 
-    private fun notifyListeningStarted(alarmId: Int) {
-        val intent = Intent(appContext, com.mustwake.alarm.service.AlarmRingingService::class.java).apply {
-            action = com.mustwake.alarm.service.AlarmRingingService.ACTION_SPIRITUAL_LISTENING_STARTED
-            putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+    private suspend fun requestAlarmSilence(alarmId: Int, sessionId: String): Boolean {
+        val acknowledgement = CompletableDeferred<Boolean>()
+        val action = com.mustwake.alarm.service.AlarmRingingService.ACTION_SPIRITUAL_ALARM_SILENCED_ACK
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1) == alarmId &&
+                    intent.getStringExtra(EXTRA_SESSION_ID) == sessionId) {
+                    acknowledgement.complete(intent.getBooleanExtra(
+                        com.mustwake.alarm.service.AlarmRingingService.EXTRA_ACK_SUCCESS, false
+                    ))
+                }
+            }
         }
-        runCatching { appContext.startService(intent) }
+        return try {
+            ContextCompat.registerReceiver(appContext, receiver, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
+            appContext.startService(Intent(appContext, com.mustwake.alarm.service.AlarmRingingService::class.java).apply {
+                this.action = com.mustwake.alarm.service.AlarmRingingService.ACTION_SPIRITUAL_LISTENING_STARTED
+                putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+                putExtra(EXTRA_SESSION_ID, sessionId)
+            })
+            withTimeoutOrNull(ALARM_SILENCE_ACK_TIMEOUT_MILLIS) { acknowledgement.await() } == true
+        } catch (error: Throwable) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            MustWakeDiagnostics.record(
+                context = appContext, level = "ERROR", category = "verification",
+                event = "practice_alarm_silence_request_failed",
+                details = "error_type=" + error.javaClass.simpleName, alarmId = alarmId
+            )
+            false
+        } finally {
+            runCatching { appContext.unregisterReceiver(receiver) }
+        }
     }
-
     private fun notifyReringSilenced(alarmId: Int) {
         val intent = Intent(appContext, com.mustwake.alarm.service.AlarmRingingService::class.java).apply {
             action = com.mustwake.alarm.service.AlarmRingingService.ACTION_SPIRITUAL_DETECTION_RESUMED
@@ -253,6 +295,7 @@ class PracticeSessionManager(private val context: Context) {
 
     companion object {
         private const val MAX_PAUSE_MILLIS = 60_000L
+        private const val ALARM_SILENCE_ACK_TIMEOUT_MILLIS = 2_500L
         private const val MIN_ACCEPTED_UTTERANCE_GAP_MILLIS = 150L
         const val ACTION_NO_DETECTION_DEADLINE = "com.mustwake.alarm.spiritual.NO_DETECTION_DEADLINE"
         const val EXTRA_SESSION_ID = "spiritual_session_id"
