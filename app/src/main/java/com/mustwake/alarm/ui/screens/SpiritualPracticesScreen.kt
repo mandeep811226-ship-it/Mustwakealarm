@@ -13,6 +13,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Spa
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -63,6 +67,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
         }
     }
     var showEditor by remember { mutableStateOf(false) }
+    var practiceFilter by rememberSaveable { mutableStateOf("ALL") }
     var editing by remember { mutableStateOf<SpiritualPracticeEntity?>(null) }
     var name by remember { mutableStateOf("") }
     var mantra by remember { mutableStateOf("") }
@@ -112,108 +117,287 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
             )
         }
     ) { padding ->
+        val builtInPractices = savedPractices.filter { it.origin == "BUILT_IN" }
+        val customPractices = savedPractices.filter { it.origin == "USER_CREATED" }
+        val visibleBuiltIns = if (practiceFilter == "MINE") emptyList() else builtInPractices
+        val visibleCustom = if (practiceFilter == "BUILT_IN") emptyList() else customPractices
+
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(13.dp)
         ) {
             item {
                 Card(
                     shape = RoundedCornerShape(26.dp),
                     colors = CardDefaults.cardColors(containerColor = MustWakePalette.HeroSurface)
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text("YOUR DAILY RITUAL", color = MustWakePalette.HeroAccent, style = MaterialTheme.typography.labelMedium)
-                        Text("Make space for what grounds you.", color = MustWakePalette.HeroOnSurface, style = MaterialTheme.typography.headlineSmall)
-                        Text("Choose a built-in practice or create one in your own words.", color = MustWakePalette.HeroOnSurface.copy(alpha = 0.78f), style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Built-in practices", style = MaterialTheme.typography.titleLarge, color = MustWakePalette.Cocoa)
-                    Text("Ready to use · Offline voice recognition", style = MaterialTheme.typography.bodySmall, color = MustWakePalette.MutedCocoa)
-                }
-            }
-            items(savedPractices.filter { it.origin == "BUILT_IN" }, key = { it.id }) { practice ->
-                Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MustWakePalette.CardCream),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MustWakePalette.Border)
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        Text(practice.name, style = MaterialTheme.typography.titleMedium, color = MustWakePalette.Cocoa)
-                        Text(practice.displayText, style = MaterialTheme.typography.headlineSmall, color = MustWakePalette.DeepTerracotta)
-                        Surface(color = MustWakePalette.PaleOlive, shape = RoundedCornerShape(50)) {
-                            Text("BUILT-IN  ·  VOICE ONLY", modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), color = MustWakePalette.Olive, style = MaterialTheme.typography.labelMedium)
-                        }
-                        Text("Punjabi IndicConformer · Offline recognition · No personal training", style = MaterialTheme.typography.bodySmall, color = MustWakePalette.MutedCocoa)
-                        TextButton(onClick = { openEditor(practice) }) { Text("View practice settings", color = MustWakePalette.Terracotta) }
-                    }
-                }
-            }
-            item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("My practices", style = MaterialTheme.typography.titleLarge, color = MustWakePalette.Cocoa)
-                        Text("Your personal rituals", style = MaterialTheme.typography.bodySmall, color = MustWakePalette.MutedCocoa)
-                    }
-                    TextButton(onClick = { openEditor() }) { Icon(Icons.Default.Add, null); Text("Create", color = MustWakePalette.Terracotta) }
-                }
-            }
-            items(savedPractices.filter { it.origin == "USER_CREATED" }, key = { it.id }) { custom ->
-                Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MustWakePalette.WarmCanvas)
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.Top) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(custom.name, style = MaterialTheme.typography.titleMedium, color = MustWakePalette.Cocoa)
-                                Text(custom.displayText, style = MaterialTheme.typography.headlineSmall, color = MustWakePalette.DeepTerracotta)
-                                Text("Custom practice · ${custom.languageTag}", style = MaterialTheme.typography.bodySmall, color = MustWakePalette.MutedCocoa)
+                    Column(
+                        Modifier.fillMaxWidth().padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(11.dp)
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                color = MustWakePalette.HeroOnSurface.copy(alpha = 0.12f),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    "YOUR RITUAL SPACE",
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                    color = MustWakePalette.HeroAccent,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                                )
                             }
-                            IconButton(onClick = {
-                                scope.launch {
-                                    if (dao.countAlarmAssignments(custom.id) > 0) {
-                                        Toast.makeText(context, "This practice is assigned to an alarm. Change that alarm first.", Toast.LENGTH_LONG).show()
-                                    } else {
-                                        dao.deleteCustomPractice(custom.id)
+                            Icon(Icons.Default.Spa, contentDescription = null, tint = MustWakePalette.HeroAccent, modifier = Modifier.size(25.dp))
+                        }
+                        Text(
+                            "Make room for a quieter mind.",
+                            color = MustWakePalette.HeroOnSurface,
+                            style = MaterialTheme.typography.headlineSmall
+                        )
+                        Text(
+                            "Choose a built-in Jaap or shape a practice of your own.",
+                            color = MustWakePalette.HeroOnSurface.copy(alpha = 0.78f),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            Surface(
+                                color = MustWakePalette.HeroOnSurface.copy(alpha = 0.10f),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(builtInPractices.size.toString(), color = MustWakePalette.HeroOnSurface, style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                    Text("Built-in", color = MustWakePalette.HeroOnSurface.copy(alpha = 0.75f), style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                            Surface(
+                                color = MustWakePalette.HeroOnSurface.copy(alpha = 0.10f),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(customPractices.size.toString(), color = MustWakePalette.HeroOnSurface, style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                    Text("Your practices", color = MustWakePalette.HeroOnSurface.copy(alpha = 0.75f), style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                        Button(
+                            onClick = { openEditor() },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MustWakePalette.HeroAccent,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Create a practice", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            item {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    listOf("ALL" to "All", "BUILT_IN" to "Built-in", "MINE" to "My practices").forEach { (key, label) ->
+                        FilterChip(
+                            selected = practiceFilter == key,
+                            onClick = { practiceFilter = key },
+                            label = { Text(label) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            if (visibleBuiltIns.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Built for daily practice", style = MaterialTheme.typography.titleLarge, color = MustWakePalette.Cocoa)
+                        Text("Offline Punjabi voice recognition", style = MaterialTheme.typography.bodySmall, color = MustWakePalette.MutedCocoa)
+                    }
+                }
+                items(visibleBuiltIns, key = { it.id }) { practice ->
+                    Card(
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = MustWakePalette.CardCream),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MustWakePalette.Border)
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(17.dp),
+                            verticalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                            ) {
+                                Text(practice.name, style = MaterialTheme.typography.titleMedium, color = MustWakePalette.Cocoa)
+                                Surface(color = MustWakePalette.PaleOlive, shape = RoundedCornerShape(50)) {
+                                    Row(
+                                        Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(Icons.Default.Mic, contentDescription = null, tint = MustWakePalette.OnOliveContainer, modifier = Modifier.size(14.dp))
+                                        Text("OFFLINE", color = MustWakePalette.OnOliveContainer, style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                                     }
                                 }
-                            }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete practice", tint = MustWakePalette.Terracotta) }
-                        }
-                        Text("VOICE ONLY · ${custom.languageTag.uppercase()} PROFILE", style = MaterialTheme.typography.labelSmall, color = MustWakePalette.MutedCocoa)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { openEditor(custom) }) { Text("Edit", color = MustWakePalette.Terracotta) }
-                            TextButton(onClick = {
-                                val timestamp = System.currentTimeMillis()
-                                val duplicate = custom.copy(
-                                    id = "custom." + UUID.randomUUID().toString(),
-                                    name = custom.name + " (Copy)",
-                                    createdAtMillis = timestamp,
-                                    updatedAtMillis = timestamp
+                            }
+                            Text(
+                                practice.displayText,
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MustWakePalette.DeepTerracotta
+                            )
+                            Text(
+                                "Punjabi · Voice verified counting · No manual counter",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MustWakePalette.MutedCocoa
+                            )
+                            androidx.compose.material3.HorizontalDivider(color = MustWakePalette.Border)
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    "Target · ${practice.repetitionTarget ?: 0} repetitions",
+                                    color = MustWakePalette.MutedCocoa,
+                                    style = MaterialTheme.typography.labelSmall
                                 )
-                                scope.launch { dao.insertPractice(duplicate) }
-                            }) { Text("Duplicate", color = MustWakePalette.Terracotta) }
+                                TextButton(onClick = { openEditor(practice) }) {
+                                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Settings", color = MustWakePalette.Terracotta)
+                                }
+                            }
                         }
                     }
                 }
             }
-            item {
-                OutlinedButton(
-                    onClick = { openEditor() },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MustWakePalette.Terracotta)
-                ) {
-                    Icon(Icons.Default.Add, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Create your own practice")
+
+            if (visibleCustom.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Your personal practices", style = MaterialTheme.typography.titleLarge, color = MustWakePalette.Cocoa)
+                        Text("Built around your own chosen words and goals", style = MaterialTheme.typography.bodySmall, color = MustWakePalette.MutedCocoa)
+                    }
+                }
+                items(visibleCustom, key = { it.id }) { custom ->
+                    Card(
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = MustWakePalette.CardCream),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MustWakePalette.Border)
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = androidx.compose.ui.Alignment.Top
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(custom.name, style = MaterialTheme.typography.titleMedium, color = MustWakePalette.Cocoa)
+                                    Text(custom.displayText, style = MaterialTheme.typography.headlineSmall, color = MustWakePalette.DeepTerracotta)
+                                    Text(
+                                        "${custom.languageTag.uppercase()} · VOICE ONLY",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MustWakePalette.MutedCocoa
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    scope.launch {
+                                        if (dao.countAlarmAssignments(custom.id) > 0) {
+                                            Toast.makeText(context, "This practice is assigned to an alarm. Change that alarm first.", Toast.LENGTH_LONG).show()
+                                        } else {
+                                            dao.deleteCustomPractice(custom.id)
+                                        }
+                                    }
+                                }) {
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = "Delete practice", tint = MustWakePalette.Terracotta)
+                                }
+                            }
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { openEditor(custom) },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Edit")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        val timestamp = System.currentTimeMillis()
+                                        val duplicate = custom.copy(
+                                            id = "custom." + UUID.randomUUID().toString(),
+                                            name = custom.name + " (Copy)",
+                                            createdAtMillis = timestamp,
+                                            updatedAtMillis = timestamp
+                                        )
+                                        scope.launch { dao.insertPractice(duplicate) }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Duplicate")
+                                }
+                            }
+                        }
+                    }
                 }
             }
+
+            if (visibleCustom.isEmpty() && practiceFilter == "MINE") {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = MustWakePalette.WarmCanvas)
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(20.dp),
+                            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Default.Spa, contentDescription = null, tint = MustWakePalette.Olive, modifier = Modifier.size(32.dp))
+                            Text("Your practice space is waiting.", color = MustWakePalette.Cocoa, style = MaterialTheme.typography.titleMedium)
+                            Text("Create a personal Jaap with your own phrase and target.", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            OutlinedButton(onClick = { openEditor() }) { Text("Create your first practice") }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Text(
+                    "Voice-only counting · Your selected phrase is recognised on this device. Alarm and practice progress remain separate.",
+                    color = MustWakePalette.MutedCocoa,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 3.dp, vertical = 2.dp)
+                )
+            }
         }
-    }
     if (showEditor) {
         AlertDialog(onDismissRequest = { showEditor = false },
             title = { Text(if (editing == null) "Create your practice" else "Edit practice") },
