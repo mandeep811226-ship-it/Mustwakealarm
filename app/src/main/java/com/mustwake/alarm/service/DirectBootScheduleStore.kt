@@ -60,16 +60,23 @@ object DirectBootScheduleStore {
      * the credential-protected rows after unlock instead of scheduling them again.
      */
     @Synchronized
-    fun consumeOneTimeFiredIds(context: Context): Set<Int> {
+    fun pendingOneTimeFiredIds(context: Context): Set<Int> {
         val prefs = context.createDeviceProtectedStorageContext()
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val ids = prefs.getStringSet(FIRED_ONE_TIME_IDS, emptySet()).orEmpty()
             .mapNotNull { it.toIntOrNull() }
             .toSet()
-        if (ids.isNotEmpty()) {
-            prefs.edit().remove(FIRED_ONE_TIME_IDS).commit()
-        }
         return ids
+    }
+
+    @Synchronized
+    fun clearOneTimeFiredId(context: Context, alarmId: Int) {
+        val prefs = context.createDeviceProtectedStorageContext()
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val ids = prefs.getStringSet(FIRED_ONE_TIME_IDS, emptySet()).orEmpty().toMutableSet()
+        if (ids.remove(alarmId.toString())) {
+            prefs.edit().putStringSet(FIRED_ONE_TIME_IDS, ids).commit()
+        }
     }
 
     fun cancelPendingDelivery(context: Context, alarmId: Int) {
