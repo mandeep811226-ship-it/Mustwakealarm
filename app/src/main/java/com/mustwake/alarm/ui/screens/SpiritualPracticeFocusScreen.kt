@@ -279,7 +279,12 @@ fun SpiritualPracticeFocusScreen(
             micFeatureFrames = 0L
             micUtterances = 0L
             lastUtteranceResult = "Microphone starting…"
-            logDiagnostic("INFO", "dtw_microphone_pipeline_start_requested", "voice_templates=${enrolledProfile.templates.size};speaker_verification=disabled;alarm_silence_acknowledged=true")
+            // Let alarm-player audio focus and routing settle before AudioRecord claims the mic.
+            val handoffStartedAt = android.os.SystemClock.elapsedRealtime()
+            delay(200L)
+            logDiagnostic("INFO", "audio_input_handoff_completed",
+                "handoff_delay_ms=" + (android.os.SystemClock.elapsedRealtime() - handoffStartedAt) +
+                    ";voice_templates=" + enrolledProfile.templates.size + ";speaker_verification=disabled;alarm_silence_acknowledged=true")
             VoiceTemplateMicrophonePipeline(context).listen(
                 profile = enrolledProfile,
                 onLevel = { level -> scope.launch(Dispatchers.Main.immediate) { micRms = level } },
