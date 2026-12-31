@@ -1,8 +1,5 @@
 package com.mustwake.alarm.ui.screens
 
-import android.content.Intent
-import android.provider.Settings
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -23,8 +20,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.geometry.Offset
 import kotlin.math.sqrt
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -34,7 +35,6 @@ import androidx.compose.ui.unit.sp
 import com.mustwake.alarm.data.AlarmEntity
 import com.mustwake.alarm.data.MissionType
 import com.mustwake.alarm.service.AlarmScheduler
-import com.mustwake.alarm.service.WakeVerificationStore
 import com.mustwake.alarm.ui.theme.*
 import kotlinx.coroutines.delay
 import java.util.Calendar
@@ -44,11 +44,6 @@ import java.util.Calendar
 fun HomeScreen(
     alarms: List<AlarmEntity>,
     onOpenPermissionsClick: () -> Unit,
-    onOpenDiagnosticsClick: () -> Unit,
-    onOpenTestLabClick: () -> Unit,
-    onOpenSpiritualPracticesClick: () -> Unit,
-    onOpenAnalyticsClick: () -> Unit,
-    onSignOutClick: () -> Unit,
     onAddAlarmClick: () -> Unit,
     onEditAlarmClick: (AlarmEntity) -> Unit,
     onToggleAlarm: (AlarmEntity, Boolean) -> Unit,
@@ -63,15 +58,6 @@ fun HomeScreen(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    var showProtectionSettings by remember { mutableStateOf(false) }
-    var alarmProtection by remember {
-        mutableStateOf(context.getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
-            .getBoolean("alarm_protection_enabled", true))
-    }
-    var uninstallReminders by remember {
-        mutableStateOf(context.getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
-            .getBoolean("uninstall_reminders", true))
     }
     val hasEnabledAlarm = alarms.any { it.isEnabled }
     val enabledAlarmCount = alarms.count { it.isEnabled }
@@ -107,22 +93,6 @@ fun HomeScreen(
                         Text("Make your mornings count", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                     }
                 },
-                actions = {
-                    IconButton(onClick = { showQuickMenu = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "More options", tint = TextPrimary)
-                    }
-                    DropdownMenu(expanded = showQuickMenu, onDismissRequest = { showQuickMenu = false }) {
-                        DropdownMenuItem(text = { Text("Spiritual practices") }, leadingIcon = { Icon(Icons.Default.Spa, null) }, onClick = { showQuickMenu = false; onOpenSpiritualPracticesClick() })
-                        DropdownMenuItem(text = { Text("Wake-up History") }, leadingIcon = { Icon(Icons.Default.ShowChart, null) }, onClick = { showQuickMenu = false; onOpenAnalyticsClick() })
-                        DropdownMenuItem(text = { Text("Test Lab") }, leadingIcon = { Icon(Icons.Default.Science, null) }, onClick = { showQuickMenu = false; onOpenTestLabClick() })
-                        DropdownMenuItem(text = { Text("Diagnostic log") }, leadingIcon = { Icon(Icons.Default.BugReport, null) }, onClick = { showQuickMenu = false; onOpenDiagnosticsClick() })
-                        HorizontalDivider()
-                        DropdownMenuItem(text = { Text("Wake protection") }, leadingIcon = { Icon(Icons.Default.Settings, null) }, onClick = { showQuickMenu = false; showProtectionSettings = true })
-                        DropdownMenuItem(text = { Text("Permissions") }, leadingIcon = { Icon(Icons.Default.Shield, null) }, onClick = { showQuickMenu = false; onOpenPermissionsClick() })
-                        HorizontalDivider()
-                        DropdownMenuItem(text = { Text("Sign out of cloud account") }, leadingIcon = { Icon(Icons.Default.Logout, null) }, onClick = { showQuickMenu = false; onSignOutClick() })
-                    }
-                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
         },
@@ -145,13 +115,13 @@ fun HomeScreen(
         }
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(paddingValues),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 104.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 104.dp),
+            verticalArrangement = Arrangement.spacedBy(11.dp)
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(greeting, color = TextSecondary, style = MaterialTheme.typography.titleMedium)
-                    Text("A calmer start begins with a little preparation.", color = TextPrimary, style = MaterialTheme.typography.headlineSmall)
+                    Text("A calmer start begins with a little preparation.", color = TextPrimary, style = MaterialTheme.typography.titleLarge)
                 }
             }
             item {
@@ -160,25 +130,106 @@ fun HomeScreen(
                     shape = RoundedCornerShape(28.dp),
                     colors = CardDefaults.cardColors(containerColor = MustWakePalette.DeepTerracotta)
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Canvas(modifier = Modifier.fillMaxWidth().height(104.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Canvas(modifier = Modifier.fillMaxWidth().height(112.dp)) {
                             val w = size.width
                             val h = size.height
-                            drawCircle(MustWakePalette.SoftGold.copy(alpha = 0.95f), h * 0.22f, Offset(w * 0.72f, h * 0.34f))
+                            val sun = Offset(w * 0.72f, h * 0.39f)
+                            val rayColor = MustWakePalette.SoftGold.copy(alpha = 0.88f)
+
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        MustWakePalette.SoftGold.copy(alpha = 0.20f),
+                                        MustWakePalette.SoftGold.copy(alpha = 0.07f),
+                                        Color.Transparent
+                                    ),
+                                    center = sun,
+                                    radius = h * 0.43f
+                                ),
+                                radius = h * 0.43f,
+                                center = sun
+                            )
+                            for (degree in -166..-14 step 19) {
+                                val angle = degree * (Math.PI / 180.0)
+                                val inner = h * 0.255f
+                                val outer = h * 0.36f
+                                drawLine(
+                                    color = rayColor,
+                                    start = Offset(
+                                        sun.x + cos(angle).toFloat() * inner,
+                                        sun.y + sin(angle).toFloat() * inner
+                                    ),
+                                    end = Offset(
+                                        sun.x + cos(angle).toFloat() * outer,
+                                        sun.y + sin(angle).toFloat() * outer
+                                    ),
+                                    strokeWidth = 2.2.dp.toPx(),
+                                    cap = StrokeCap.Round
+                                )
+                            }
+                            drawCircle(
+                                brush = Brush.linearGradient(
+                                    colors = listOf(Color(0xFFFFE7BD), Color(0xFFEFC58F)),
+                                    start = Offset(sun.x, sun.y - h * 0.20f),
+                                    end = Offset(sun.x, sun.y + h * 0.20f)
+                                ),
+                                radius = h * 0.205f,
+                                center = sun
+                            )
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.20f),
+                                radius = h * 0.205f,
+                                center = sun,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
+                            )
+
                             val farRidge = Path().apply {
-                                moveTo(0f, h * 0.82f); lineTo(w * 0.25f, h * 0.36f)
-                                lineTo(w * 0.48f, h * 0.78f); lineTo(w * 0.67f, h * 0.48f)
-                                lineTo(w, h * 0.88f); lineTo(w, h); lineTo(0f, h); close()
+                                moveTo(0f, h * 0.82f)
+                                lineTo(w * 0.24f, h * 0.30f)
+                                lineTo(w * 0.43f, h * 0.66f)
+                                lineTo(w * 0.64f, h * 0.43f)
+                                lineTo(w * 0.80f, h * 0.70f)
+                                lineTo(w, h * 0.80f)
+                                lineTo(w, h)
+                                lineTo(0f, h)
+                                close()
                             }
-                            drawPath(farRidge, Color(0xFFB77C63).copy(alpha = 0.78f))
+                            drawPath(farRidge, Color(0xFFB77C63))
                             val nearRidge = Path().apply {
-                                moveTo(0f, h * 0.94f); lineTo(w * 0.34f, h * 0.61f)
-                                lineTo(w * 0.57f, h * 0.88f); lineTo(w * 0.82f, h * 0.58f)
-                                lineTo(w, h * 0.82f); lineTo(w, h); lineTo(0f, h); close()
+                                moveTo(0f, h * 0.88f)
+                                lineTo(w * 0.25f, h * 0.58f)
+                                lineTo(w * 0.47f, h * 0.86f)
+                                lineTo(w * 0.70f, h * 0.62f)
+                                lineTo(w * 0.86f, h * 0.78f)
+                                lineTo(w, h * 0.70f)
+                                lineTo(w, h)
+                                lineTo(0f, h)
+                                close()
                             }
-                            drawPath(nearRidge, MustWakePalette.Olive.copy(alpha = 0.88f))
-                            val leaf = MustWakePalette.PaleOlive.copy(alpha = 0.98f)
-                            val leafHalfWidth = 6.dp.toPx()
+                            drawPath(nearRidge, MustWakePalette.Olive)
+
+                            fun drawBird(center: Offset, span: Float) {
+                                val bird = Path().apply {
+                                    moveTo(center.x - span, center.y)
+                                    quadraticTo(center.x - span * 0.48f, center.y - span * 0.42f, center.x, center.y)
+                                    quadraticTo(center.x + span * 0.48f, center.y - span * 0.42f, center.x + span, center.y)
+                                }
+                                drawPath(
+                                    path = bird,
+                                    color = MustWakePalette.SoftGold.copy(alpha = 0.92f),
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                        width = 1.8.dp.toPx(),
+                                        cap = StrokeCap.Round
+                                    )
+                                )
+                            }
+                            drawBird(Offset(w * 0.36f, h * 0.25f), 5.5.dp.toPx())
+                            drawBird(Offset(w * 0.45f, h * 0.18f), 4.dp.toPx())
+                            drawBird(Offset(w * 0.54f, h * 0.28f), 4.8.dp.toPx())
+
+                            val leaf = MustWakePalette.PaleOlive
+                            val leafHalfWidth = 5.5.dp.toPx()
                             fun drawLeaf(from: Offset, tip: Offset) {
                                 val dx = tip.x - from.x
                                 val dy = tip.y - from.y
@@ -195,15 +246,11 @@ fun HomeScreen(
                                 }
                                 drawPath(shape, leaf)
                             }
-                            // Left sprig: a fine stem with a few tapered leaves.
-                            drawLine(leaf, Offset(w * 0.08f, h * 0.96f), Offset(w * 0.14f, h * 0.52f), 2.2.dp.toPx())
-                            drawLeaf(Offset(w * 0.105f, h * 0.80f), Offset(w * 0.045f, h * 0.69f))
-                            drawLeaf(Offset(w * 0.12f, h * 0.70f), Offset(w * 0.205f, h * 0.59f))
-                            drawLeaf(Offset(w * 0.13f, h * 0.61f), Offset(w * 0.075f, h * 0.51f))
-                            // A smaller mirrored sprig keeps the illustration balanced.
-                            drawLine(leaf, Offset(w * 0.94f, h * 0.97f), Offset(w * 0.89f, h * 0.59f), 2.2.dp.toPx())
-                            drawLeaf(Offset(w * 0.915f, h * 0.78f), Offset(w * 0.975f, h * 0.68f))
-                            drawLeaf(Offset(w * 0.90f, h * 0.68f), Offset(w * 0.82f, h * 0.58f))
+                            drawLine(leaf, Offset(w * 0.08f, h * 0.98f), Offset(w * 0.14f, h * 0.60f), 2.dp.toPx())
+                            drawLeaf(Offset(w * 0.105f, h * 0.82f), Offset(w * 0.045f, h * 0.72f))
+                            drawLeaf(Offset(w * 0.12f, h * 0.73f), Offset(w * 0.19f, h * 0.64f))
+                            drawLine(leaf, Offset(w * 0.94f, h * 0.98f), Offset(w * 0.89f, h * 0.64f), 2.dp.toPx())
+                            drawLeaf(Offset(w * 0.91f, h * 0.80f), Offset(w * 0.97f, h * 0.71f))
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -255,42 +302,6 @@ fun HomeScreen(
                                 Text("A few permissions need your attention.", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.bodySmall)
                             }
                             Icon(Icons.Default.ChevronRight, null, tint = MustWakePalette.DeepTerracotta)
-                        }
-                    }
-                }
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    Card(
-                        modifier = Modifier.weight(1f).clickable(role = Role.Button, onClick = onOpenSpiritualPracticesClick),
-                        shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = MustWakePalette.SoftRose)
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Default.Spa, null, tint = MustWakePalette.Terracotta, modifier = Modifier.size(28.dp))
-                            Text("Spiritual", color = MustWakePalette.Cocoa, style = MaterialTheme.typography.titleMedium)
-                            Text("Practices", color = MustWakePalette.Cocoa, style = MaterialTheme.typography.titleMedium)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Explore", color = MustWakePalette.DeepTerracotta, style = MaterialTheme.typography.labelLarge)
-                                Spacer(Modifier.width(4.dp))
-                                Icon(Icons.Default.ArrowForward, null, tint = MustWakePalette.DeepTerracotta, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    }
-                    Card(
-                        modifier = Modifier.weight(1f).clickable(role = Role.Button, onClick = onOpenAnalyticsClick),
-                        shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = MustWakePalette.PaleOlive)
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Default.ShowChart, null, tint = MustWakePalette.Olive, modifier = Modifier.size(28.dp))
-                            Text("Wake-up", color = MustWakePalette.Cocoa, style = MaterialTheme.typography.titleMedium)
-                            Text("Analytics", color = MustWakePalette.Cocoa, style = MaterialTheme.typography.titleMedium)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("View progress", color = MustWakePalette.Olive, style = MaterialTheme.typography.labelLarge)
-                                Spacer(Modifier.width(4.dp))
-                                Icon(Icons.Default.ArrowForward, null, tint = MustWakePalette.Olive, modifier = Modifier.size(16.dp))
-                            }
                         }
                     }
                 }
@@ -354,88 +365,6 @@ fun HomeScreen(
         }
     }
 
-    if (showProtectionSettings) {
-        AlertDialog(
-            onDismissRequest = { showProtectionSettings = false },
-            title = { Text("Wake Protection") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "Keep a visible reminder while a post-wake verification session is active.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Active alarm protection", fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "Prevent disabling or deleting an alarm while its wake verification is active.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = alarmProtection,
-                            onCheckedChange = { enabled ->
-                                alarmProtection = enabled
-                                context.getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
-                                    .edit().putBoolean("alarm_protection_enabled", enabled).apply()
-                            }
-                        )
-                    }
-                    HorizontalDivider()
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Active-session uninstall protection", fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "When enabled in Android Accessibility settings, MustWake detects common uninstall screens during an active wake-verification session and covers them with a protection screen. Android may still allow bypasses.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        OutlinedButton(
-                            onClick = {
-                                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.Shield, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Configure Accessibility Protection")
-                        }
-                    }
-                    HorizontalDivider()
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Uninstall reminders", fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "Adds a reminder to the active verification notification. Android still controls app uninstall.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = uninstallReminders,
-                            onCheckedChange = { enabled ->
-                                uninstallReminders = enabled
-                                context.getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
-                                    .edit().putBoolean("uninstall_reminders", enabled).apply()
-                                WakeVerificationStore.refreshNotifications(context)
-                            }
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showProtectionSettings = false }) { Text("Done") }
-            }
-        )
-    }
 
 }
 
