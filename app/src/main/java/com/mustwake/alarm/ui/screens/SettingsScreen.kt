@@ -2,6 +2,8 @@ package com.mustwake.alarm.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -181,22 +183,11 @@ private fun SettingsActionCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(13.dp)
         ) {
-            androidx.compose.foundation.layout.Box(
-                modifier = Modifier.size(46.dp).clip(CircleShape).padding(0.dp),
+            Box(
+                modifier = Modifier.size(46.dp).clip(CircleShape).background(MustWakePalette.SoftRose),
                 contentAlignment = Alignment.Center
             ) {
-                androidx.compose.foundation.layout.Box(
-                    modifier = Modifier.fillMaxSize().clip(CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().padding(1.dp).clip(CircleShape)) {
-                        androidx.compose.material3.Surface(color = MustWakePalette.SoftRose, shape = CircleShape, modifier = Modifier.fillMaxSize()) {
-                            androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
-                                Icon(icon, contentDescription = null, tint = MustWakePalette.Terracotta)
-                            }
-                        }
-                    }
-                }
+                Icon(icon, contentDescription = null, tint = MustWakePalette.Terracotta)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, color = MustWakePalette.Cocoa, style = MaterialTheme.typography.titleMedium)
