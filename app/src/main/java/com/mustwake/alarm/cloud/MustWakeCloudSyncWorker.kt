@@ -47,7 +47,7 @@ class MustWakeCloudSyncWorker(
                 val matchingPractice = practiceByOccurrence[occurrence.occurrenceId]
                 val completedAt = when {
                     occurrence.state == "dismissed" -> occurrence.updatedAtMillis
-                    matchingPractice?.state in setOf("COMPLETED", "AWAITING_AWAKE_CONFIRMATION") ->
+                    (matchingPractice?.state == "COMPLETED" || matchingPractice?.state == "AWAITING_AWAKE_CONFIRMATION") ->
                         matchingPractice.updatedAtMillis
                     else -> null
                 }
