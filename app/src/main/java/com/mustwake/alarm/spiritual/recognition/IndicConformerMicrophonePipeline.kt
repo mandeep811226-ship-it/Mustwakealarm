@@ -70,6 +70,7 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
         var filled = 0
         var totalSamples = 0L
         var captureStartedAt = 0L
+        var lastMetricsCallbackAt = 0L
         try {
             val activeRecognizer = OfflineRecognizer(config = config)
             recognizer = activeRecognizer
@@ -97,17 +98,21 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
                     totalSamples += frame.size
                     onLevel(frameRms)
                     val utterance = segmenter.acceptFrame(frame)
-                    onCaptureMetrics(
-                        IndicConformerCaptureMetrics(
-                            totalSamples = totalSamples,
-                            elapsedMillis = SystemClock.elapsedRealtime() - captureStartedAt,
-                            frameRms = frameRms,
-                            peakAmplitude = peakAmplitude,
-                            speechDetected = segmenter.isCollectingSpeech,
-                            utteranceBufferMillis = segmenter.bufferedDurationMillis,
-                            noiseFloorRms = segmenter.currentNoiseFloorRms
+                    val nowElapsed = SystemClock.elapsedRealtime()
+                    if (nowElapsed - lastMetricsCallbackAt >= METRICS_CALLBACK_INTERVAL_MILLIS) {
+                        lastMetricsCallbackAt = nowElapsed
+                        onCaptureMetrics(
+                            IndicConformerCaptureMetrics(
+                                totalSamples = totalSamples,
+                                elapsedMillis = nowElapsed - captureStartedAt,
+                                frameRms = frameRms,
+                                peakAmplitude = peakAmplitude,
+                                speechDetected = segmenter.isCollectingSpeech,
+                                utteranceBufferMillis = segmenter.bufferedDurationMillis,
+                                noiseFloorRms = segmenter.currentNoiseFloorRms
+                            )
                         )
-                    )
+                    }
                     filled = 0
                     if (utterance != null) {
                         try {
@@ -168,5 +173,5 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
         MustWakeDiagnostics.record(context, category = "SPIRITUAL_RECOGNITION", event = event, details = details)
     }
 
-    companion object { private const val SAMPLE_RATE = 16_000 }
+    companion object { private const val SAMPLE_RATE = 16_000; private const val METRICS_CALLBACK_INTERVAL_MILLIS = 200L }
 }
