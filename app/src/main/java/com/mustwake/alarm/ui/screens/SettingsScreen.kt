@@ -272,10 +272,10 @@ fun SettingsScreen(
                     colors = CardDefaults.cardColors(containerColor = MustWakePalette.PaleOlive)
                 ) {
                     Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text("Your alarms stay on this device", color = MustWakePalette.Cocoa, style = MaterialTheme.typography.titleMedium)
+                        Text("Your alarms stay on this device", color = MustWakePalette.OnOliveContainer, style = MaterialTheme.typography.titleMedium)
                         Text(
                             "Alarm schedules, voice recognition and practice progress remain local. Cloud sign-in is used separately for account-linked wake-up history.",
-                            color = MustWakePalette.MutedCocoa,
+                            color = MustWakePalette.OnOliveContainer.copy(alpha = 0.78f),
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
