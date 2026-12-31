@@ -1012,6 +1012,12 @@ private fun AudioPulseVisualizer(
         }
     }
 
+    val waveformColors = listOf(
+        MustWakePalette.Terracotta,
+        MustWakePalette.Gold,
+        MustWakePalette.Olive,
+        MustWakePalette.HeroAccent
+    )
     Canvas(
         modifier = modifier
             .semantics { contentDescription = if (listening) "Live microphone waveform" else "Microphone waveform idle" }
@@ -1036,12 +1042,8 @@ private fun AudioPulseVisualizer(
             val barHeight = (6.dp.toPx() + amplitude * size.height * 0.78f).coerceAtMost(size.height * 0.92f)
             val left = index * step + (step - barWidth) / 2f
             val top = (size.height - barHeight) / 2f
-            val color = when (index % 4) {
-                0 -> MustWakePalette.Terracotta
-                1 -> MustWakePalette.Gold
-                2 -> MustWakePalette.Olive
-                else -> MustWakePalette.DeepTerracotta
-            }.copy(alpha = if (listening) 0.92f else 0.42f)
+            val color = waveformColors[index % waveformColors.size]
+                .copy(alpha = if (listening) 0.92f else 0.42f)
             drawRoundRect(
                 color = color,
                 topLeft = Offset(left, top),
