@@ -184,7 +184,7 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("\${enabledAlarmCount} active · \${alarms.size} total", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodyMedium)
+                            Text("${enabledAlarmCount} active · ${alarms.size} total", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodyMedium)
                             TextButton(onClick = onAddAlarmClick, colors = ButtonDefaults.textButtonColors(contentColor = MustWakePalette.SoftGold)) {
                                 Text("Add alarm")
                                 Icon(Icons.Default.ArrowForward, null, modifier = Modifier.padding(start = 4.dp).size(16.dp))
@@ -256,10 +256,10 @@ fun HomeScreen(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Your alarms", color = TextPrimary, style = MaterialTheme.typography.titleLarge)
-                        Text(if (alarms.isEmpty()) "Create a rhythm that works for you" else "\${enabledAlarmCount} active of \${alarms.size}", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                        Text(if (alarms.isEmpty()) "Create a rhythm that works for you" else "${enabledAlarmCount} active of ${alarms.size}", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                     }
                     Surface(color = MustWakePalette.WarmCanvas, shape = RoundedCornerShape(50)) {
-                        Text("\${alarms.size}", modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp), color = MustWakePalette.DeepTerracotta, style = MaterialTheme.typography.labelLarge)
+                        Text("${alarms.size}", modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp), color = MustWakePalette.DeepTerracotta, style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
