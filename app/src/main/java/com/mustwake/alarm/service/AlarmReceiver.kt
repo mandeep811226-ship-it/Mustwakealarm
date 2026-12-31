@@ -102,6 +102,10 @@ class AlarmReceiver : BroadcastReceiver() {
                         .distinct()
                     if (validRepeatDays.isEmpty()) {
                         alarmDao.updateAlarm(alarm.copy(isEnabled = false))
+                        // The normal alarm was consumed. Remove its separate
+                        // device-protected mirror so a future locked boot cannot
+                        // replay this one-time alarm.
+                        AlarmScheduler.cancelAlarm(context, alarmId)
                     } else {
                         val scheduled = AlarmScheduler.scheduleAlarm(context, alarm)
                         if (!scheduled) {
