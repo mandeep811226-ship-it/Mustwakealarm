@@ -101,6 +101,6 @@ class IndicConformerModelManager(context: Context) {
         const val MODEL_URL = "https://huggingface.co/nikh360pro/capsbro-indic-conformer/resolve/main/indicconformer-pa.int8.onnx"
         const val TOKENS_URL = "https://huggingface.co/nikh360pro/capsbro-indic-conformer/resolve/main/indicconformer-tokens.txt"
         private const val MIN_MODEL_BYTES = 50L * 1024L * 1024L
-        private const val MAX_MODEL_BYTES = 300L * 1024L * 1024L
+        private const val MAX_MODEL_BYTES = 800L * 1024L * 1024L
     }
 }
