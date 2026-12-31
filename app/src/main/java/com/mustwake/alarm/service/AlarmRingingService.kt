@@ -177,26 +177,19 @@ class AlarmRingingService : Service() {
             }
             ACTION_SPIRITUAL_LISTENING_STARTED -> {
                 val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
-                if (alarmId == currentRingingAlarmId && !isBackupMissionActive) {
+                val success = alarmId == currentRingingAlarmId && !isBackupMissionActive && currentRingingAlarmId != -1
+                if (success) {
                     isPausedForSolving = true
                     exoPlayer?.pause()
                     vibrator?.cancel()
-                    MustWakeDiagnostics.record(
-                        this, category = "SPIRITUAL",
-                        event = "practice_listening_alarm_silenced",
-                        details = "Microphone session starting; no-detection deadline is armed; accepted repetitions preserved",
-                        alarmId = alarmId
-                    )
+                    MustWakeDiagnostics.record(this, category = "SPIRITUAL", event = "practice_listening_alarm_silenced",
+                        details = "microphone_start_waits_for_ack=true", alarmId = alarmId)
                 } else {
-                    MustWakeDiagnostics.record(
-                        this, level = "WARN", category = "SPIRITUAL",
-                        event = "practice_listening_silence_ignored",
-                        details = "No matching active main alarm owns this listening request",
-                        alarmId = alarmId.takeIf { it >= 0 }
-                    )
+                    MustWakeDiagnostics.record(this, level = "WARN", category = "SPIRITUAL", event = "practice_listening_silence_ignored",
+                        details = "No matching active main alarm owns this listening request", alarmId = alarmId.takeIf { it >= 0 })
                 }
-            }
-            ACTION_SPIRITUAL_DETECTION_RESUMED -> {
+                sendAlarmSilenceAcknowledgement(intent, alarmId, success)
+            }            ACTION_SPIRITUAL_DETECTION_RESUMED -> {
                 val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
                 if (alarmId == currentRingingAlarmId && !isBackupMissionActive) {
                     isPausedForSolving = true
@@ -394,6 +387,24 @@ class AlarmRingingService : Service() {
         return START_STICKY
     }
 
+    private fun sendAlarmSilenceAcknowledgement(request: Intent, alarmId: Int, success: Boolean) {
+        val sessionId = request.getStringExtra(PracticeSessionManager.EXTRA_SESSION_ID)
+        if (sessionId.isNullOrBlank()) {
+            MustWakeDiagnostics.record(this, level = "WARN", category = "SPIRITUAL",
+                event = "practice_alarm_silence_ack_missing_session", details = "ack_not_sent=true",
+                alarmId = alarmId.takeIf { it >= 0 })
+            return
+        }
+        sendBroadcast(Intent(ACTION_SPIRITUAL_ALARM_SILENCED_ACK).apply {
+            setPackage(packageName)
+            putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+            putExtra(PracticeSessionManager.EXTRA_SESSION_ID, sessionId)
+            putExtra(EXTRA_ACK_SUCCESS, success)
+        })
+        MustWakeDiagnostics.record(this, level = if (success) "INFO" else "WARN", category = "SPIRITUAL",
+            event = if (success) "practice_alarm_silence_ack_sent" else "practice_alarm_silence_rejected",
+            details = "session_id_present=true;alarm_silenced=" + success, alarmId = alarmId.takeIf { it >= 0 })
+    }
     private fun startAudioAndVolumeLock(alarm: AlarmEntity) {
         val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
