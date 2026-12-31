@@ -32,6 +32,7 @@ import com.mustwake.alarm.ui.screens.RingingScreen
 import com.mustwake.alarm.ui.screens.SpiritualPracticeFocusScreen
 import com.mustwake.alarm.service.WakeVerificationStore
 import com.mustwake.alarm.ui.theme.MustWakeAlarmTheme
+import com.mustwake.alarm.ui.theme.MustWakeThemeMode
 import com.mustwake.alarm.ui.theme.OledBlack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -78,9 +79,17 @@ class AlarmRingingActivity : ComponentActivity() {
             AlarmRingingService.EXTRA_IS_BACKUP_MISSION,
             AlarmRingingService.isBackupMissionActive
         )
+        // The ringing Activity is a separate Android Activity; it must load the
+        // same persisted appearance mode as MainActivity instead of always
+        // falling back to SYSTEM.
+        val savedThemeMode = getSharedPreferences("mustwake_appearance", MODE_PRIVATE)
+            .getString("theme_mode", MustWakeThemeMode.SYSTEM.name)
+            ?: MustWakeThemeMode.SYSTEM.name
+        val themeMode = runCatching { MustWakeThemeMode.valueOf(savedThemeMode) }
+            .getOrDefault(MustWakeThemeMode.SYSTEM)
 
         setContent {
-            MustWakeAlarmTheme {
+            MustWakeAlarmTheme(themeMode = themeMode) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = OledBlack
