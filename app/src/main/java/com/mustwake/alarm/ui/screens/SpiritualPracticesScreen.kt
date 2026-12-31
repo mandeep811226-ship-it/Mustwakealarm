@@ -183,7 +183,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                                 }
                             }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete practice", tint = MustWakePalette.Terracotta) }
                         }
-                        Text("Punjabi offline speech recognition · Set language tag to pa", style = MaterialTheme.typography.labelSmall, color = MustWakePalette.MutedCocoa)
+                        Text("VOICE ONLY · ${custom.languageTag.uppercase()} PROFILE", style = MaterialTheme.typography.labelSmall, color = MustWakePalette.MutedCocoa)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = { openEditor(custom) }) { Text("Edit", color = MustWakePalette.Terracotta) }
                             TextButton(onClick = {
