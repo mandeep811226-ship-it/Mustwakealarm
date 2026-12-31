@@ -110,8 +110,9 @@ class PracticeSessionManager(private val context: Context) {
         return true
     }
 
-    suspend fun recordValidUtterance(sessionId: String, timeoutSeconds: Int = 15, nowMillis: Long = System.currentTimeMillis()): Boolean {
+    suspend fun recordValidUtterance(sessionId: String, timeoutSeconds: Int = 15, repetitionCount: Int = 1, nowMillis: Long = System.currentTimeMillis()): Boolean {
         require(timeoutSeconds in setOf(10, 15, 20, 25))
+        require(repetitionCount in 1..4)
         val session = dao.getSession(sessionId) ?: return false
         if (session.state != "LISTENING") return false
         val deadline = nowMillis + timeoutSeconds * 1_000L
@@ -119,7 +120,7 @@ class PracticeSessionManager(private val context: Context) {
         // duplicated callback or a rapid duplicate event. Normal repeated Jaap
         // utterances are naturally spaced beyond this short guard window.
         val updated = dao.acceptDetectedRepetition(
-            sessionId, nowMillis, deadline, nowMillis - MIN_ACCEPTED_UTTERANCE_GAP_MILLIS
+            sessionId, repetitionCount, nowMillis, deadline, nowMillis - MIN_ACCEPTED_UTTERANCE_GAP_MILLIS
         )
         if (updated == 1) {
             cancelDeadline(sessionId, session.alarmId)
