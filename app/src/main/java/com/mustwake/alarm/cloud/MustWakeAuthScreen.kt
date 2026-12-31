@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -29,6 +30,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.BorderStroke
+import com.mustwake.alarm.ui.theme.MustWakePalette
 import kotlinx.coroutines.launch
 
 @Composable
@@ -47,21 +51,29 @@ fun MustWakeAuthScreen() {
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("MustWake", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text("A MORE INTENTIONAL MORNING", style = MaterialTheme.typography.labelMedium, color = MustWakePalette.Terracotta, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            Text("MustWake", style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold, color = MustWakePalette.Cocoa)
             Spacer(Modifier.height(8.dp))
             Text(
                 if (createAccount) "Create your account to keep your history safe."
                 else "Sign in to restore your wake-up history.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MustWakePalette.MutedCocoa
             )
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(30.dp))
             OutlinedTextField(
                 value = email,
                 onValueChange = { email = it },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Email") },
-                singleLine = true
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MustWakePalette.Terracotta,
+                    unfocusedBorderColor = MustWakePalette.Border,
+                    focusedLabelColor = MustWakePalette.Terracotta
+                )
             )
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
@@ -70,7 +82,13 @@ fun MustWakeAuthScreen() {
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Password (minimum 8 characters)") },
                 visualTransformation = PasswordVisualTransformation(),
-                singleLine = true
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MustWakePalette.Terracotta,
+                    unfocusedBorderColor = MustWakePalette.Border,
+                    focusedLabelColor = MustWakePalette.Terracotta
+                )
             )
             Spacer(Modifier.height(18.dp))
             Button(
@@ -89,7 +107,14 @@ fun MustWakeAuthScreen() {
                 },
                 enabled = !loading && email.isNotBlank() && password.isNotBlank(),
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MustWakePalette.Terracotta,
+                    contentColor = Color.White,
+                    disabledContainerColor = MustWakePalette.Nude,
+                    disabledContentColor = MustWakePalette.MutedCocoa
+                ),
+                modifier = Modifier.height(54.dp)
             ) {
                 if (loading) CircularProgressIndicator()
                 else Text(if (createAccount) "Create account" else "Continue with Email")
@@ -108,25 +133,28 @@ fun MustWakeAuthScreen() {
                 },
                 enabled = !loading,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, MustWakePalette.Border),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MustWakePalette.DeepTerracotta),
+                modifier = Modifier.height(54.dp)
             ) {
-                Text("Continue with Google")
+                Text("Continue with Google", fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.height(8.dp))
             TextButton(onClick = {
                 createAccount = !createAccount
                 message = null
             }) {
-                Text(if (createAccount) "Already have an account? Sign in" else "New here? Create an account")
+                Text(if (createAccount) "Already have an account? Sign in" else "New here? Create an account", color = MustWakePalette.Terracotta, fontWeight = FontWeight.SemiBold)
             }
             message?.let {
                 Spacer(Modifier.height(10.dp))
-                Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
             Spacer(Modifier.height(28.dp))
             Text(
                 "Your account keeps cloud history separate. Local alarms and recognition remain on this device.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MustWakePalette.MutedCocoa,
                 style = MaterialTheme.typography.bodySmall
             )
         }
