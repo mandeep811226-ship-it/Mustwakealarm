@@ -1,5 +1,7 @@
 package com.mustwake.alarm.ui.screens
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -30,6 +32,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -41,6 +45,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.mustwake.alarm.service.WakeVerificationStore
 import com.mustwake.alarm.BuildConfig
 import com.mustwake.alarm.ui.theme.MustWakePalette
 
@@ -52,6 +62,17 @@ fun SettingsScreen(
     onOpenDiagnostics: () -> Unit,
     onSignOut: () -> Unit
 ) {
+    val context = LocalContext.current
+    val preferences = remember {
+        context.getSharedPreferences("mustwake_preferences", android.content.Context.MODE_PRIVATE)
+    }
+    var alarmProtection by remember {
+        mutableStateOf(preferences.getBoolean("alarm_protection_enabled", true))
+    }
+    var uninstallReminders by remember {
+        mutableStateOf(preferences.getBoolean("uninstall_reminders", true))
+    }
+
     Scaffold(
         containerColor = MustWakePalette.Ivory,
         topBar = {
@@ -109,6 +130,86 @@ fun SettingsScreen(
                     icon = Icons.Default.BugReport,
                     onClick = onOpenDiagnostics
                 )
+            }
+            item {
+                Text("WAKE PROTECTION", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            }
+            item {
+                Card(
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = MustWakePalette.CardCream),
+                    border = BorderStroke(1.dp, MustWakePalette.Border)
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(13.dp)
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("Active alarm protection", color = MustWakePalette.Cocoa, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Prevent disabling or deleting an alarm while its wake verification is active.",
+                                    color = MustWakePalette.MutedCocoa,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            Switch(
+                                checked = alarmProtection,
+                                onCheckedChange = { enabled ->
+                                    alarmProtection = enabled
+                                    preferences.edit().putBoolean("alarm_protection_enabled", enabled).apply()
+                                }
+                            )
+                        }
+                        androidx.compose.material3.HorizontalDivider(color = MustWakePalette.Border)
+                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text("Uninstall protection", color = MustWakePalette.Cocoa, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Use Android Accessibility access to detect common uninstall screens during an active wake-verification session. Android may still allow bypasses.",
+                                color = MustWakePalette.MutedCocoa,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(15.dp)
+                            ) {
+                                Icon(Icons.Default.Shield, contentDescription = null)
+                                Spacer(Modifier.size(8.dp))
+                                Text("Configure Accessibility protection")
+                            }
+                        }
+                        androidx.compose.material3.HorizontalDivider(color = MustWakePalette.Border)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("Uninstall reminders", color = MustWakePalette.Cocoa, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Add a reminder to the active verification notification. Android still controls app uninstall.",
+                                    color = MustWakePalette.MutedCocoa,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            Switch(
+                                checked = uninstallReminders,
+                                onCheckedChange = { enabled ->
+                                    uninstallReminders = enabled
+                                    preferences.edit().putBoolean("uninstall_reminders", enabled).apply()
+                                    WakeVerificationStore.refreshNotifications(context)
+                                }
+                            )
+                        }
+                    }
+                }
             }
             item {
                 Text("PRIVACY", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
