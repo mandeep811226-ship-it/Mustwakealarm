@@ -43,6 +43,8 @@ fun HomeScreen(
     onOpenDiagnosticsClick: () -> Unit,
     onOpenTestLabClick: () -> Unit,
     onOpenSpiritualPracticesClick: () -> Unit,
+    onOpenAnalyticsClick: () -> Unit,
+    onSignOutClick: () -> Unit,
     onAddAlarmClick: () -> Unit,
     onEditAlarmClick: (AlarmEntity) -> Unit,
     onToggleAlarm: (AlarmEntity, Boolean) -> Unit,
@@ -121,6 +123,11 @@ fun HomeScreen(
                             onClick = { showQuickMenu = false; onOpenSpiritualPracticesClick() }
                         )
                         DropdownMenuItem(
+                            text = { Text("Wake-up History") },
+                            leadingIcon = { Icon(Icons.Default.ShowChart, contentDescription = null) },
+                            onClick = { showQuickMenu = false; onOpenAnalyticsClick() }
+                        )
+                        DropdownMenuItem(
                             text = { Text("Test Lab") },
                             leadingIcon = { Icon(Icons.Default.Science, contentDescription = null) },
                             onClick = { showQuickMenu = false; onOpenTestLabClick() }
@@ -144,6 +151,12 @@ fun HomeScreen(
                                 showQuickMenu = false
                                 onOpenPermissionsClick()
                             }
+                        )
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text("Sign out of cloud account") },
+                            leadingIcon = { Icon(Icons.Default.Logout, contentDescription = null) },
+                            onClick = { showQuickMenu = false; onSignOutClick() }
                         )
                     }
                 },
