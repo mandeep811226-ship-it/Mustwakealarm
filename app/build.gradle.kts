@@ -24,8 +24,8 @@ android {
         applicationId = "com.mustwake.alarm"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "1.4"
         buildConfigField("String", "GIT_COMMIT", "\"${System.getenv("GITHUB_SHA") ?: "local"}\"")
         val supabaseUrl = providers.environmentVariable("SUPABASE_URL").orElse(providers.gradleProperty("SUPABASE_URL")).getOrElse("")
         val supabasePublishableKey = providers.environmentVariable("SUPABASE_PUBLISHABLE_KEY").orElse(providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY")).getOrElse("")
