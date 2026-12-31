@@ -189,7 +189,8 @@ class AlarmRingingService : Service() {
                         details = "No matching active main alarm owns this listening request", alarmId = alarmId.takeIf { it >= 0 })
                 }
                 sendAlarmSilenceAcknowledgement(intent, alarmId, success)
-            }            ACTION_SPIRITUAL_DETECTION_RESUMED -> {
+            }
+            ACTION_SPIRITUAL_DETECTION_RESUMED -> {
                 val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
                 if (alarmId == currentRingingAlarmId && !isBackupMissionActive) {
                     isPausedForSolving = true
