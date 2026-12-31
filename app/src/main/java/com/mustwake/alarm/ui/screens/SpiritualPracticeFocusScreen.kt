@@ -213,8 +213,20 @@ fun SpiritualPracticeFocusScreen(
             }
             voiceTrained = modelManager.isReady()
             modelProgress = null
-            recognitionStatus = if (voiceTrained) "Punjabi offline model is ready." else "Punjabi model installation did not complete. Tap Retry."
-            logDiagnostic("INFO", "indicconformer_model_status", "ready=$voiceTrained")
+            if (voiceTrained) {
+                recognitionStatus = "Preparing Punjabi speech engine in the background…"
+                val prepareStartedAt = android.os.SystemClock.elapsedRealtime()
+                IndicConformerMicrophonePipeline.prepare(context, modelManager.modelPath(), modelManager.tokensPath())
+                recognitionStatus = "Punjabi offline model and speech engine are ready."
+                logDiagnostic(
+                    "INFO",
+                    "indicconformer_model_status",
+                    "ready=true;recognizer_prepare_ms=" + (android.os.SystemClock.elapsedRealtime() - prepareStartedAt)
+                )
+            } else {
+                recognitionStatus = "Punjabi model installation did not complete. Tap Retry."
+                logDiagnostic("WARN", "indicconformer_model_status", "ready=false")
+            }
         } catch (failure: Throwable) {
             modelProgress = null
             recognitionStatus = "Punjabi model unavailable: " + (failure.message ?: "download failed") + ". Tap Retry."
