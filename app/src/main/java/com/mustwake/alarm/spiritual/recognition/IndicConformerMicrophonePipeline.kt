@@ -63,10 +63,14 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
         )
         val minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         check(minBuffer > 0) { "Android microphone buffer is unavailable ($minBuffer)." }
+        // AudioRecord bufferSizeInBytes is measured in BYTES, not samples.
+        // Four seconds of buffering protects capture while the offline decoder
+        // briefly blocks on a longer utterance (observed inference up to ~2.4 s).
+        val recordBufferBytes = maxOf(minBuffer, SAMPLE_RATE * 2 * RECORD_BUFFER_MILLIS / 1_000)
         val recorder = AudioRecord(
             MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
-            maxOf(minBuffer, SAMPLE_RATE * 2)
+            recordBufferBytes
         )
         var recognizer: OfflineRecognizer? = null
         val segmenter = Pcm16UtteranceSegmenter(maximumUtteranceMillis = 30_000)
@@ -87,7 +91,7 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
             check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Microphone did not start." }
             captureStartedAt = SystemClock.elapsedRealtime()
             onStarted()
-            diagnostic("indicconformer_capture_started", "capture_session_id=$captureSessionId;source=$safeCaptureContext;sample_rate=16000;language=pa;input=VOICE_RECOGNITION;channels=mono;encoding=pcm16")
+            diagnostic("indicconformer_capture_started", "capture_session_id=$captureSessionId;source=$safeCaptureContext;sample_rate=16000;language=pa;input=VOICE_RECOGNITION;channels=mono;encoding=pcm16;record_buffer_bytes=$recordBufferBytes;record_buffer_ms=$RECORD_BUFFER_MILLIS")
             while (currentCoroutineContext().isActive) {
                 val n = recorder.read(frame, filled, frame.size - filled, AudioRecord.READ_BLOCKING)
                 if (n < 0) error("Microphone read failed: $n")
@@ -188,5 +192,9 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
         MustWakeDiagnostics.record(context, category = "SPIRITUAL_RECOGNITION", event = event, details = details)
     }
 
-    companion object { private const val SAMPLE_RATE = 16_000; private const val METRICS_CALLBACK_INTERVAL_MILLIS = 200L }
+    companion object {
+        private const val SAMPLE_RATE = 16_000
+        private const val RECORD_BUFFER_MILLIS = 4_000
+        private const val METRICS_CALLBACK_INTERVAL_MILLIS = 200L
+    }
 }
