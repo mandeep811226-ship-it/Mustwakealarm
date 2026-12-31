@@ -1,5 +1,7 @@
 package com.mustwake.alarm
 
+import com.mustwake.alarm.cloud.MustWakeCloudSyncScheduler
+
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -143,6 +145,7 @@ class AlarmRingingActivity : ComponentActivity() {
                                         AlarmDatabase.getDatabase(applicationContext).spiritualPracticeDao()
                                             .setSessionState(sessionId, "AWAITING_AWAKE_CONFIRMATION", now)
                                     }
+                                    MustWakeCloudSyncScheduler.schedule(applicationContext)
                                     if (currentAlarm.backupCheckMinutes > 0) {
                                         WakeVerificationStore.save(
                                             applicationContext,
@@ -175,6 +178,7 @@ class AlarmRingingActivity : ComponentActivity() {
                                                 )
                                             }
                                         }
+                                        MustWakeCloudSyncScheduler.schedule(applicationContext)
                                         startService(Intent(this@AlarmRingingActivity, AlarmRingingService::class.java).apply {
                                             action = AlarmRingingService.ACTION_STOP_ALARM
                                             putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
@@ -234,6 +238,7 @@ class AlarmRingingActivity : ComponentActivity() {
                                             )
                                         }
                                     }
+                                    MustWakeCloudSyncScheduler.schedule(applicationContext)
                                     val stopIntent = Intent(this@AlarmRingingActivity, AlarmRingingService::class.java).apply {
                                         action = AlarmRingingService.ACTION_STOP_ALARM
                                         putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
