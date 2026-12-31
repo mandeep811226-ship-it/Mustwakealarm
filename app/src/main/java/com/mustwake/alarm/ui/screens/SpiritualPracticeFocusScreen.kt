@@ -333,9 +333,14 @@ fun SpiritualPracticeFocusScreen(
                         }
                         logDiagnostic(if (result is PhraseRecognitionResult.Accepted) "INFO" else "WARN", "indicconformer_phrase_validated", "accepted=" + (result is PhraseRecognitionResult.Accepted) + ";transcript_present=" + !transcript.isNullOrBlank() + ";transcript_length=" + (transcript?.length ?: 0))
                         if (result is PhraseRecognitionResult.Accepted) {
-                            val accepted = PracticeSessionManager(context).recordValidUtterance(active.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
-                            logDiagnostic("INFO", "indicconformer_detection_persist_result", "accepted=$accepted")
-                            if (accepted) {
+                            var acceptedCount = 0
+                            for (repetition in 0 until result.repetitionCount) {
+                                val accepted = PracticeSessionManager(context).recordValidUtterance(active.sessionId, alarm.spiritualNoDetectionTimeoutSeconds)
+                                if (!accepted) break
+                                acceptedCount++
+                            }
+                            logDiagnostic("INFO", "indicconformer_detection_persist_result", "accepted_repetitions=$acceptedCount;recognized_repetitions=" + result.repetitionCount)
+                            if (acceptedCount > 0) {
                                 val latest = dao.getSession(active.sessionId)
                                 if (latest != null) {
                                     session = latest
@@ -343,7 +348,7 @@ fun SpiritualPracticeFocusScreen(
                                     accumulatedMillis = latest.elapsedPracticeMillis
                                     logDiagnostic("INFO", "indicconformer_repetition_count_updated", "count=" + latest.acceptedRepetitions + ";elapsedMillis=" + latest.elapsedPracticeMillis)
                                 }
-                                recognitionStatus = "Waheguru detected · repetition saved."
+                                recognitionStatus = "Waheguru detected · " + acceptedCount + " repetition(s) saved."
                             }
                         }
                     }
