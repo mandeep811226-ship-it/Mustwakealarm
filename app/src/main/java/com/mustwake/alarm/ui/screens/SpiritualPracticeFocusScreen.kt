@@ -748,7 +748,7 @@ Button(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MustWakePalette.Olive)
+                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MustWakePalette.OnOliveContainer)
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     "YOUR JAAP IS COMPLETED",
