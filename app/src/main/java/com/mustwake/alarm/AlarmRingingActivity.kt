@@ -79,6 +79,10 @@ class AlarmRingingActivity : ComponentActivity() {
             AlarmRingingService.EXTRA_IS_BACKUP_MISSION,
             AlarmRingingService.isBackupMissionActive
         )
+        val isDirectBootHandoff = intent.getBooleanExtra(
+            com.mustwake.alarm.service.DirectBootAlarmService.EXTRA_DIRECT_BOOT_HANDOFF,
+            false
+        )
         // The ringing Activity is a separate Android Activity; it must load the
         // same persisted appearance mode as MainActivity instead of always
         // falling back to SYSTEM.
@@ -155,7 +159,85 @@ class AlarmRingingActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        if (alarmId >= 0) {
+                        if (isDirectBootHandoff && alarm != null && alarmId > 0 && !isBackupMission) {
+                            // Direct-Boot delivery rings a minimal, credential-free alarm.
+                            // After the user unlocks and taps its notification, create the
+                            // normal durable occurrence and hand playback to the full service.
+                            val scheduledAt = intent.getLongExtra(
+                                AlarmScheduler.EXTRA_SCHEDULED_AT,
+                                System.currentTimeMillis()
+                            ).takeIf { it > 0L } ?: System.currentTimeMillis()
+                            val now = System.currentTimeMillis()
+                            val directBootOccurrenceId = AlarmOccurrenceEntity.stableId(alarmId, scheduledAt)
+                            val handedOff = withContext(Dispatchers.IO) {
+                                val occurrenceDao = AlarmDatabase.getDatabase(applicationContext).occurrenceDao()
+                                val existing = occurrenceDao.getOccurrence(directBootOccurrenceId)
+                                if (existing == null) {
+                                    occurrenceDao.claimOccurrence(
+                                        AlarmOccurrenceEntity(
+                                            occurrenceId = directBootOccurrenceId,
+                                            alarmId = alarmId,
+                                            scheduledAtMillis = scheduledAt,
+                                            state = AlarmOccurrenceEntity.STATE_STARTING,
+                                            createdAtMillis = now,
+                                            updatedAtMillis = now
+                                        )
+                                    )
+                                } else {
+                                    existing.state == AlarmOccurrenceEntity.STATE_STARTING ||
+                                        existing.state == AlarmOccurrenceEntity.STATE_RINGING
+                                }
+                            }
+                            if (handedOff) {
+                                occurrenceId = directBootOccurrenceId
+                                withContext(Dispatchers.IO) {
+                                    AlarmDatabase.getDatabase(applicationContext).occurrenceDao().setState(
+                                        directBootOccurrenceId,
+                                        AlarmOccurrenceEntity.STATE_RINGING,
+                                        System.currentTimeMillis()
+                                    )
+                                }
+                                val mainAlarmIntent = Intent(
+                                    this@AlarmRingingActivity,
+                                    AlarmRingingService::class.java
+                                ).apply {
+                                    action = AlarmRingingService.ACTION_START_ALARM
+                                    putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+                                    putExtra(AlarmScheduler.EXTRA_SCHEDULED_AT, scheduledAt)
+                                }
+                                try {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                        startForegroundService(mainAlarmIntent)
+                                    } else {
+                                        startService(mainAlarmIntent)
+                                    }
+                                    startService(
+                                        Intent(this@AlarmRingingActivity, com.mustwake.alarm.service.DirectBootAlarmService::class.java).apply {
+                                            action = com.mustwake.alarm.service.DirectBootAlarmService.ACTION_STOP
+                                        }
+                                    )
+                                    MustWakeDiagnostics.record(
+                                        applicationContext,
+                                        category = "RECOVERY",
+                                        event = "direct_boot_alarm_handed_off_to_full_mission",
+                                        details = "occurrence_created=true",
+                                        alarmId = alarmId,
+                                        occurrenceId = directBootOccurrenceId
+                                    )
+                                } catch (error: RuntimeException) {
+                                    MustWakeDiagnostics.record(
+                                        applicationContext,
+                                        level = "ERROR",
+                                        category = "RECOVERY",
+                                        event = "direct_boot_alarm_handoff_failed",
+                                        details = "type=${error.javaClass.simpleName}",
+                                        alarmId = alarmId,
+                                        occurrenceId = directBootOccurrenceId
+                                    )
+                                }
+                            }
+                        }
+                        if (alarmId >= 0 && occurrenceId == null) {
                             val occurrence = withContext(Dispatchers.IO) {
                                 AlarmDatabase.getDatabase(applicationContext).occurrenceDao().getActiveOccurrence(alarmId)
                             }
