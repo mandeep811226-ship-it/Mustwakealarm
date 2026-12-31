@@ -36,11 +36,13 @@ object MustWakePalette {
     val Nude: Color @Composable get() = MaterialTheme.colorScheme.surfaceVariant
     val SoftRose: Color @Composable get() = MaterialTheme.colorScheme.primaryContainer
     val Terracotta: Color @Composable get() = MaterialTheme.colorScheme.primary
+    val OnTerracotta: Color @Composable get() = MaterialTheme.colorScheme.onPrimary
     val DeepTerracotta: Color @Composable get() = MaterialTheme.colorScheme.onPrimaryContainer
     val Cocoa: Color @Composable get() = MaterialTheme.colorScheme.onSurface
     val MutedCocoa: Color @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
     val Olive: Color @Composable get() = MaterialTheme.colorScheme.tertiary
     val OnOlive: Color @Composable get() = MaterialTheme.colorScheme.onTertiary
+    val OnOliveContainer: Color @Composable get() = MaterialTheme.colorScheme.onTertiaryContainer
     val PaleOlive: Color @Composable get() = MaterialTheme.colorScheme.tertiaryContainer
     val Border: Color @Composable get() = MaterialTheme.colorScheme.outlineVariant
     val Gold: Color @Composable get() = MaterialTheme.colorScheme.secondary
@@ -91,8 +93,8 @@ private val MustWakeLightColorScheme = lightColorScheme(
 )
 
 private val MustWakeDarkColorScheme = darkColorScheme(
-    primary = Color(0xFFAE543B),
-    onPrimary = Color(0xFFFFF5F0),
+    primary = Color(0xFFCD7359),
+    onPrimary = Color(0xFF24130E),
     primaryContainer = Color(0xFF60382D),
     onPrimaryContainer = Color(0xFFFFDAD0),
     secondary = Color(0xFFD9AE70),
