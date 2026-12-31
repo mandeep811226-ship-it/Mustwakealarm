@@ -129,11 +129,16 @@ fun TestLabScreen(onBack: () -> Unit) {
                     stage = "MODEL_DOWNLOAD"
                     status = "Punjabi model is not installed. Downloading it now…"
                     addEvent("Punjabi model download started")
+                    var lastProgressUpdateAt = 0L
                     manager.download { downloaded, total ->
-                        onMain {
-                            progress = if (total != null && total > 0L) {
-                                "Model download · ${downloaded / 1_048_576L} / ${total / 1_048_576L} MB"
-                            } else "Model download · ${downloaded / 1_048_576L} MB received"
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (now - lastProgressUpdateAt >= 250L || total == downloaded) {
+                            lastProgressUpdateAt = now
+                            onMain {
+                                progress = if (total != null && total > 0L) {
+                                    "Model download · ${downloaded / 1_048_576L} / ${total / 1_048_576L} MB"
+                                } else "Model download · ${downloaded / 1_048_576L} MB received"
+                            }
                         }
                     }
                 }
