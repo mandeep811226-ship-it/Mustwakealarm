@@ -149,8 +149,10 @@ object SupabaseAuthRepository {
             saveSession(context, response)
             _session.value
         } catch (_: Exception) {
-            clearSession(context)
-            null
+            // Keep the encrypted cached session during temporary offline periods.
+            // The alarm engine remains usable; cloud requests will retry when online.
+            _session.value = cached
+            cached
         }
     }
 
