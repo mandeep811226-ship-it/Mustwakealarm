@@ -99,12 +99,12 @@ fun SettingsScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(26.dp),
-                    colors = CardDefaults.cardColors(containerColor = MustWakePalette.DeepTerracotta)
+                    colors = CardDefaults.cardColors(containerColor = MustWakePalette.HeroSurface)
                 ) {
                     Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text("YOUR MUSTWAKE SPACE", color = MustWakePalette.SoftGold, style = MaterialTheme.typography.labelMedium)
-                        Text("A reliable alarm. A more intentional morning.", color = Color.White, style = MaterialTheme.typography.headlineSmall)
-                        Text("Review permissions, test your setup and manage your account.", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodyMedium)
+                        Text("A reliable alarm. A more intentional morning.", color = MustWakePalette.HeroOnSurface, style = MaterialTheme.typography.headlineSmall)
+                        Text("Review permissions, test your setup and manage your account.", color = MustWakePalette.HeroOnSurface.copy(alpha = 0.78f), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
