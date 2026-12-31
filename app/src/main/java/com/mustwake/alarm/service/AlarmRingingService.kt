@@ -133,6 +133,7 @@ class AlarmRingingService : Service() {
             ACTION_STOP_ALARM -> {
                 val requestedAlarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, Int.MIN_VALUE)
                 if (requestedAlarmId != currentRingingAlarmId) {
+                    if (currentRingingAlarmId == -1) stopSelfResult(startId)
                     MustWakeDiagnostics.record(
                         this,
                         level = "WARN",
