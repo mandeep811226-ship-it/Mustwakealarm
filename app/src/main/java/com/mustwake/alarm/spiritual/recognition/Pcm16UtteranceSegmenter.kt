@@ -40,6 +40,16 @@ class Pcm16UtteranceSegmenter(
     // from opening an utterances, while the multiplier tracks noisier rooms.
     private var noiseFloorRms = INITIAL_NOISE_FLOOR_RMS
 
+    /** True after speech onset until the utterance is emitted or discarded. */
+    val isCollectingSpeech: Boolean get() = active
+
+    /** Current speech buffer length, including pre-roll and trailing silence. */
+    val bufferedDurationMillis: Long
+        get() = utterance.sumOf { it.size }.toLong() * 1_000L / sampleRate
+
+    /** Latest adaptive noise estimate used by the voice-activity gate. */
+    val currentNoiseFloorRms: Double get() = noiseFloorRms
+
     /** Returns a complete utterance, or null while collecting/ignoring audio. */
     fun acceptFrame(frame: ShortArray): ShortArray? {
         require(frame.size == frameSamples) { "Expected exactly $frameSamples PCM samples." }
