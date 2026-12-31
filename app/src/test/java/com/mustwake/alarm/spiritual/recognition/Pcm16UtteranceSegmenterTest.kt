@@ -36,6 +36,21 @@ class Pcm16UtteranceSegmenterTest {
     }
 
     @Test
+    fun fastSpeechProfileClosesAfterThreeHundredMillisecondsOfSilence() {
+        val fastSegmenter = Pcm16UtteranceSegmenter(trailingSilenceMillis = 300)
+        repeat(12) { assertNull(fastSegmenter.acceptFrame(voice())) }
+        repeat(14) { assertNull(fastSegmenter.acceptFrame(silence())) }
+
+        val utterance = fastSegmenter.acceptFrame(silence())
+
+        assertTrue("Fast profile should close after 300 ms trailing silence", utterance != null)
+        assertEquals(
+            (12 + 15) * Pcm16UtteranceSegmenter.SAMPLES_PER_FRAME,
+            utterance!!.size
+        )
+    }
+
+    @Test
     fun shortNoiseBurstIsNotEmittedAsAnUtterance() {
         repeat(2) { segmenter.acceptFrame(voice()) }
         repeat(30) { assertNull(segmenter.acceptFrame(silence())) }
