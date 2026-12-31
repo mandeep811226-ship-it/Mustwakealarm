@@ -155,6 +155,7 @@ fun RingingScreen(
             isAudioPausedForSolving = true
             val intent = Intent(context, AlarmRingingService::class.java).apply {
                 action = AlarmRingingService.ACTION_PAUSE_FOR_SOLVING
+                putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
             }
             context.startService(intent)
         }
@@ -168,6 +169,7 @@ fun RingingScreen(
             isAudioPausedForSolving = false
             val intent = Intent(context, AlarmRingingService::class.java).apply {
                 action = AlarmRingingService.ACTION_RESUME_RINGING
+                putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
             }
             context.startService(intent)
         }
@@ -180,6 +182,7 @@ fun RingingScreen(
             // Stop main ringing and begin the configured post-wake verification loop.
             val stopIntent = Intent(context, AlarmRingingService::class.java).apply {
                 action = AlarmRingingService.ACTION_STOP_ALARM
+                putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
             }
             context.startService(stopIntent)
             delaySecondsRemaining = configuredBackupMinutes * 60
@@ -208,6 +211,7 @@ fun RingingScreen(
                 }
                 val stopIntent = Intent(context, AlarmRingingService::class.java).apply {
                     action = AlarmRingingService.ACTION_STOP_ALARM
+                    putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
                 }
                 context.startService(stopIntent)
                 // A backup mission is not proof of wakefulness; only I'M AWAKE ends Persistent verification.
