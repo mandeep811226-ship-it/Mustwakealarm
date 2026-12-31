@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.geometry.Offset
+import kotlin.math.sqrt
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -177,15 +178,33 @@ fun HomeScreen(
                                 lineTo(w, h * 0.82f); lineTo(w, h); lineTo(0f, h); close()
                             }
                             drawPath(nearRidge, MustWakePalette.Olive.copy(alpha = 0.88f))
-                            val leaf = MustWakePalette.PaleOlive.copy(alpha = 0.95f)
-                            drawLine(leaf, Offset(w * 0.08f, h * 0.94f), Offset(w * 0.13f, h * 0.53f), 2.2.dp.toPx())
-                            drawLine(leaf, Offset(w * 0.11f, h * 0.75f), Offset(w * 0.045f, h * 0.62f), 2.dp.toPx())
-                            drawLine(leaf, Offset(w * 0.12f, h * 0.68f), Offset(w * 0.19f, h * 0.55f), 2.dp.toPx())
-                            drawCircle(leaf, 5.dp.toPx(), Offset(w * 0.045f, h * 0.62f))
-                            drawCircle(leaf, 5.dp.toPx(), Offset(w * 0.19f, h * 0.55f))
-                            drawLine(leaf, Offset(w * 0.94f, h * 0.96f), Offset(w * 0.89f, h * 0.58f), 2.2.dp.toPx())
-                            drawLine(leaf, Offset(w * 0.91f, h * 0.76f), Offset(w * 0.97f, h * 0.66f), 2.dp.toPx())
-                            drawCircle(leaf, 5.dp.toPx(), Offset(w * 0.97f, h * 0.66f))
+                            val leaf = MustWakePalette.PaleOlive.copy(alpha = 0.98f)
+                            val leafHalfWidth = 6.dp.toPx()
+                            fun drawLeaf(from: Offset, tip: Offset) {
+                                val dx = tip.x - from.x
+                                val dy = tip.y - from.y
+                                val length = sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+                                val normalX = -dy / length * leafHalfWidth
+                                val normalY = dx / length * leafHalfWidth
+                                val middleX = (from.x + tip.x) / 2f
+                                val middleY = (from.y + tip.y) / 2f
+                                val shape = Path().apply {
+                                    moveTo(from.x, from.y)
+                                    quadraticTo(middleX + normalX, middleY + normalY, tip.x, tip.y)
+                                    quadraticTo(middleX - normalX, middleY - normalY, from.x, from.y)
+                                    close()
+                                }
+                                drawPath(shape, leaf)
+                            }
+                            // Left sprig: a fine stem with a few tapered leaves.
+                            drawLine(leaf, Offset(w * 0.08f, h * 0.96f), Offset(w * 0.14f, h * 0.52f), 2.2.dp.toPx())
+                            drawLeaf(Offset(w * 0.105f, h * 0.80f), Offset(w * 0.045f, h * 0.69f))
+                            drawLeaf(Offset(w * 0.12f, h * 0.70f), Offset(w * 0.205f, h * 0.59f))
+                            drawLeaf(Offset(w * 0.13f, h * 0.61f), Offset(w * 0.075f, h * 0.51f))
+                            // A smaller mirrored sprig keeps the illustration balanced.
+                            drawLine(leaf, Offset(w * 0.94f, h * 0.97f), Offset(w * 0.89f, h * 0.59f), 2.2.dp.toPx())
+                            drawLeaf(Offset(w * 0.915f, h * 0.78f), Offset(w * 0.975f, h * 0.68f))
+                            drawLeaf(Offset(w * 0.90f, h * 0.68f), Offset(w * 0.82f, h * 0.58f))
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
