@@ -399,30 +399,45 @@ private fun AlarmCard(
     onToggle: (Boolean) -> Unit,
     onTestClick: () -> Unit
 ) {
-    val contentAlpha = if (alarm.isEnabled) 1f else 0.72f
+    val contentAlpha = if (alarm.isEnabled) 1f else 0.68f
     Card(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).clickable(role = Role.Button, onClick = onClick),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceCard)
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+            .clickable(role = Role.Button, onClick = onClick),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MustWakePalette.CardCream),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MustWakePalette.Border.copy(alpha = 0.85f))
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(alarm.label.ifBlank { "Alarm" }, color = TextSecondary.copy(alpha = contentAlpha),
-                        fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(alarm.getFormattedTime(), fontSize = 36.sp, fontWeight = FontWeight.Bold,
-                        color = TextPrimary.copy(alpha = contentAlpha), maxLines = 1)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
-                        text = if (alarm.isEnabled) "ACTIVE" else "PAUSED",
-                        color = if (alarm.isEnabled) MintSuccess else TextSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp
+                        alarm.label.ifBlank { "Morning alarm" },
+                        color = TextSecondary.copy(alpha = contentAlpha),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    Text(
+                        alarm.getFormattedTime(),
+                        color = TextPrimary.copy(alpha = contentAlpha),
+                        style = MaterialTheme.typography.headlineLarge,
+                        maxLines = 1
+                    )
+                    Surface(
+                        color = (if (alarm.isEnabled) MustWakePalette.PaleOlive else MustWakePalette.WarmCanvas).copy(alpha = contentAlpha),
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            if (alarm.isEnabled) "ACTIVE" else "PAUSED",
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            color = if (alarm.isEnabled) MustWakePalette.Olive else TextSecondary,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
                 }
                 Switch(
                     checked = alarm.isEnabled,
@@ -431,20 +446,20 @@ private fun AlarmCard(
                         checkedThumbColor = Color.White,
                         checkedTrackColor = ElectricCoral,
                         uncheckedThumbColor = TextSecondary,
-                        uncheckedTrackColor = SurfaceDark
+                        uncheckedTrackColor = MustWakePalette.Nude
                     )
                 )
             }
-            Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = MustWakePalette.Gold, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(7.dp))
                 Text(
                     formatRepeatDays(alarm.getRepeatDaysList()),
-                    color = WarmAmber.copy(alpha = contentAlpha),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
+                    color = TextSecondary.copy(alpha = contentAlpha),
+                    style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.weight(1f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -452,19 +467,19 @@ private fun AlarmCard(
                 TextButton(
                     onClick = onTestClick,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                    modifier = Modifier.heightIn(min = 48.dp)
+                    modifier = Modifier.heightIn(min = 44.dp)
                 ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = MintSuccess, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Preview", color = MintSuccess, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = MintSuccess, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Preview", color = MintSuccess, style = MaterialTheme.typography.labelLarge)
                 }
             }
-            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            HorizontalDivider(color = MustWakePalette.Border.copy(alpha = 0.75f))
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 val missionLabel = when (alarm.missionType) {
-                    MissionType.NONE -> "No Mission"
-                    MissionType.MATH -> "Math (${alarm.difficulty.name}) ×${alarm.missionCount}"
-                    MissionType.QUIZ -> "Quiz ×${alarm.missionCount}"
+                    MissionType.NONE -> "No mission"
+                    MissionType.MATH -> "Math · ${alarm.difficulty.name.lowercase().replaceFirstChar { it.uppercase() }} ×${alarm.missionCount}"
+                    MissionType.QUIZ -> "Quiz · ×${alarm.missionCount}"
                 }
                 BadgeChip(Icons.Default.Calculate, missionLabel, ElectricCoral)
                 BadgeChip(Icons.Default.MusicNote, alarm.customAudioName, WarmAmber, Modifier.fillMaxWidth())
