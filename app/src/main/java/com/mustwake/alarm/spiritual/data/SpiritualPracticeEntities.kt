@@ -8,9 +8,9 @@ import androidx.room.PrimaryKey
  * Local, user-owned practice definition. Built-in entries are seeded by the
  * catalog; user entries can be edited without changing their stable IDs.
  *
- * Voice recognition is the only repetition-counting path. The configured mantra
- * text is matched exactly by the transcript engine. Voice-enrolled practices store
- * derived MFCC templates locally; raw microphone audio is never persisted.
+ * Voice recognition is the repetition-counting path. The configured full phrase
+ * is validated against the offline Punjabi recognizer output. No personal voice
+ * enrollment is required; raw microphone audio and transcripts are not persisted.
  */
 @Entity(
     tableName = "spiritual_practices",
