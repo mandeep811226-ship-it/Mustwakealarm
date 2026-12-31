@@ -30,12 +30,13 @@ class DirectBootAlarmService : Service() {
             return START_NOT_STICKY
         }
         val alarmId = intent?.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1) ?: -1
+        val scheduledAtMillis = intent?.getLongExtra(AlarmScheduler.EXTRA_SCHEDULED_AT, 0L) ?: 0L
         if (alarmId <= 0) {
             stopSelf(startId)
             return START_NOT_STICKY
         }
         createChannel()
-        startForeground(NOTIFICATION_ID, buildNotification(alarmId))
+        startForeground(NOTIFICATION_ID, buildNotification(alarmId, scheduledAtMillis))
         if (ringtone?.isPlaying != true) {
             val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
@@ -44,14 +45,20 @@ class DirectBootAlarmService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun buildNotification(alarmId: Int): Notification {
+    private fun buildNotification(alarmId: Int, scheduledAtMillis: Long): Notification {
         val stopIntent = Intent(this, DirectBootAlarmService::class.java).apply { action = ACTION_STOP }
         val stopPending = PendingIntent.getService(
             this, STOP_REQUEST, stopIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val openActivity = Intent(this, com.mustwake.alarm.AlarmRingingActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+            putExtra(AlarmScheduler.EXTRA_SCHEDULED_AT, scheduledAtMillis)
+            putExtra(EXTRA_DIRECT_BOOT_HANDOFF, true)
+        }
         val openIntent = PendingIntent.getActivity(
-            this, OPEN_REQUEST, Intent(this, MainActivity::class.java),
+            this, OPEN_REQUEST_BASE + alarmId, openActivity,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
@@ -88,6 +95,7 @@ class DirectBootAlarmService : Service() {
         private const val CHANNEL_ID = "mustwake_direct_boot_alarm"
         private const val NOTIFICATION_ID = 9101
         private const val STOP_REQUEST = 9102
-        private const val OPEN_REQUEST = 9103
+        private const val OPEN_REQUEST_BASE = 9103
+        const val EXTRA_DIRECT_BOOT_HANDOFF = "com.mustwake.alarm.EXTRA_DIRECT_BOOT_HANDOFF"
     }
 }
