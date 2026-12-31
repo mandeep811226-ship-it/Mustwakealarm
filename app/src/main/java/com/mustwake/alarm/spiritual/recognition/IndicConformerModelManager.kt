@@ -24,7 +24,19 @@ class IndicConformerModelManager(context: Context) {
         isInstalledModelUsable()
     }
 
-    private fun isInstalledModelUsable(): Boolean = model.isFile && model.length() in MIN_MODEL_BYTES..MAX_MODEL_BYTES &&\n        tokens.isFile && tokens.length() in 1_000L..500_000L &&\n        runCatching { tokens.readText(Charsets.UTF_8).lineSequence().count { it.isNotBlank() } > 100 }.getOrDefault(false)\n\n    suspend fun download(onProgress: (Long, Long?) -> Unit = { _, _ -> }) = withContext(Dispatchers.IO) {
+    private fun isModelFileUsable(): Boolean =
+        model.isFile && model.length() in MIN_MODEL_BYTES..MAX_MODEL_BYTES
+
+    private fun areTokensUsable(): Boolean =
+        tokens.isFile && tokens.length() in 1_000L..500_000L &&
+            runCatching {
+                tokens.readText(Charsets.UTF_8).lineSequence().count { it.isNotBlank() } > 100
+            }.getOrDefault(false)
+
+    private fun isInstalledModelUsable(): Boolean =
+        isModelFileUsable() && areTokensUsable()
+
+    suspend fun download(onProgress: (Long, Long?) -> Unit = { _, _ -> }) = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (isInstalledModelUsable()) return@withLock
             dir.mkdirs()
