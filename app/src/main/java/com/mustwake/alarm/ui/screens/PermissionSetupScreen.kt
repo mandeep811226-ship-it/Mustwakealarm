@@ -294,8 +294,8 @@ private fun PermissionItemCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MustWakePalette.Olive, modifier = Modifier.size(16.dp))
-                        Text("Ready", color = MustWakePalette.Olive, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MustWakePalette.OnOliveContainer, modifier = Modifier.size(16.dp))
+                        Text("Ready", color = MustWakePalette.OnOliveContainer, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             } else {
