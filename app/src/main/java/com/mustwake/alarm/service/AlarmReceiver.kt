@@ -16,7 +16,7 @@ class AlarmReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
-        if (alarmId < 0) return
+        if (alarmId <= 0) return
 
         val now = System.currentTimeMillis()
         MustWakeDiagnostics.record(context, category = "ALARM", event = "delivery_received", details = "Alarm broadcast received", alarmId = alarmId)
@@ -38,6 +38,20 @@ class AlarmReceiver : BroadcastReceiver() {
             try {
                 wakeLock.acquire(30_000L)
                 val database = AlarmDatabase.getDatabase(context)
+                val alarmDao = database.alarmDao()
+                val configuredAlarm = alarmDao.getAlarmById(alarmId)
+                if (configuredAlarm == null || !configuredAlarm.isEnabled) {
+                    MustWakeDiagnostics.record(
+                        context,
+                        level = "WARN",
+                        category = "ALARM",
+                        event = "stale_alarm_delivery_ignored",
+                        details = if (configuredAlarm == null) "reason=alarm_deleted" else "reason=alarm_disabled",
+                        alarmId = alarmId,
+                        occurrenceId = occurrenceId
+                    )
+                    return@launch
+                }
                 val occurrenceDao = database.occurrenceDao()
                 val claimed = occurrenceDao.claimOccurrence(
                     AlarmOccurrenceEntity(
