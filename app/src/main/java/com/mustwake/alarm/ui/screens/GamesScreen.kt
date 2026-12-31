@@ -81,7 +81,7 @@ private enum class GameDifficulty(
     EASY("Easy", 3, 3, 6, 4),
     AVERAGE("Average", 4, 2, 8, 4),
     HARD("Hard", 5, 1, 10, 5),
-    EXTREME("Extreme", 7, 1, 12, 6);
+    EXTREME("Extreme", 7, 1, 12, 5);
 
     val mathDurationSeconds: Int get() = when (this) {
         EASY -> 75
@@ -91,12 +91,12 @@ private enum class GameDifficulty(
     }
     val chimpRows: Int get() = when (this) {
         EASY -> 4
-        AVERAGE, HARD, EXTREME -> 5
+        AVERAGE -> 5
+        HARD, EXTREME -> 6
     }
     val chimpColumns: Int get() = when (this) {
         EASY -> 4
-        AVERAGE -> 5
-        HARD, EXTREME -> 6
+        AVERAGE, HARD, EXTREME -> 5
     }
     val chimpStartNumbers: Int get() = when (this) {
         EASY -> 4
