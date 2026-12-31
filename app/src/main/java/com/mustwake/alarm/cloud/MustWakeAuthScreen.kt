@@ -106,15 +106,14 @@ fun MustWakeAuthScreen() {
                     }
                 },
                 enabled = !loading && email.isNotBlank() && password.isNotBlank(),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(54.dp),
                 shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MustWakePalette.Terracotta,
                     contentColor = Color.White,
                     disabledContainerColor = MustWakePalette.Nude,
                     disabledContentColor = MustWakePalette.MutedCocoa
-                ),
-                modifier = Modifier.height(54.dp)
+                )
             ) {
                 if (loading) CircularProgressIndicator()
                 else Text(if (createAccount) "Create account" else "Continue with Email")
@@ -132,11 +131,10 @@ fun MustWakeAuthScreen() {
                     }
                 },
                 enabled = !loading,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(54.dp),
                 shape = RoundedCornerShape(18.dp),
                 border = BorderStroke(1.dp, MustWakePalette.Border),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MustWakePalette.DeepTerracotta),
-                modifier = Modifier.height(54.dp)
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MustWakePalette.DeepTerracotta)
             ) {
                 Text("Continue with Google", fontWeight = FontWeight.SemiBold)
             }
