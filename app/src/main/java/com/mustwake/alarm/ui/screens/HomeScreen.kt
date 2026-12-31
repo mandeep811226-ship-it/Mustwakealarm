@@ -271,17 +271,17 @@ fun HomeScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Box(Modifier.size(7.dp).clip(CircleShape).background(upcomingStatusColor))
-                                    Text(upcomingStatus.lowercase().replaceFirstChar { it.uppercase() }, color = Color.White, style = MaterialTheme.typography.labelMedium)
+                                    Text(upcomingStatus.lowercase().replaceFirstChar { it.uppercase() }, color = MustWakePalette.HeroOnSurface, style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                         }
-                        Text(countdownText, color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Text(countdownText, color = MustWakePalette.HeroOnSurface, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("${enabledAlarmCount} active · ${alarms.size} total", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodyMedium)
+                            Text("${enabledAlarmCount} active · ${alarms.size} total", color = MustWakePalette.HeroOnSurface.copy(alpha = 0.78f), style = MaterialTheme.typography.bodyMedium)
                             TextButton(onClick = onAddAlarmClick, colors = ButtonDefaults.textButtonColors(contentColor = MustWakePalette.HeroAccent)) {
                                 Text("Add alarm")
                                 Icon(Icons.Default.ArrowForward, null, modifier = Modifier.padding(start = 4.dp).size(16.dp))
