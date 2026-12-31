@@ -87,6 +87,33 @@ object SupabaseAuthRepository {
             }
         }
 
+
+    suspend fun signInWithGoogleIdToken(
+        context: Context,
+        idToken: String,
+        nonce: String
+    ): AuthActionResult = withContext(Dispatchers.IO) {
+        try {
+            requireConfigured()
+            check(BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()) {
+                "Google sign-in is not configured in this build. Add the GOOGLE_WEB_CLIENT_ID GitHub Actions secret."
+            }
+            require(idToken.isNotBlank()) { "Google did not return an ID token. Please try again." }
+            val response = request(
+                method = "POST",
+                path = "/auth/v1/token?grant_type=id_token",
+                body = JSONObject()
+                    .put("provider", "google")
+                    .put("id_token", idToken)
+                    .put("nonce", nonce)
+            )
+            saveSession(context, response)
+            AuthActionResult("Signed in with Google.", true)
+        } catch (error: Exception) {
+            AuthActionResult(error.message ?: "Google sign-in failed.")
+        }
+    }
+
     fun startGoogleSignIn(context: Context) {
         requireConfigured()
         val verifierBytes = ByteArray(48).also { SecureRandom().nextBytes(it) }
