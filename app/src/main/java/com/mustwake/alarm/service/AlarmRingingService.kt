@@ -405,7 +405,14 @@ class AlarmRingingService : Service() {
                 }
             }
         }
-        return START_STICKY
+        // Control broadcasts can arrive after the alarm has already ended and
+        // start this Service from a stopped state. Do not leave an idle instance
+        // alive, and do not request a sticky restart that cannot reconstruct the
+        // original alarm command safely.
+        if (currentRingingAlarmId == -1) {
+            stopSelfResult(startId)
+        }
+        return START_NOT_STICKY
     }
 
     private fun sendAlarmSilenceAcknowledgement(request: Intent, alarmId: Int, success: Boolean) {
