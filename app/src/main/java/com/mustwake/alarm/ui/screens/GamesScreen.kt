@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mustwake.alarm.ui.theme.MustWakePalette
+import com.mustwake.alarm.data.GamesProgressStore
 import kotlinx.coroutines.delay
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -203,7 +204,11 @@ fun GamesScreen() {
         null -> GamesHubScreen(
             selectedDifficulty = difficulty,
             onDifficultySelected = { difficultyName = it.name },
-            onSelectGame = { selectedGame = it }
+            onSelectGame = { selectedGame = it },
+            onPlayDailyChallenge = { game, level ->
+                difficultyName = level.name
+                selectedGame = game
+            }
         )
     }
 }
@@ -212,81 +217,209 @@ fun GamesScreen() {
 private fun GamesHubScreen(
     selectedDifficulty: GameDifficulty,
     onDifficultySelected: (GameDifficulty) -> Unit,
-    onSelectGame: (GameMode) -> Unit
+    onSelectGame: (GameMode) -> Unit,
+    onPlayDailyChallenge: (GameMode, GameDifficulty) -> Unit
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("mustwake_game_stats", Context.MODE_PRIVATE) }
+    val progress = remember { GamesProgressStore.snapshot(context) }
+    var showAllHistory by rememberSaveable { mutableStateOf(false) }
+    val challenge = progress.dailyChallenge
+    val challengeMode = when (challenge.gameKey) {
+        "math" -> GameMode.MATH
+        "memory" -> GameMode.MEMORY
+        "sequence" -> GameMode.SEQUENCE
+        "reaction" -> GameMode.REACTION
+        "stroop" -> GameMode.STROOP
+        else -> GameMode.CHIMP
+    }
+    val challengeDifficulty = GameDifficulty.valueOf(challenge.difficulty.uppercase())
     val mathBest = prefs.getInt(mathBestKey(selectedDifficulty), 0)
     val memoryBest = prefs.getInt(
         memoryBestKey(selectedDifficulty),
         if (selectedDifficulty == GameDifficulty.AVERAGE) prefs.getInt("memory_best_seconds", 0) else 0
     )
     val sequenceBest = prefs.getInt(sequenceBestKey(selectedDifficulty), 0)
+    val recordRows = listOf(
+        "Math Sprint" to if (mathBest > 0) "$mathBest pts" else "—",
+        "Memory Match" to if (memoryBest > 0) formatGameTime(memoryBest) else "—",
+        "Sequence Recall" to if (sequenceBest > 0) "Level $sequenceBest" else "—",
+        "Reaction Rush" to readReactionBest(prefs, selectedDifficulty),
+        "Stroop Switch" to readStroopBest(prefs, selectedDifficulty),
+        "Chimp Grid" to readChimpBest(prefs, selectedDifficulty)
+    )
 
     Scaffold(containerColor = MustWakePalette.Ivory) { insets ->
         androidx.compose.foundation.lazy.LazyColumn(
             modifier = Modifier.fillMaxSize().padding(insets),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 30.dp),
+            verticalArrangement = Arrangement.spacedBy(13.dp)
         ) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("Play & refresh", style = MaterialTheme.typography.headlineSmall, color = MustWakePalette.Cocoa)
-                    Text("A little challenge for your mind. No alarms, no missions, no pressure.", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            item {
-                Card(
-                    shape = RoundedCornerShape(26.dp),
-                    colors = CardDefaults.cardColors(containerColor = MustWakePalette.HeroSurface)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Box(
-                            Modifier.size(54.dp).clip(CircleShape).background(MustWakePalette.HeroOnSurface.copy(alpha = 0.13f)),
-                            contentAlignment = Alignment.Center
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Games", color = MustWakePalette.Cocoa, style = MaterialTheme.typography.headlineSmall)
+                        Text("Small challenges. Real progress.", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Surface(color = MustWakePalette.SoftRose, shape = RoundedCornerShape(50)) {
+                        Row(
+                            Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Icon(Icons.Default.SportsEsports, null, tint = MustWakePalette.HeroAccent, modifier = Modifier.size(29.dp))
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("FREE PLAY", color = MustWakePalette.HeroAccent, style = MaterialTheme.typography.labelMedium)
-                            Text("Train your focus, one round at a time.", color = MustWakePalette.HeroOnSurface, style = MaterialTheme.typography.titleLarge)
-                            Text("Your scores stay on this device.", color = MustWakePalette.HeroOnSurface.copy(alpha = 0.76f), style = MaterialTheme.typography.bodySmall)
+                            Icon(Icons.Default.SportsEsports, contentDescription = null, tint = MustWakePalette.Terracotta, modifier = Modifier.size(16.dp))
+                            Text("6 GAMES", color = MustWakePalette.DeepTerracotta, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
+
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Text(
-                        "CHOOSE YOUR LEVEL",
-                        color = MustWakePalette.MutedCocoa,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    DifficultySelector(
-                        selected = selectedDifficulty,
-                        onSelected = onDifficultySelected
-                    )
+                Card(
+                    shape = RoundedCornerShape(25.dp),
+                    colors = CardDefaults.cardColors(containerColor = MustWakePalette.HeroSurface)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                Modifier.size(50.dp).clip(CircleShape)
+                                    .background(MustWakePalette.HeroOnSurface.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = MustWakePalette.HeroAccent, modifier = Modifier.size(26.dp))
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("YOUR GAME JOURNEY", color = MustWakePalette.HeroAccent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "${progress.completedRounds} rounds completed",
+                                    color = MustWakePalette.HeroOnSurface,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "Scores and achievements stay on this device.",
+                                    color = MustWakePalette.HeroOnSurface.copy(alpha = 0.76f),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            GameSummaryMetric(progress.dailyStreak.toString(), "DAY STREAK", Modifier.weight(1f), dark = true)
+                            GameSummaryMetric(progress.totalAttempts.toString(), "TOTAL RUNS", Modifier.weight(1f), dark = true)
+                            GameSummaryMetric(progress.achievements.count { it.unlocked }.toString(), "BADGES", Modifier.weight(1f), dark = true)
+                        }
+                    }
+                }
+            }
+
+            item {
+                Card(
+                    shape = RoundedCornerShape(23.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (progress.dailyChallengeCompleted) MustWakePalette.PaleOlive else MustWakePalette.CardCream
+                    ),
+                    border = BorderStroke(1.dp, MustWakePalette.Border)
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "TODAY'S CHALLENGE",
+                                color = if (progress.dailyChallengeCompleted) MustWakePalette.OnOliveContainer else MustWakePalette.Terracotta,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Surface(
+                                color = if (progress.dailyChallengeCompleted) MustWakePalette.OnOliveContainer.copy(alpha = 0.10f) else MustWakePalette.SoftRose,
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    if (progress.dailyChallengeCompleted) "COMPLETED" else challenge.difficulty.uppercase(),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    color = if (progress.dailyChallengeCompleted) MustWakePalette.OnOliveContainer else MustWakePalette.DeepTerracotta,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Text(
+                            GamesProgressStore.gameTitle(challenge.gameKey),
+                            color = if (progress.dailyChallengeCompleted) MustWakePalette.OnOliveContainer else MustWakePalette.Cocoa,
+                            style = MaterialTheme.typography.headlineSmall
+                        )
+                        Text(
+                            "Complete one ${challenge.difficulty} round to keep your daily streak moving.",
+                            color = if (progress.dailyChallengeCompleted) MustWakePalette.OnOliveContainer.copy(alpha = 0.78f) else MustWakePalette.MutedCocoa,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                if (progress.dailyChallengeCompleted) "Today's challenge is saved."
+                                else "Optional · skipping a day never affects your alarms.",
+                                color = if (progress.dailyChallengeCompleted) MustWakePalette.OnOliveContainer else MustWakePalette.MutedCocoa,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                onClick = { onPlayDailyChallenge(challengeMode, challengeDifficulty) },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (progress.dailyChallengeCompleted) MustWakePalette.OnOliveContainer else MustWakePalette.Terracotta,
+                                    contentColor = if (progress.dailyChallengeCompleted) MustWakePalette.PaleOlive else MustWakePalette.OnTerracotta
+                                ),
+                                contentPadding = PaddingValues(horizontal = 13.dp, vertical = 9.dp)
+                            ) {
+                                Text(if (progress.dailyChallengeCompleted) "Replay" else "Play")
+                                Spacer(Modifier.width(5.dp))
+                                Icon(Icons.Default.ArrowForward, contentDescription = null, modifier = Modifier.size(15.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("CHOOSE YOUR DIFFICULTY", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    DifficultySelector(selected = selectedDifficulty, onSelected = onDifficultySelected)
                     Text(
                         when (selectedDifficulty) {
-                            GameDifficulty.EASY -> "A relaxed warm-up to get started."
-                            GameDifficulty.AVERAGE -> "A balanced challenge for daily practice."
-                            GameDifficulty.HARD -> "A sharper test of speed and memory."
-                            GameDifficulty.EXTREME -> "Maximum challenge: tighter limits, harder patterns and faster decisions."
+                            GameDifficulty.EASY -> "Easy · Learn the mechanics at a relaxed pace."
+                            GameDifficulty.AVERAGE -> "Average · A balanced everyday challenge."
+                            GameDifficulty.HARD -> "Hard · Faster decisions and tighter margins."
+                            GameDifficulty.EXTREME -> "Extreme · High intensity, fewer mistakes and denser puzzles."
                         },
                         color = MustWakePalette.MutedCocoa,
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
             }
+
+            item {
+                Text("GAME LIBRARY", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            }
             item {
                 GameChoiceCard(
                     title = "Math Sprint",
-                    subtitle = "Solve quick calculations in a 60-second round.",
+                    subtitle = "Solve quick calculations before the timer ends.",
                     detail = when (selectedDifficulty) {
                         GameDifficulty.EASY -> "Addition · subtraction · small numbers"
                         GameDifficulty.AVERAGE -> "Add · subtract · multiply"
@@ -302,10 +435,10 @@ private fun GamesHubScreen(
             item {
                 GameChoiceCard(
                     title = "Memory Match",
-                    subtitle = "Flip cards and match every hidden pair.",
-                    detail = "${selectedDifficulty.memoryPairs} pairs · Move counter · Timed",
+                    subtitle = "Flip cards, remember positions and match every pair.",
+                    detail = "${selectedDifficulty.memoryPairs} pairs · Timed · Move counter",
                     best = if (memoryBest > 0) "${selectedDifficulty.label} best: ${formatGameTime(memoryBest)}" else "${selectedDifficulty.label} best: Not set",
-                    icon = { Icon(Icons.Default.GridView, null, tint = MustWakePalette.Olive, modifier = Modifier.size(27.dp)) },
+                    icon = { Icon(Icons.Default.GridView, null, tint = MustWakePalette.OnOliveContainer, modifier = Modifier.size(27.dp)) },
                     tint = MustWakePalette.PaleOlive,
                     onClick = { onSelectGame(GameMode.MEMORY) }
                 )
@@ -313,18 +446,18 @@ private fun GamesHubScreen(
             item {
                 GameChoiceCard(
                     title = "Sequence Recall",
-                    subtitle = "Memorise the number pattern, then repeat it without looking.",
+                    subtitle = "Memorise number patterns and repeat them in order.",
                     detail = "Starts with ${selectedDifficulty.startSequenceLength} numbers · ${selectedDifficulty.mistakeLimit} mistake(s) allowed",
                     best = "${selectedDifficulty.label} best level: $sequenceBest",
                     icon = { Icon(Icons.Default.Psychology, null, tint = MustWakePalette.Gold, modifier = Modifier.size(27.dp)) },
-                    tint = MustWakePalette.HeroAccent,
+                    tint = MustWakePalette.SoftGold,
                     onClick = { onSelectGame(GameMode.SEQUENCE) }
                 )
             }
             item {
                 GameChoiceCard(
                     title = "Reaction Rush",
-                    subtitle = "Tap as soon as the signal appears. Avoid false starts.",
+                    subtitle = "Wait for the signal. Tap quickly without false starts.",
                     detail = "${selectedDifficulty.reactionRounds} signals · ${selectedDifficulty.reactionFalseStarts} false start(s) allowed",
                     best = "Best average: ${readReactionBest(prefs, selectedDifficulty)}",
                     icon = { Icon(Icons.Default.Timer, null, tint = MustWakePalette.Terracotta, modifier = Modifier.size(27.dp)) },
@@ -335,33 +468,185 @@ private fun GamesHubScreen(
             item {
                 GameChoiceCard(
                     title = "Stroop Switch",
-                    subtitle = "Ignore the word when asked for ink colour. Extreme adds rule switching.",
+                    subtitle = "Ignore distractions and follow the instruction.",
                     detail = "${selectedDifficulty.stroopRounds} trials · ${selectedDifficulty.stroopMistakes} mistakes allowed",
                     best = "Best accuracy: ${readStroopBest(prefs, selectedDifficulty)}",
                     icon = { Icon(Icons.Default.Visibility, null, tint = MustWakePalette.Gold, modifier = Modifier.size(27.dp)) },
-                    tint = MustWakePalette.HeroAccent,
+                    tint = MustWakePalette.SoftGold,
                     onClick = { onSelectGame(GameMode.STROOP) }
                 )
             }
             item {
                 GameChoiceCard(
                     title = "Chimp Grid",
-                    subtitle = "Remember numbered positions, then tap them in order after labels vanish.",
-                    detail = "${selectedDifficulty.chimpStartNumbers} starting numbers · ${selectedDifficulty.chimpStrikes} strike(s) · ${selectedDifficulty.chimpColumns}×${selectedDifficulty.chimpRows} grid",
+                    subtitle = "Remember where the numbers were, then tap in order.",
+                    detail = "${selectedDifficulty.chimpStartNumbers} starting numbers · ${selectedDifficulty.chimpStrikes} strike(s) · ${selectedDifficulty.chimpColumns}×${selectedDifficulty.chimpRows}",
                     best = "Best set: ${readChimpBest(prefs, selectedDifficulty)}",
-                    icon = { Icon(Icons.Default.GridView, null, tint = MustWakePalette.Olive, modifier = Modifier.size(27.dp)) },
+                    icon = { Icon(Icons.Default.GridView, null, tint = MustWakePalette.OnOliveContainer, modifier = Modifier.size(27.dp)) },
                     tint = MustWakePalette.PaleOlive,
                     onClick = { onSelectGame(GameMode.CHIMP) }
                 )
             }
+
+            item {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("PERSONAL RECORDS", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text(selectedDifficulty.label.uppercase(), color = MustWakePalette.Terracotta, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+            }
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(21.dp),
+                    colors = CardDefaults.cardColors(containerColor = MustWakePalette.CardCream),
+                    border = BorderStroke(1.dp, MustWakePalette.Border)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        recordRows.forEachIndexed { index, record ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(record.first, color = MustWakePalette.Cocoa, style = MaterialTheme.typography.bodySmall)
+                                Text(record.second, color = MustWakePalette.DeepTerracotta, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            }
+                            if (index != recordRows.lastIndex) androidx.compose.material3.HorizontalDivider(color = MustWakePalette.Border)
+                        }
+                    }
+                }
+            }
+
+            item {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("ACHIEVEMENTS", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text("${progress.achievements.count { it.unlocked }}/${progress.achievements.size} unlocked", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            items(progress.achievements.chunked(2).size) { index ->
+                val pair = progress.achievements.chunked(2)[index]
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    pair.forEach { achievement ->
+                        Card(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (achievement.unlocked) MustWakePalette.PaleOlive else MustWakePalette.WarmCanvas
+                            ),
+                            border = BorderStroke(1.dp, MustWakePalette.Border)
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Icon(
+                                    if (achievement.unlocked) Icons.Default.EmojiEvents else Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = if (achievement.unlocked) MustWakePalette.OnOliveContainer else MustWakePalette.MutedCocoa,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                                Text(
+                                    achievement.title,
+                                    color = if (achievement.unlocked) MustWakePalette.OnOliveContainer else MustWakePalette.Cocoa,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    achievement.description,
+                                    color = if (achievement.unlocked) MustWakePalette.OnOliveContainer.copy(alpha = 0.82f) else MustWakePalette.MutedCocoa,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    minLines = 2
+                                )
+                                if (!achievement.unlocked) {
+                                    Text(
+                                        "${achievement.progress}/${achievement.target}",
+                                        color = MustWakePalette.Terracotta,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                } else {
+                                    Text("UNLOCKED", color = MustWakePalette.OnOliveContainer, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+
+            item {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("GAME HISTORY", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Text("Your latest rounds on this device", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.labelSmall)
+                    }
+                    TextButton(onClick = { showAllHistory = !showAllHistory }) {
+                        Text(if (showAllHistory) "Show less" else "View all")
+                    }
+                }
+            }
+            if (progress.recentHistory.isEmpty()) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MustWakePalette.WarmCanvas)
+                    ) {
+                        Text(
+                            "Your completed rounds and attempts will appear here.",
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            color = MustWakePalette.MutedCocoa,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            } else {
+                val historyItems = if (showAllHistory) progress.recentHistory else progress.recentHistory.take(4)
+                items(historyItems.size) { index ->
+                    val entry = historyItems[index]
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(MustWakePalette.SoftRose),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.SportsEsports, contentDescription = null, tint = MustWakePalette.Terracotta, modifier = Modifier.size(18.dp))
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(GamesProgressStore.gameTitle(entry.gameKey), color = MustWakePalette.Cocoa, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text("${entry.difficulty} · ${GamesProgressStore.dateLabel(entry.timestampMillis)}", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.labelSmall)
+                        }
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(entry.scoreLabel.ifBlank { "Played" }, color = MustWakePalette.DeepTerracotta, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Text(if (entry.isDailyChallenge) "DAILY" else if (entry.completed) "COMPLETE" else "ATTEMPT", color = if (entry.isDailyChallenge) MustWakePalette.OnOliveContainer else MustWakePalette.MutedCocoa, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                    if (index != historyItems.lastIndex) androidx.compose.material3.HorizontalDivider(color = MustWakePalette.Border)
+                }
+            }
+
             item {
                 Text(
-                    "These are standalone mini-games. They never change your alarms, wake missions or spiritual-practice progress.",
+                    "Daily challenges are optional. Skipping a day never affects your alarms, wake missions or spiritual-practice progress.",
                     color = MustWakePalette.MutedCocoa,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.padding(horizontal = 2.dp, vertical = 3.dp)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun GameSummaryMetric(value: String, label: String, modifier: Modifier = Modifier, dark: Boolean = false) {
+    Surface(
+        modifier = modifier,
+        color = if (dark) MustWakePalette.HeroOnSurface.copy(alpha = 0.10f) else MustWakePalette.WarmCanvas,
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(Modifier.padding(horizontal = 9.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(value, color = if (dark) MustWakePalette.HeroOnSurface else MustWakePalette.Cocoa, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(label, color = if (dark) MustWakePalette.HeroOnSurface.copy(alpha = 0.72f) else MustWakePalette.MutedCocoa, style = MaterialTheme.typography.labelSmall)
         }
     }
 }
