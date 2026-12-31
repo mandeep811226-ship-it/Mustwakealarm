@@ -10,6 +10,12 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.mustwake.alarm.data.AlarmDatabase
@@ -86,6 +92,7 @@ class AlarmRingingActivity : ComponentActivity() {
                     var spiritualSessionId by remember { mutableStateOf<String?>(null) }
 
                     LaunchedEffect(alarmId) {
+                        MustWakeDiagnostics.record(applicationContext, category = "ALARM", event = "ringing_activity_load_started", details = "backup=$isBackupMission", alarmId = alarmId.takeIf { it >= 0 })
                         alarm = if (alarmId == AlarmPreviewStore.PREVIEW_ALARM_ID) {
                             AlarmPreviewStore.load(applicationContext)
                         } else {
@@ -95,12 +102,14 @@ class AlarmRingingActivity : ComponentActivity() {
                                     .getAlarmById(alarmId)
                             }
                         }
+                        MustWakeDiagnostics.record(applicationContext, category = "ALARM", event = "ringing_alarm_configuration_loaded", details = "alarm_found=${alarm != null};wake_method=${alarm?.wakeMethod ?: "missing"};spiritual_practice_id_present=${!alarm?.spiritualPracticeId.isNullOrBlank()}", alarmId = alarmId.takeIf { it >= 0 })
                         if (alarm?.wakeMethod == "SPIRITUAL" && !isBackupMission) {
                             val practiceId = alarm?.spiritualPracticeId
                             if (!practiceId.isNullOrBlank()) {
                                 spiritualPractice = withContext(Dispatchers.IO) {
                                     AlarmDatabase.getDatabase(applicationContext).spiritualPracticeDao().getPractice(practiceId)
                                 }
+                                MustWakeDiagnostics.record(applicationContext, level = if (spiritualPractice == null) "ERROR" else "INFO", category = "SPIRITUAL", event = "ringing_spiritual_practice_lookup_completed", details = "practice_found=${spiritualPractice != null}", alarmId = alarmId)
                                 val awaitingSession = withContext(Dispatchers.IO) {
                                     AlarmDatabase.getDatabase(applicationContext).spiritualPracticeDao().getAwaitingAwakeSession(alarmId)
                                 }
@@ -175,6 +184,23 @@ class AlarmRingingActivity : ComponentActivity() {
                                 }
                             }
                         )
+                    } else if (isLoaded && alarm?.wakeMethod == "SPIRITUAL" && !isBackupMission && !showPostWakeVerification && spiritualPractice == null) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(24.dp),
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text("Spiritual practice could not be loaded. The alarm is still active.")
+                            Text("Tap Retry to reload the selected practice. Do not dismiss the alarm to bypass this error.")
+                            Button(onClick = {
+                                lifecycleScope.launch {
+                                    val practiceId = alarm?.spiritualPracticeId
+                                    spiritualPractice = if (practiceId.isNullOrBlank()) null else withContext(Dispatchers.IO) {
+                                        AlarmDatabase.getDatabase(applicationContext).spiritualPracticeDao().getPractice(practiceId)
+                                    }
+                                    MustWakeDiagnostics.record(applicationContext, level = if (spiritualPractice == null) "ERROR" else "INFO", category = "SPIRITUAL", event = "ringing_spiritual_practice_retry_completed", details = "practice_found=${spiritualPractice != null}", alarmId = alarmId)
+                                }
+                            }) { Text("Retry practice load") }
+                        }
                     } else if (isLoaded) {
                         RingingScreen(
                             alarm = alarm,
