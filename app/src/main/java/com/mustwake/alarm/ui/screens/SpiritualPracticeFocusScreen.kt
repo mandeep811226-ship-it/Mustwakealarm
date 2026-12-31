@@ -529,7 +529,7 @@ fun SpiritualPracticeFocusScreen(
                         ) {
                             Box(
                                 Modifier.size(7.dp).background(
-                                    if (isListening || complete) MustWakePalette.Olive else MustWakePalette.Gold,
+                                    if (isListening || complete) MustWakePalette.OnOliveContainer else MustWakePalette.Gold,
                                     RoundedCornerShape(50)
                                 )
                             )
@@ -752,13 +752,13 @@ Button(
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     "YOUR JAAP IS COMPLETED",
-                                    color = MustWakePalette.Cocoa,
+                                    color = MustWakePalette.OnOliveContainer,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
                                     if (targetCount > 0) "All $targetCount repetitions saved." else "Your practice target is complete.",
-                                    color = MustWakePalette.MutedCocoa,
+                                    color = MustWakePalette.OnOliveContainer.copy(alpha = 0.78f),
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
@@ -974,9 +974,9 @@ Button(
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.Check, contentDescription = null, tint = MustWakePalette.Olive, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Check, contentDescription = null, tint = MustWakePalette.OnOliveContainer, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(7.dp))
-                                Text("JAAP ACTIVE · KEEP GOING", color = MustWakePalette.Olive, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                                Text("JAAP ACTIVE · KEEP GOING", color = MustWakePalette.OnOliveContainer, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                             }
                         }
                     }
