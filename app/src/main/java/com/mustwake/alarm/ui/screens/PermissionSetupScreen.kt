@@ -305,7 +305,7 @@ private fun PermissionItemCard(
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MustWakePalette.Terracotta)
                 ) {
-                    Text(buttonText, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(buttonText, color = MustWakePalette.OnTerracotta, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
