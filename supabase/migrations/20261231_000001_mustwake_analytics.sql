@@ -8,6 +8,7 @@ create table if not exists public.wake_sessions (
     alarm_id integer not null,
     scheduled_at timestamptz not null,
     started_at timestamptz not null,
+    completed_at timestamptz,
     updated_at timestamptz not null,
     status text not null,
     wake_method text not null default 'UNKNOWN',
@@ -81,9 +82,9 @@ select
     user_id,
     local_day,
     count(*)::integer as wake_count,
-    count(*) filter (where status in ('completed', 'verified_awake'))::integer as successful_count,
+    count(*) filter (where status in ('completed', 'verified_awake', 'awaiting_verification'))::integer as successful_count,
     count(*) filter (where status in ('missed', 'failed'))::integer as missed_count,
-    count(*) filter (where status in ('dismissed', 'starting', 'ringing'))::integer as unclassified_count,
+    count(*) filter (where status in ('starting', 'ringing', 'unknown'))::integer as unclassified_count,
     round(avg(local_wake_hour)::numeric, 2) as average_wake_hour
 from public.wake_sessions
 group by user_id, local_day;
