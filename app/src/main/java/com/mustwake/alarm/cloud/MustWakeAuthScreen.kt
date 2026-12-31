@@ -32,6 +32,7 @@ import androidx.credentials.CustomCredential
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import java.security.SecureRandom
+import java.security.MessageDigest
 import android.util.Base64
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -108,15 +109,19 @@ fun MustWakeAuthScreen() {
                     message = null
                     scope.launch {
                         try {
+                            // Supabase expects the raw nonce, while Google must receive its SHA-256 hash.
                             val nonceBytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
-                            val nonce = Base64.encodeToString(
+                            val rawNonce = Base64.encodeToString(
                                 nonceBytes,
                                 Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
                             )
+                            val hashedNonce = MessageDigest.getInstance("SHA-256")
+                                .digest(rawNonce.toByteArray(Charsets.UTF_8))
+                                .joinToString("") { byte -> "%02x".format(byte) }
                             val googleOption = GetGoogleIdOption.Builder()
                                 .setFilterByAuthorizedAccounts(false)
                                 .setServerClientId(com.mustwake.alarm.BuildConfig.GOOGLE_WEB_CLIENT_ID)
-                                .setNonce(nonce)
+                                .setNonce(hashedNonce)
                                 .setAutoSelectEnabled(false)
                                 .build()
                             val request = GetCredentialRequest.Builder()
@@ -137,7 +142,7 @@ fun MustWakeAuthScreen() {
                             val result = SupabaseAuthRepository.signInWithGoogleIdToken(
                                 context = context,
                                 idToken = googleCredential.idToken,
-                                nonce = nonce
+                                nonce = rawNonce
                             )
                             message = result.message
                         } catch (error: androidx.credentials.exceptions.GetCredentialCancellationException) {
