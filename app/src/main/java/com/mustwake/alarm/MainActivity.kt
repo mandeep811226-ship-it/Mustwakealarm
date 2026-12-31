@@ -5,6 +5,7 @@ import com.mustwake.alarm.cloud.MustWakeCloudSyncScheduler
 import com.mustwake.alarm.cloud.SupabaseAuthRepository
 import com.mustwake.alarm.cloud.WakeAnalyticsScreen
 import com.mustwake.alarm.ui.screens.SettingsScreen
+import com.mustwake.alarm.ui.screens.GamesScreen
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Alignment
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 
@@ -108,7 +110,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class MainTab { HOME, PRACTICE, HISTORY, SETTINGS }
+private enum class MainTab { HOME, PRACTICE, GAMES, HISTORY, SETTINGS }
 
 @Composable
 fun MustWakeAppContent() {
@@ -401,6 +403,19 @@ fun MustWakeAppContent() {
                             )
                         )
                         NavigationBarItem(
+                            selected = activeTab == MainTab.GAMES,
+                            onClick = { activeTab = MainTab.GAMES },
+                            icon = { Icon(Icons.Default.SportsEsports, contentDescription = null) },
+                            label = { Text("Games") },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MustWakePalette.Terracotta,
+                                selectedTextColor = MustWakePalette.DeepTerracotta,
+                                indicatorColor = MustWakePalette.SoftRose,
+                                unselectedIconColor = MustWakePalette.MutedCocoa,
+                                unselectedTextColor = MustWakePalette.MutedCocoa
+                            )
+                        )
+                        NavigationBarItem(
                             selected = activeTab == MainTab.HISTORY,
                             onClick = { activeTab = MainTab.HISTORY },
                             icon = { Icon(Icons.Default.ShowChart, contentDescription = null) },
@@ -475,6 +490,7 @@ fun MustWakeAppContent() {
                             dao = practiceDao,
                             onBack = { activeTab = MainTab.HOME }
                         )
+                        MainTab.GAMES -> GamesScreen()
                         MainTab.HISTORY -> WakeAnalyticsScreen(
                             onBack = { activeTab = MainTab.HOME }
                         )
