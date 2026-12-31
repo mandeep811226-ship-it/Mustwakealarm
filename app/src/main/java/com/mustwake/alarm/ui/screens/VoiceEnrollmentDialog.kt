@@ -100,7 +100,7 @@ fun VoiceEnrollmentDialog(
         } else {
             "Say the complete target phrase once, then stay quiet."
         }
-        status = "Get ready · microphone capture starts in 1 second."
+        status = "Get ready · capture starts in 1 second. Wait for “Speak now” before speaking."
         MustWakeDiagnostics.record(
             context = context,
             category = "VOICE_ENROLLMENT",
@@ -124,6 +124,11 @@ fun VoiceEnrollmentDialog(
                         capturePeakLevel = progress.peakWindowLevel.toFloat().coerceIn(0f, 1f)
                         activeWindows = progress.activeWindows
                         totalWindows = progress.totalWindows
+                        status = when {
+                            progress.totalWindows < 25 -> "Measuring room noise · stay quiet for the first half-second."
+                            progress.activeWindows == 0 -> "Speak now · say the complete phrase once, then stay quiet."
+                            else -> "Phrase activity detected · finish the phrase once, then stay quiet."
+                        }
                     }
                 }
 
@@ -304,7 +309,7 @@ fun VoiceEnrollmentDialog(
         text = {
             Column(modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "On-device enrollment. Raw recordings are discarded after MFCC extraction. Only derived voice features are saved locally. Keep quiet for the first 0.5 seconds so background noise can be measured, then say the phrase once. For non-target samples, repeat the exact word that caused false counts (for example, Hello) at least 3 times. Use your normal alarm phone position.",
+                    "On-device enrollment. Raw recordings are discarded after MFCC extraction. Only derived voice features are saved locally. After recording begins, wait for the on-screen “Speak now” cue, say the phrase once, then stay quiet. For non-target samples, repeat the exact word that caused false counts (for example, Hello) at least 3 times. Use your normal alarm phone position.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 Text(
