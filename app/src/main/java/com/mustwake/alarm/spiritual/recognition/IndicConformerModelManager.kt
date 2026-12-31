@@ -98,8 +98,8 @@ class IndicConformerModelManager(context: Context) {
         const val MODEL_NAME = "indicconformer-pa.int8.onnx"
         const val TOKENS_NAME = "indicconformer-tokens.txt"
         // Pinned model repository. The Punjabi graph is an INT8 sherpa-onnx NeMo-CTC export.
-        const val MODEL_URL = "https://huggingface.co/nikh360pro/capsbro-indic-conformer/resolve/main/indicconformer-pa.int8.onnx"
-        const val TOKENS_URL = "https://huggingface.co/nikh360pro/capsbro-indic-conformer/resolve/main/indicconformer-tokens.txt"
+        const val MODEL_URL = "https://huggingface.co/Gowtham-Docglasses-AI/indic-conformer-600m-sherpa-onnx-int8/resolve/main/indicconformer-pa.int8.onnx"
+        const val TOKENS_URL = "https://huggingface.co/Gowtham-Docglasses-AI/indic-conformer-600m-sherpa-onnx-int8/resolve/main/indicconformer-tokens.txt"
         private const val MIN_MODEL_BYTES = 50L * 1024L * 1024L
         private const val MAX_MODEL_BYTES = 800L * 1024L * 1024L
     }
