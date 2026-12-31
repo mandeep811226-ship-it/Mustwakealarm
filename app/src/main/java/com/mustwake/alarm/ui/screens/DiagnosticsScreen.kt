@@ -47,6 +47,7 @@ import com.mustwake.alarm.ui.theme.MintSuccess
 import com.mustwake.alarm.ui.theme.SurfaceCard
 import com.mustwake.alarm.ui.theme.TextPrimary
 import com.mustwake.alarm.ui.theme.TextSecondary
+import com.mustwake.alarm.ui.theme.MustWakePalette
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -68,21 +69,27 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Diagnostic log", color = TextPrimary, fontWeight = FontWeight.Bold) },
+                title = {
+                    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                        Text("Diagnostic log", color = TextPrimary, fontWeight = FontWeight.Bold)
+                        Text("On-device engineering events", color = TextSecondary, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                    }
+                },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary) } },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.background)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MustWakePalette.Ivory)
             )
         },
-        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.background
+        containerColor = MustWakePalette.Ivory
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp)) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = SurfaceCard)
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MustWakePalette.CardCream),
+                border = androidx.compose.foundation.BorderStroke(1.dp, MustWakePalette.Border)
             ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("LOCAL DIAGNOSTICS", color = ElectricCoral, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("LOCAL DIAGNOSTICS", color = ElectricCoral, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
                     Text("Stores up to ${MustWakeDiagnostics.MAX_EVENTS} events for up to ${MustWakeDiagnostics.RETENTION_DAYS} days.", color = TextPrimary, fontWeight = FontWeight.SemiBold)
                     Text("Export includes the last four days. Logs stay on this device unless you choose to share the report.", color = TextSecondary, fontSize = 12.sp)
                     exportStatus?.let { Text(it, color = if (it.startsWith("Export failed")) ElectricCoral else MintSuccess, fontSize = 12.sp) }
@@ -115,7 +122,8 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
                         },
                         enabled = !exporting,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(16.dp),
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MustWakePalette.Terracotta)
                     ) {
                         Icon(Icons.Default.Share, contentDescription = null)
                         Spacer(Modifier.height(1.dp))
@@ -149,7 +157,8 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(16.dp),
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MustWakePalette.DeepTerracotta)
                     ) {
                         Icon(Icons.Default.Share, contentDescription = null)
                         Spacer(Modifier.height(1.dp))
@@ -158,14 +167,15 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Text("RECENT EVENTS · ${events.size}", color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("Recent events · ${events.size}", color = MustWakePalette.Cocoa, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(events, key = { it.id }) { event ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = SurfaceCard)
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MustWakePalette.WarmCanvas),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MustWakePalette.Border.copy(alpha = 0.7f))
                     ) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
