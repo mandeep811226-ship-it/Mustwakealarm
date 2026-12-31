@@ -49,7 +49,7 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
             AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
             maxOf(minBuffer, SAMPLE_RATE * 2)
         )
-        val segmenter = Pcm16UtteranceSegmenter(maximumUtteranceMillis = 2_500)
+        val segmenter = Pcm16UtteranceSegmenter(maximumUtteranceMillis = 12_000)
         val frame = ShortArray(Pcm16UtteranceSegmenter.SAMPLES_PER_FRAME)
         var filled = 0
         try {
