@@ -16,6 +16,7 @@ import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlin.math.sqrt
@@ -185,7 +186,10 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
                 "capture_session_id=$captureSessionId;source=$safeCaptureContext;audio_buffers_cleared=true;total_samples=$totalSamples;capture_duration_ms=$elapsed;speech_active_frames=$speechActiveFrames;utterances_captured=$capturedUtterances;max_frame_rms=${"%.5f".format(java.util.Locale.ROOT, maximumFrameRms)};max_peak_amplitude=$maximumPeakAmplitude"
             )
         }
-        error("Microphone capture stopped.")
+        // Cancellation is the normal way the UI stops this long-running capture loop.
+        // Re-throw it as cancellation instead of surfacing a false model-unavailable error.
+        currentCoroutineContext().ensureActive()
+        error("Microphone capture stopped unexpectedly.")
     }
 
     private fun diagnostic(event: String, details: String) {
