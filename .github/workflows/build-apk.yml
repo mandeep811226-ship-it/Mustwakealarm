@@ -51,10 +51,14 @@ jobs:
           java-version: "17"
           distribution: temurin
       - uses: gradle/actions/setup-gradle@v4
-      # Compile the Android instrumentation APK without booting an emulator.
-      # Live microphone behaviour still requires validation on a physical phone.
-      - name: Compile Android instrumentation tests
-        run: ./gradlew assembleDebugAndroidTest --no-daemon --stacktrace --warning-mode all
+      - name: Run Android instrumentation tests on API 35 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: ./gradlew connectedDebugAndroidTest --no-daemon --stacktrace --warning-mode all
       - name: Upload instrumentation test APK
         uses: actions/upload-artifact@v4
         with:
