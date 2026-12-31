@@ -192,18 +192,24 @@ private fun readChimpBest(prefs: android.content.SharedPreferences, difficulty: 
 fun GamesScreen() {
     var selectedGame by rememberSaveable { mutableStateOf<GameMode?>(null) }
     var difficultyName by rememberSaveable { mutableStateOf(GameDifficulty.EASY.name) }
+    var hubRefreshToken by rememberSaveable { mutableIntStateOf(0) }
     val difficulty = GameDifficulty.valueOf(difficultyName)
-    BackHandler(enabled = selectedGame != null) { selectedGame = null }
+    fun returnToHub() {
+        selectedGame = null
+        hubRefreshToken += 1
+    }
+    BackHandler(enabled = selectedGame != null) { returnToHub() }
 
     when (selectedGame) {
-        GameMode.MATH -> MathSprintScreen(difficulty = difficulty, onBack = { selectedGame = null })
-        GameMode.MEMORY -> MemoryMatchScreen(difficulty = difficulty, onBack = { selectedGame = null })
-        GameMode.SEQUENCE -> SequenceRecallScreen(difficulty = difficulty, onBack = { selectedGame = null })
-        GameMode.REACTION -> ReactionRushScreen(difficulty = difficulty, onBack = { selectedGame = null })
-        GameMode.STROOP -> StroopSwitchScreen(difficulty = difficulty, onBack = { selectedGame = null })
-        GameMode.CHIMP -> ChimpGridScreen(difficulty = difficulty, onBack = { selectedGame = null })
+        GameMode.MATH -> MathSprintScreen(difficulty = difficulty, onBack = ::returnToHub)
+        GameMode.MEMORY -> MemoryMatchScreen(difficulty = difficulty, onBack = ::returnToHub)
+        GameMode.SEQUENCE -> SequenceRecallScreen(difficulty = difficulty, onBack = ::returnToHub)
+        GameMode.REACTION -> ReactionRushScreen(difficulty = difficulty, onBack = ::returnToHub)
+        GameMode.STROOP -> StroopSwitchScreen(difficulty = difficulty, onBack = ::returnToHub)
+        GameMode.CHIMP -> ChimpGridScreen(difficulty = difficulty, onBack = ::returnToHub)
         null -> GamesHubScreen(
             selectedDifficulty = difficulty,
+            refreshToken = hubRefreshToken,
             onDifficultySelected = { difficultyName = it.name },
             onSelectGame = { selectedGame = it },
             onPlayDailyChallenge = { game, level ->
@@ -217,13 +223,14 @@ fun GamesScreen() {
 @Composable
 private fun GamesHubScreen(
     selectedDifficulty: GameDifficulty,
+    refreshToken: Int,
     onDifficultySelected: (GameDifficulty) -> Unit,
     onSelectGame: (GameMode) -> Unit,
     onPlayDailyChallenge: (GameMode, GameDifficulty) -> Unit
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("mustwake_game_stats", Context.MODE_PRIVATE) }
-    val progress = remember { GamesProgressStore.snapshot(context) }
+    val progress = remember(refreshToken) { GamesProgressStore.snapshot(context) }
     var showAllHistory by rememberSaveable { mutableStateOf(false) }
     val challenge = progress.dailyChallenge
     val challengeMode = when (challenge.gameKey) {
