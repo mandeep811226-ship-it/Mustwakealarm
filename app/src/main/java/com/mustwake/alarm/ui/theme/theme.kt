@@ -90,7 +90,7 @@ private val MustWakeLightColorScheme = lightColorScheme(
 )
 
 private val MustWakeDarkColorScheme = darkColorScheme(
-    primary = Color(0xFFB85F45),
+    primary = Color(0xFFAE543B),
     onPrimary = Color(0xFFFFF5F0),
     primaryContainer = Color(0xFF60382D),
     onPrimaryContainer = Color(0xFFFFDAD0),
