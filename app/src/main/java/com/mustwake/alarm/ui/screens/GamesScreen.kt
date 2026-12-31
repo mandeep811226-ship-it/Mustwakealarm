@@ -1,6 +1,7 @@
 package com.mustwake.alarm.ui.screens
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -574,6 +576,24 @@ private fun MathSprintScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
 }
 
 private fun createMathQuestion(difficulty: GameDifficulty): MathQuestion {
+    if (difficulty == GameDifficulty.EXTREME) {
+        val a = Random.nextInt(18, 86)
+        val b = Random.nextInt(2, 9)
+        val c = Random.nextInt(12, 91)
+        val (prompt, answer) = when (Random.nextInt(3)) {
+            0 -> "$a × $b + $c" to (a * b + c)
+            1 -> "${a * b} ÷ $b + $c" to (a + c)
+            else -> "$a × $b − $c" to (a * b - c).coerceAtLeast(0)
+        }
+        val choices = buildSet {
+            add(answer)
+            while (size < 4) {
+                val offset = Random.nextInt(-24, 25)
+                add((answer + if (offset == 0) 13 else offset).coerceAtLeast(0))
+            }
+        }.toList().shuffled()
+        return MathQuestion(prompt, answer, choices)
+    }
     val operators = when (difficulty) {
         GameDifficulty.EASY -> listOf("+", "-")
         GameDifficulty.AVERAGE -> listOf("+", "-", "×")
