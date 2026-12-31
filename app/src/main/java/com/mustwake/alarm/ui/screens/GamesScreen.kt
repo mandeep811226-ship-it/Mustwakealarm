@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -202,7 +203,7 @@ private fun GameChoiceCard(
                 Text(detail, color = MustWakePalette.Terracotta, style = MaterialTheme.typography.labelSmall)
                 Text(best, color = MustWakePalette.Olive, style = MaterialTheme.typography.labelMedium)
             }
-            Icon(Icons.Default.ArrowBack, contentDescription = null, tint = MustWakePalette.MutedCocoa, modifier = Modifier.size(18.dp))
+            Icon(Icons.Default.ArrowForward, contentDescription = null, tint = MustWakePalette.MutedCocoa, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -537,11 +538,12 @@ private fun SequenceRecallScreen(onBack: () -> Unit) {
     var level by remember { mutableIntStateOf(1) }
     var mistakes by remember { mutableIntStateOf(0) }
     var numbers by remember { mutableStateOf(createNumberSequence(3)) }
+    var sequenceRound by remember { mutableIntStateOf(0) }
     var nextIndex by remember { mutableIntStateOf(0) }
     var showing by remember { mutableStateOf(true) }
     var feedback by remember { mutableStateOf("Memorise the numbers in the order shown.") }
 
-    LaunchedEffect(numbers, active) {
+    LaunchedEffect(sequenceRound, active) {
         if (active) {
             showing = true
             delay((numbers.size * 650L) + 800L)
@@ -590,6 +592,7 @@ private fun SequenceRecallScreen(onBack: () -> Unit) {
                                             prefs.edit().putInt("sequence_best_level", bestLevel).apply()
                                         }
                                         numbers = createNumberSequence((level + 2).coerceAtMost(9))
+                                        sequenceRound += 1
                                         nextIndex = 0
                                         feedback = "Correct! Next level."
                                     } else {
@@ -604,6 +607,7 @@ private fun SequenceRecallScreen(onBack: () -> Unit) {
                                     } else {
                                         nextIndex = 0
                                         numbers = createNumberSequence((level + 2).coerceAtMost(9))
+                                        sequenceRound += 1
                                         feedback = "Not that order. Watch the new pattern."
                                     }
                                 }
@@ -630,6 +634,7 @@ private fun SequenceRecallScreen(onBack: () -> Unit) {
                     mistakes = 0
                     nextIndex = 0
                     numbers = createNumberSequence(3)
+                    sequenceRound += 1
                     feedback = "Watch the numbers, then repeat them."
                     active = true
                 },
