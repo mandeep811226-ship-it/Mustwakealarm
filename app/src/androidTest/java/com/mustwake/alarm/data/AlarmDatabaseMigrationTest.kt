@@ -141,12 +141,40 @@ class AlarmDatabaseMigrationTest {
             val rollbackAt = rollbackSession.updatedAtMillis
             assertEquals(1, migrated.spiritualPracticeDao().beginListeningSession(rollbackSession.sessionId, rollbackAt + 15_000L, rollbackAt))
             assertEquals(1, migrated.spiritualPracticeDao().rollbackBeginListening(
-                rollbackSession.sessionId, rollbackSession.state, rollbackSession.acceptedRepetitions, rollbackAt, rollbackAt + 1L
+                rollbackSession.sessionId, rollbackSession.state, rollbackSession.acceptedRepetitions,
+                rollbackSession.noDetectionDeadlineAtMillis, rollbackSession.alarmRingingForNoDetection,
+                rollbackAt, rollbackAt + 1L
             ))
             val rolledBack = migrated.spiritualPracticeDao().getSession(rollbackSession.sessionId)
             assertEquals("CREATED", rolledBack?.state)
             assertEquals(null, rolledBack?.noDetectionDeadlineAtMillis)
             assertEquals(2, rolledBack?.acceptedRepetitions)
+
+            // A failed resume from the re-ring state must restore the expired deadline
+            // and ringing flag, not strand a LISTENING session with no active timer.
+            val reRingingSession = rollbackSession.copy(
+                sessionId = "rer-ing-rollback-session",
+                state = "LISTENING",
+                acceptedRepetitions = 6,
+                noDetectionDeadlineAtMillis = rollbackAt - 500L,
+                alarmRingingForNoDetection = true,
+                updatedAtMillis = rollbackAt + 10L
+            )
+            migrated.spiritualPracticeDao().saveSession(reRingingSession)
+            val reRingingStartAt = reRingingSession.updatedAtMillis
+            assertEquals(1, migrated.spiritualPracticeDao().beginListeningSession(
+                reRingingSession.sessionId, reRingingStartAt + 15_000L, reRingingStartAt
+            ))
+            assertEquals(1, migrated.spiritualPracticeDao().rollbackBeginListening(
+                reRingingSession.sessionId, reRingingSession.state, reRingingSession.acceptedRepetitions,
+                reRingingSession.noDetectionDeadlineAtMillis, reRingingSession.alarmRingingForNoDetection,
+                reRingingStartAt, reRingingStartAt + 1L
+            ))
+            val reRingingRestored = migrated.spiritualPracticeDao().getSession(reRingingSession.sessionId)
+            assertEquals("LISTENING", reRingingRestored?.state)
+            assertEquals(6, reRingingRestored?.acceptedRepetitions)
+            assertEquals(true, reRingingRestored?.alarmRingingForNoDetection)
+            assertEquals(reRingingSession.noDetectionDeadlineAtMillis, reRingingRestored?.noDetectionDeadlineAtMillis)
 
             val afterFirstPhrase = migrated.spiritualPracticeDao().getSession(flowSession.sessionId)
             assertEquals(4, afterFirstPhrase?.acceptedRepetitions)
