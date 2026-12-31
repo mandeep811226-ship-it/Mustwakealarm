@@ -1406,9 +1406,11 @@ private fun ChimpGridScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
             GameMetric("BEST SET", "$bestNumbers", Modifier.weight(1f))
         }
         if (!active) {
-            GameActionButton(text = "Play again") {
-                numberCount = difficulty.chimpStartNumbers
-                board = createChimpBoard(numberCount, cellCount)
+            GameActionButton(text = if (finished) "Play again" else "Start Chimp Grid") {
+                if (finished) {
+                    numberCount = difficulty.chimpStartNumbers
+                    board = createChimpBoard(numberCount, cellCount)
+                }
                 expectedNumber = 1
                 labelsHidden = false
                 foundCells = emptySet()
