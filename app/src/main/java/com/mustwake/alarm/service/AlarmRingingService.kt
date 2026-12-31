@@ -35,6 +35,7 @@ class AlarmRingingService : Service() {
         const val ACTION_RESUME_RINGING = "com.mustwake.alarm.ACTION_RESUME_RINGING"
         const val ACTION_SPIRITUAL_NO_DETECTION_RERING = "com.mustwake.alarm.ACTION_SPIRITUAL_NO_DETECTION_RERING"
         const val ACTION_SPIRITUAL_LISTENING_STARTED = "com.mustwake.alarm.ACTION_SPIRITUAL_LISTENING_STARTED"
+        const val ACTION_SPIRITUAL_RESTORE_RINGING = "com.mustwake.alarm.ACTION_SPIRITUAL_RESTORE_RINGING"
         const val ACTION_SPIRITUAL_DETECTION_RESUMED = "com.mustwake.alarm.ACTION_SPIRITUAL_DETECTION_RESUMED"
         const val ACTION_SPIRITUAL_MICROPHONE_STOP_REQUEST = "com.mustwake.alarm.ACTION_SPIRITUAL_MICROPHONE_STOP_REQUEST"
         const val ACTION_SPIRITUAL_MICROPHONE_STOPPED_ACK = "com.mustwake.alarm.ACTION_SPIRITUAL_MICROPHONE_STOPPED_ACK"
@@ -115,6 +116,7 @@ class AlarmRingingService : Service() {
             ACTION_PAUSE_FOR_SOLVING -> "pause_for_solving"
             ACTION_RESUME_RINGING -> "resume_ringing"
             ACTION_SPIRITUAL_LISTENING_STARTED -> "practice_listening_started"
+            ACTION_SPIRITUAL_RESTORE_RINGING -> "practice_alarm_restore_after_ack_failure"
             ACTION_SPIRITUAL_DETECTION_RESUMED -> "practice_detection_resumed"
             ACTION_SPIRITUAL_NO_DETECTION_RERING -> "practice_no_detection_rering"
             ACTION_SPIRITUAL_MICROPHONE_STOPPED_ACK -> "practice_microphone_stopped_ack"
@@ -189,6 +191,22 @@ class AlarmRingingService : Service() {
                         details = "No matching active main alarm owns this listening request", alarmId = alarmId.takeIf { it >= 0 })
                 }
                 sendAlarmSilenceAcknowledgement(intent, alarmId, success)
+            }
+            ACTION_SPIRITUAL_RESTORE_RINGING -> {
+                val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
+                if (alarmId == currentRingingAlarmId && !isBackupMissionActive && isPausedForSolving) {
+                    isPausedForSolving = false
+                    exoPlayer?.volume = 1.0f
+                    exoPlayer?.play()
+                    if (shouldVibrate) startVibration()
+                    MustWakeDiagnostics.record(this, category = "SPIRITUAL",
+                        event = "practice_alarm_restored_after_silence_ack_failure",
+                        details = "microphone_start_not_authorized=true", alarmId = alarmId)
+                } else {
+                    MustWakeDiagnostics.record(this, level = "WARN", category = "SPIRITUAL",
+                        event = "practice_alarm_restore_ignored",
+                        details = "restore_requires_matching_paused_main_alarm=true", alarmId = alarmId.takeIf { it >= 0 })
+                }
             }
             ACTION_SPIRITUAL_DETECTION_RESUMED -> {
                 val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
