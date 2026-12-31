@@ -187,107 +187,158 @@ fun WakeAnalyticsScreen(onBack: () -> Unit) {
             )
         }
     ) { insets ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(insets).padding(horizontal = 18.dp)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(insets),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                start = 18.dp, end = 18.dp, top = 0.dp, bottom = 24.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(7, 30, 90).forEach { days ->
-                    FilterChip(
-                        selected = periodDays == days,
-                        onClick = { periodDays = days },
-                        label = { Text("${days} days") },
-                        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MustWakePalette.SoftRose,
-                            selectedLabelColor = MustWakePalette.DeepTerracotta
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(7, 30, 90).forEach { days ->
+                        FilterChip(
+                            selected = periodDays == days,
+                            onClick = { periodDays = days },
+                            label = { Text("${days} days") },
+                            colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MustWakePalette.SoftRose,
+                                selectedLabelColor = MustWakePalette.DeepTerracotta
+                            )
                         )
-                    )
+                    }
                 }
             }
-            Spacer(Modifier.height(12.dp))
             if (loading) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(30.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) { CircularProgressIndicator() }
+                item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 30.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                }
             } else if (error != null) {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                    Text(error.orEmpty(), modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onErrorContainer)
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer
+                        )
+                    ) {
+                        Text(
+                            error.orEmpty(),
+                            modifier = Modifier.padding(16.dp),
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
                 }
             } else {
                 val total = points.sumOf { it.count }
                 val successes = points.sumOf { it.successful }
                 val missed = points.sumOf { it.missed }
-                val avgHour = points.mapNotNull { it.averageHour }.takeIf { it.isNotEmpty() }?.average()
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MetricCard("Wake-ups", total.toString(), Modifier.weight(1f))
-                    MetricCard("Completed", successes.toString(), Modifier.weight(1f))
-                    MetricCard("Missed", missed.toString(), Modifier.weight(1f))
-                }
-                Spacer(Modifier.height(12.dp))
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = MustWakePalette.CardCream),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MustWakePalette.Border)
-                ) {
-                    Column(Modifier.padding(18.dp)) {
-                        Text("Daily wake-ups", fontWeight = FontWeight.SemiBold, color = MustWakePalette.Cocoa)
-                        Text("Number of recorded alarm occurrences", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                        Spacer(Modifier.height(12.dp))
-                        WakeCountChart(points, Modifier.fillMaxWidth().height(170.dp))
+                val avgHour = points.mapNotNull { it.averageHour }
+                    .takeIf { it.isNotEmpty() }?.average()
+
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MetricCard("Wake-ups", total.toString(), Modifier.weight(1f))
+                        MetricCard("Completed", successes.toString(), Modifier.weight(1f))
+                        MetricCard("Missed", missed.toString(), Modifier.weight(1f))
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = MustWakePalette.SoftRose)
-                ) {
-                    Column(Modifier.padding(18.dp)) {
-                        Text("Average wake-up time", fontWeight = FontWeight.SemiBold, color = MustWakePalette.DeepTerracotta)
-                        Text(
-                            avgHour?.let(::formatHour) ?: "Not enough completed history",
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MustWakePalette.DeepTerracotta
-                        )
-                        Text("Based on device-local wake time", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
-                Text("Recent sessions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(6.dp))
-                if (history.isEmpty()) {
+                item {
                     Card(
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MustWakePalette.WarmCanvas)
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = MustWakePalette.CardCream),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MustWakePalette.Border)
                     ) {
-                        Text(
-                            "No cloud wake records yet. Keep the app online so local history can sync.",
-                            modifier = Modifier.padding(18.dp),
-                            color = MustWakePalette.MutedCocoa
-                        )
+                        Column(Modifier.padding(18.dp)) {
+                            Text("Daily wake-ups", fontWeight = FontWeight.SemiBold, color = MustWakePalette.Cocoa)
+                            Text(
+                                "Number of recorded alarm occurrences",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 12.sp
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            WakeCountChart(points, Modifier.fillMaxWidth().height(170.dp))
+                        }
+                    }
+                }
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = MustWakePalette.SoftRose)
+                    ) {
+                        Column(Modifier.padding(18.dp)) {
+                            Text(
+                                "Average wake-up time",
+                                fontWeight = FontWeight.SemiBold,
+                                color = MustWakePalette.DeepTerracotta
+                            )
+                            Text(
+                                avgHour?.let(::formatHour) ?: "Not enough completed history",
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MustWakePalette.DeepTerracotta
+                            )
+                            Text(
+                                "Based on device-local wake time",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+                item {
+                    Text(
+                        "Recent sessions",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                if (history.isEmpty()) {
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = MustWakePalette.WarmCanvas)
+                        ) {
+                            Text(
+                                "No cloud wake records yet. Keep the app online so local history can sync.",
+                                modifier = Modifier.padding(18.dp),
+                                color = MustWakePalette.MutedCocoa
+                            )
+                        }
                     }
                 } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(history) { row ->
-                            Card(
-                                shape = RoundedCornerShape(18.dp),
-                                colors = CardDefaults.cardColors(containerColor = MustWakePalette.CardCream),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, MustWakePalette.Border.copy(alpha = 0.75f))
+                    items(history) { row ->
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MustWakePalette.CardCream),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp, MustWakePalette.Border.copy(alpha = 0.75f)
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(row.day, fontWeight = FontWeight.SemiBold)
-                                        Text(row.method, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                                    }
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text(row.time, fontWeight = FontWeight.SemiBold)
-                                        Text(row.status, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                                    }
+                                Column(Modifier.weight(1f)) {
+                                    Text(row.day, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        row.method,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(row.time, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        row.status,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 12.sp
+                                    )
                                 }
                             }
                         }
@@ -295,7 +346,6 @@ fun WakeAnalyticsScreen(onBack: () -> Unit) {
                 }
             }
         }
-    }
 }
 
 private data class ParsedWakeRow(
