@@ -122,11 +122,11 @@ fun SpiritualPracticeFocusScreen(
     var micNoiseFloor by remember { mutableStateOf(0.0) }
     var micSnrDb by remember { mutableStateOf(0.0) }
     var micSampleRateHz by remember { mutableIntStateOf(0) }
-    var micAgcEnabled by remember { mutableStateOf(false) }
     var activeMicDescription by remember { mutableStateOf("Not measured") }
     var micSamples by remember { mutableLongStateOf(0L) }
-    var micActivityWindows by remember { mutableLongStateOf(0L) }
-    var micFeatureFrames by remember { mutableLongStateOf(0L) }
+    var micSpeechDetected by remember { mutableStateOf(false) }
+    var lastUtteranceDurationMillis by remember { mutableLongStateOf(0L) }
+    var lastInferenceMillis by remember { mutableLongStateOf(0L) }
     var micUtterances by remember { mutableLongStateOf(0L) }
     var lastUtteranceResult by remember { mutableStateOf("No phrase evaluated yet.") }
     var resumeAudioAfterEnrollment by remember { mutableStateOf(false) }
@@ -300,10 +300,35 @@ fun SpiritualPracticeFocusScreen(
                 modelPath = modelManager.modelPath(),
                 tokensPath = modelManager.tokensPath(),
                 onLevel = { level -> scope.launch(Dispatchers.Main.immediate) { micRms = level } },
+                onCaptureMetrics = { metrics ->
+                    scope.launch(Dispatchers.Main.immediate) {
+                        micRms = metrics.frameRms
+                        micSamples = metrics.totalSamples
+                        micNoiseFloor = metrics.noiseFloorRms
+                        micSnrDb = 20.0 * kotlin.math.log10(
+                            (metrics.frameRms.coerceAtLeast(0.000001)) /
+                                metrics.noiseFloorRms.coerceAtLeast(0.000001)
+                        )
+                        micSpeechDetected = metrics.speechDetected
+                        micSampleRateHz = 16_000
+                    }
+                },
+                onUtteranceCaptured = { durationMillis, _, _ ->
+                    scope.launch(Dispatchers.Main.immediate) {
+                        micUtterances++
+                        lastUtteranceDurationMillis = durationMillis
+                        lastUtteranceResult = "Full utterance captured · ${durationMillis} ms · decoding…"
+                    }
+                },
+                onInferenceCompleted = { _, inferenceMillis, _ ->
+                    scope.launch(Dispatchers.Main.immediate) { lastInferenceMillis = inferenceMillis }
+                },
                 onStarted = {
                     scope.launch(Dispatchers.Main.immediate) {
                         isListening = true
                         recognitionStatus = "Microphone active · speak Waheguru in Punjabi."
+                        micSampleRateHz = 16_000
+                        activeMicDescription = "VOICE_RECOGNITION · mono PCM16"
                         logDiagnostic("INFO", "indicconformer_microphone_started", "sample_rate=16000;language=pa")
                     }
                 },
