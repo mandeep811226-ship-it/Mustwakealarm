@@ -9,9 +9,35 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.sqrt
 
+internal data class VoiceCalibrationNoiseEstimate(
+    val floorRms: Double,
+    val medianRms: Double,
+    val peakRms: Double
+)
+
+/**
+ * Uses a lower percentile rather than the 90th percentile: a user may begin
+ * speaking slightly early, and speech must not be mistaken for room noise.
+ * The median and peak are retained for diagnostics, not for gating.
+ */
+internal fun estimateVoiceCalibrationNoise(levels: List<Double>): VoiceCalibrationNoiseEstimate {
+    val sorted = levels.filter { it.isFinite() && it >= 0.0 }.sorted()
+    require(sorted.isNotEmpty()) { "At least one calibration window is required." }
+    fun percentile(fraction: Double): Double {
+        val index = kotlin.math.ceil((sorted.size - 1) * fraction)
+            .toInt().coerceIn(sorted.indices)
+        return sorted[index]
+    }
+    return VoiceCalibrationNoiseEstimate(
+        floorRms = percentile(0.20),
+        medianRms = percentile(0.50),
+        peakRms = sorted.last()
+    )
+}
+
 /** Bounded on-device capture for voice enrollment and test clips. */
 class VoiceSampleRecorder(private val context: Context) {
-    companion object { const val CAPTURE_ACTIVITY_RMS = VoiceActivityGate.START_RMS }
+    companion object { const val CAPTURE_ACTIVITY_RMS = VoiceActivityGate.START_RMS; private const val CALIBRATION_WINDOW_COUNT = 25; private const val MAX_CALIBRATION_NOISE_FLOOR_RMS = 0.025 }
 
     data class Progress(
         val fraction: Float,
@@ -72,8 +98,7 @@ class VoiceSampleRecorder(private val context: Context) {
             // The first 500 ms are reserved for room-noise calibration. The UI
             // asks the user to remain quiet during this window, then say the
             // target phrase once and stay quiet.
-            val calibrationWindowCount = 25 // 25 × 20 ms = 500 ms
-            val calibrationLevels = ArrayList<Double>(calibrationWindowCount)
+            val calibrationLevels = ArrayList<Double>(CALIBRATION_WINDOW_COUNT)
             var vad: AdaptiveVoiceActivityDetector? = null
             var calibrationNoiseFloorRms = 0.0
             var quietWindowsAfterSpeech = 0
@@ -119,17 +144,17 @@ class VoiceSampleRecorder(private val context: Context) {
                 totalWindows++
                 peakWindowLevel = maxOf(peakWindowLevel, level)
 
-                if (totalWindows <= calibrationWindowCount) {
+                if (totalWindows <= CALIBRATION_WINDOW_COUNT) {
                     calibrationLevels += level
                 } else {
                     if (vad == null) {
-                        val orderedNoise = calibrationLevels.sorted()
-                        calibrationNoiseFloorRms = orderedNoise
-                            .getOrNull((orderedNoise.size * 0.90).toInt().coerceIn(0, orderedNoise.lastIndex))
-                            ?: 0.0
-                        if (calibrationNoiseFloorRms > 0.012) {
+                        val noiseEstimate = estimateVoiceCalibrationNoise(calibrationLevels)
+                        calibrationNoiseFloorRms = noiseEstimate.floorRms
+                        if (calibrationNoiseFloorRms > MAX_CALIBRATION_NOISE_FLOOR_RMS) {
+                            val floor = String.format(java.util.Locale.ROOT, "%.5f", noiseEstimate.floorRms)
+                            val median = String.format(java.util.Locale.ROOT, "%.5f", noiseEstimate.medianRms)
                             throw IllegalStateException(
-                                "Background noise is too high for reliable voice enrollment. Move to a quieter place, keep the phone still, and try again."
+                                "The room is too noisy for reliable enrollment (noise floor $floor, median $median). Move away from fans, traffic, and speakers, then retry."
                             )
                         }
                         val adaptiveStart = (calibrationNoiseFloorRms * 2.6).coerceAtLeast(0.00055)
