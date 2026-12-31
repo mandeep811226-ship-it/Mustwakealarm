@@ -309,6 +309,18 @@ class AlarmRingingService : Service() {
                                 details = "Session progress preserved;microphone_stopped=$microphoneStopped",
                                 alarmId = alarmId
                             )
+                        } else {
+                            MustWakeDiagnostics.record(
+                                this@AlarmRingingService,
+                                level = "ERROR",
+                                category = "SPIRITUAL",
+                                event = "no_detection_rering_alarm_configuration_missing",
+                                details = "The alarm record no longer exists; foreground playback service is being stopped",
+                                alarmId = alarmId
+                            )
+                            if (currentRingingAlarmId == alarmId) {
+                                stopAlarmAndShutdown()
+                            }
                         }
                     }
                 } else {
