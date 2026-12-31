@@ -198,11 +198,16 @@ fun SpiritualPracticeFocusScreen(
             val modelManager = IndicConformerModelManager(context)
             if (!modelManager.isReady()) {
                 modelProgress = "Downloading Punjabi model (one-time download, approximately 660 MB)…"
+                var lastProgressUpdateAt = 0L
                 modelManager.download { downloaded, total ->
-                    scope.launch(Dispatchers.Main.immediate) {
-                        modelProgress = if (total != null && total > 0L) {
-                            "Punjabi model · " + (downloaded / 1_048_576L) + " / " + (total / 1_048_576L) + " MB"
-                        } else "Punjabi model · " + (downloaded / 1_048_576L) + " MB downloaded"
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (now - lastProgressUpdateAt >= 250L || total == downloaded) {
+                        lastProgressUpdateAt = now
+                        scope.launch(Dispatchers.Main.immediate) {
+                            modelProgress = if (total != null && total > 0L) {
+                                "Punjabi model · " + (downloaded / 1_048_576L) + " / " + (total / 1_048_576L) + " MB"
+                            } else "Punjabi model · " + (downloaded / 1_048_576L) + " MB downloaded"
+                        }
                     }
                 }
             }
