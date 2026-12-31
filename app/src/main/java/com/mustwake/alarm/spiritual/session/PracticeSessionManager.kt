@@ -87,6 +87,8 @@ class PracticeSessionManager(private val context: Context) {
                 sessionId = sessionId,
                 previousState = session.state,
                 acceptedRepetitions = session.acceptedRepetitions,
+                previousDeadlineAtMillis = session.noDetectionDeadlineAtMillis,
+                previousAlarmRingingForNoDetection = session.alarmRingingForNoDetection,
                 startedAtMillis = nowMillis,
                 rollbackAtMillis = System.currentTimeMillis()
             ) == 1
