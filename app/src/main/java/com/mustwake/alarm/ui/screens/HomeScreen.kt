@@ -136,11 +136,7 @@ fun HomeScreen(
                             leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
                             onClick = { showQuickMenu = false; showProtectionSettings = true }
                         )
-                        DropdownMenuItem(
-                            text = { Text("Appearance") },
-                            leadingIcon = { Icon(Icons.Default.Contrast, contentDescription = null) },
-                            onClick = { showQuickMenu = false; showThemePicker = true }
-                        )
+
                         DropdownMenuItem(
                             text = { Text("Permissions") },
                             leadingIcon = { Icon(Icons.Default.Shield, contentDescription = null) },
