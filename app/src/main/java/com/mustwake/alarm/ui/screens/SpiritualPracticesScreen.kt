@@ -129,7 +129,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                                 Text(custom.name, style = MaterialTheme.typography.titleMedium)
                                 Text(custom.displayText, style = MaterialTheme.typography.headlineSmall)
                                 Text("Custom practice • " + custom.languageTag, style = MaterialTheme.typography.bodySmall)
-                                Text("Offline speech recognition · model language depends on practice", style = MaterialTheme.typography.labelSmall)
+                                Text("Punjabi offline speech recognition · set language tag to pa", style = MaterialTheme.typography.labelSmall)
                             }
                             IconButton(onClick = {
                                 scope.launch {
