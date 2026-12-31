@@ -36,6 +36,7 @@ class MustWakeCloudSyncWorker(
                 prefs.edit().putString("bound_user_id", account.userId).apply()
             }
 
+            val installationId = getInstallationId(applicationContext)
             val database = AlarmDatabase.getDatabase(applicationContext)
             val practiceRows = database.spiritualPracticeDao().getRecentSessions(1000)
             val practiceByOccurrence = practiceRows
@@ -62,7 +63,7 @@ class MustWakeCloudSyncWorker(
                 val alarm = database.alarmDao().getAlarmById(occurrence.alarmId)
                 wakePayload.put(
                     JSONObject()
-                        .put("occurrence_id", occurrence.occurrenceId)
+                        .put("occurrence_id", "$installationId:${occurrence.occurrenceId}")
                         .put("user_id", account.userId)
                         .put("alarm_id", occurrence.alarmId)
                         .put("scheduled_at", Instant.ofEpochMilli(occurrence.scheduledAtMillis).toString())
@@ -75,7 +76,7 @@ class MustWakeCloudSyncWorker(
                         .put("local_wake_hour", completedAt?.let { localTime.hour + localTime.minute / 60.0 } ?: JSONObject.NULL)
                 )
             }
-            upsertBatches(applicationContext, "wake_sessions", "occurrence_id", wakePayload)
+            upsertBatches(applicationContext, "wake_sessions", "user_id,occurrence_id", wakePayload)
 
             val practicePayload = JSONArray()
             practiceRows.forEach { session ->
@@ -84,7 +85,7 @@ class MustWakeCloudSyncWorker(
                         .put("session_id", session.sessionId)
                         .put("user_id", account.userId)
                         .put("alarm_id", session.alarmId)
-                        .put("occurrence_id", session.occurrenceId ?: JSONObject.NULL)
+                        .put("occurrence_id", session.occurrenceId?.let { "$installationId:$it" } ?: JSONObject.NULL)
                         .put("practice_id", session.practiceId)
                         .put("state", session.state)
                         .put("accepted_repetitions", session.acceptedRepetitions)
@@ -96,27 +97,27 @@ class MustWakeCloudSyncWorker(
                         .put("updated_at", Instant.ofEpochMilli(session.updatedAtMillis).toString())
                 )
             }
-            upsertBatches(applicationContext, "practice_sessions", "session_id", practicePayload)
+            upsertBatches(applicationContext, "practice_sessions", "user_id,session_id", practicePayload)
 
             // Upload event metadata only. Free-form details are intentionally excluded because
             // diagnostic messages can contain device-specific or user-generated data.
-            val since = System.currentTimeMillis() - 4L * 24L * 60L * 60L * 1000L
+            val since = System.currentTimeMillis() - 7L * 24L * 60L * 60L * 1000L
             val diagnosticRows = database.diagnosticEventDao().getSince(since, 2000)
             val diagnosticPayload = JSONArray()
             diagnosticRows.forEach { event ->
                 diagnosticPayload.put(
                     JSONObject()
-                        .put("event_id", "diagnostic-${event.id}")
+                        .put("event_id", "$installationId:diagnostic-${event.id}")
                         .put("user_id", account.userId)
                         .put("occurred_at", Instant.ofEpochMilli(event.timestampMillis).toString())
                         .put("level", event.level)
                         .put("category", event.category)
                         .put("event", event.event)
                         .put("alarm_id", event.alarmId ?: JSONObject.NULL)
-                        .put("occurrence_id", event.occurrenceId ?: JSONObject.NULL)
+                        .put("occurrence_id", event.occurrenceId?.let { "$installationId:$it" } ?: JSONObject.NULL)
                 )
             }
-            upsertBatches(applicationContext, "diagnostic_events", "event_id", diagnosticPayload)
+            upsertBatches(applicationContext, "diagnostic_events", "user_id,event_id", diagnosticPayload)
 
             prefs.edit()
                 .putLong("last_successful_sync_at", System.currentTimeMillis())
@@ -152,6 +153,15 @@ class MustWakeCloudSyncWorker(
             offset = end
         }
     }
+}
+
+private fun getInstallationId(context: Context): String {
+    val preferences = context.getSharedPreferences("mustwake_cloud_sync", Context.MODE_PRIVATE)
+    val existing = preferences.getString("installation_id", null)
+    if (!existing.isNullOrBlank()) return existing
+    val created = java.util.UUID.randomUUID().toString()
+    preferences.edit().putString("installation_id", created).apply()
+    return created
 }
 
 object MustWakeCloudSyncScheduler {
