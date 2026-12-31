@@ -158,7 +158,7 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
                         },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MustWakePalette.DeepTerracotta)
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MustWakePalette.HeroSurface, contentColor = MustWakePalette.HeroOnSurface)
                     ) {
                         Icon(Icons.Default.Share, contentDescription = null)
                         Spacer(Modifier.height(1.dp))
