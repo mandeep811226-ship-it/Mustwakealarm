@@ -98,6 +98,51 @@ fun TestLabScreen(onBack: () -> Unit) {
         addEvent(if (granted) "Microphone permission granted" else "Microphone permission denied")
     }
 
+    fun downloadPunjabiModel() {
+        if (running) return
+        running = true
+        modelReady = false
+        stage = "MODEL_DOWNLOAD"
+        status = "Downloading the Punjabi AI4Bharat model and token table…"
+        progress = "Preparing download…"
+        addEvent("Manual Punjabi model download requested")
+        job = scope.launch {
+            try {
+                val manager = IndicConformerModelManager(context)
+                var lastProgressUpdateAt = 0L
+                manager.download { downloaded, total ->
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (now - lastProgressUpdateAt >= 250L || total == downloaded) {
+                        lastProgressUpdateAt = now
+                        onMain {
+                            progress = if (total != null && total > 0L) {
+                                "Model download · ${downloaded / 1_048_576L} / ${total / 1_048_576L} MB"
+                            } else "Model download · ${downloaded / 1_048_576L} MB received"
+                        }
+                    }
+                }
+                modelReady = manager.isReady()
+                check(modelReady) { "Punjabi model installation did not pass file validation. Retry the download." }
+                stage = "MODEL_READY"
+                status = "Punjabi model downloaded and verified. You can start the live test now."
+                progress = null
+                addEvent("Punjabi model download and verification completed")
+            } catch (cancelled: CancellationException) {
+                stage = "STOPPED"
+                status = "Model download cancelled."
+                progress = null
+                addEvent("Model download cancelled")
+                throw cancelled
+            } catch (failure: Throwable) {
+                stage = "ERROR"
+                status = "Model download failed: " + (failure.message ?: failure.javaClass.simpleName)
+                addEvent("DOWNLOAD ERROR · ${failure.message ?: failure.javaClass.simpleName}")
+            } finally {
+                running = false
+            }
+        }
+    }
+
     fun startTest() {
         permissionGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (!permissionGranted) {
@@ -127,25 +172,10 @@ fun TestLabScreen(onBack: () -> Unit) {
         job = scope.launch {
             try {
                 val manager = IndicConformerModelManager(context)
-                if (!manager.isReady()) {
-                    stage = "MODEL_DOWNLOAD"
-                    status = "Punjabi model is not installed. Downloading it now…"
-                    addEvent("Punjabi model download started")
-                    var lastProgressUpdateAt = 0L
-                    manager.download { downloaded, total ->
-                        val now = android.os.SystemClock.elapsedRealtime()
-                        if (now - lastProgressUpdateAt >= 250L || total == downloaded) {
-                            lastProgressUpdateAt = now
-                            onMain {
-                                progress = if (total != null && total > 0L) {
-                                    "Model download · ${downloaded / 1_048_576L} / ${total / 1_048_576L} MB"
-                                } else "Model download · ${downloaded / 1_048_576L} MB received"
-                            }
-                        }
-                    }
-                }
                 modelReady = manager.isReady()
-                check(modelReady) { "The model or token table is incomplete. Tap Start test to retry." }
+                check(modelReady) {
+                    "Punjabi model is not installed. Tap Download Punjabi model first; live test will not download it automatically."
+                }
                 progress = null
                 stage = "MODEL_READY"
                 status = "Model ready. Initializing microphone and speech recognizer…"
@@ -244,6 +274,17 @@ fun TestLabScreen(onBack: () -> Unit) {
                     status = "Recognition stopped."
                 }
             }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        modelReady = IndicConformerModelManager(context).isReady()
+        if (modelReady) {
+            stage = "MODEL_READY"
+            status = "Punjabi model is already installed. Ready for live testing."
+        } else {
+            stage = "MODEL_NOT_INSTALLED"
+            status = "Download the Punjabi model once before starting a live test."
         }
     }
 
@@ -359,8 +400,21 @@ fun TestLabScreen(onBack: () -> Unit) {
                 }
             }
 
+            Button(
+                onClick = { downloadPunjabiModel() },
+                enabled = !running && !modelReady,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (modelReady) "Punjabi model downloaded" else "Download Punjabi model")
+            }
+            Text(
+                if (modelReady) "Model files are stored locally. Live test will use these files and will not download again."
+                else "Download the large Punjabi model and its token table here first. This is a one-time on-device download.",
+                style = MaterialTheme.typography.bodySmall
+            )
+
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = { startTest() }, enabled = !running, modifier = Modifier.weight(1f)) {
+                Button(onClick = { startTest() }, enabled = !running && modelReady, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.Mic, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text(if (modelReady) "Start again" else "Start test")
