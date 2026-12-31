@@ -203,8 +203,6 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                 TextButton(enabled = name.isNotBlank() && mantra.isNotBlank() && language.isNotBlank() && (targetMode == "DURATION" || (repetitionTarget.toIntOrNull() ?: 0) > 0) && (targetMode == "COUNT" || (durationMinutes.toLongOrNull() ?: 0L) in 1L..1_440L), onClick = {
                     val timestamp = System.currentTimeMillis()
                     val previous = editing
-                    val phraseChanged = previous != null && previous.displayText.trim() != mantra.trim()
-                    if (phraseChanged) { voiceTemplateStore.delete(previous!!.id); voiceProfileUiRevision++ }
                     val entity = SpiritualPracticeEntity(
                         id = previous?.id ?: ("custom." + UUID.randomUUID().toString()),
                         name = name.trim(), displayText = mantra.trim(), languageTag = language.trim(),
