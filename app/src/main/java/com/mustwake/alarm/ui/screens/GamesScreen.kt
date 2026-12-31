@@ -722,7 +722,7 @@ private fun SequenceRecallScreen(difficulty: GameDifficulty, onBack: () -> Unit)
                                         feedback = "Game over. You reached level $level."
                                     } else {
                                         nextIndex = 0
-                                        numbers = createNumberSequence((level + 2).coerceAtMost(9))
+                                        numbers = createNumberSequence((difficulty.startSequenceLength + level - 1).coerceAtMost(9))
                                         sequenceRound += 1
                                         feedback = "Not that order. Watch the new pattern."
                                     }
@@ -761,7 +761,7 @@ private fun SequenceRecallScreen(difficulty: GameDifficulty, onBack: () -> Unit)
             ) {
                 Icon(Icons.Default.Refresh, null)
                 Spacer(Modifier.width(8.dp))
-                Text(if (mistakes >= 3) "Try again" else "Start sequence")
+                Text(if (mistakes >= mistakeLimit) "Try again" else "Start sequence")
             }
         }
         Text("Each level adds one number. ${mistakeLimit} incorrect tap(s) end the round.", style = MaterialTheme.typography.bodySmall, color = MustWakePalette.MutedCocoa)
