@@ -29,6 +29,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -53,10 +54,13 @@ import androidx.compose.runtime.setValue
 import com.mustwake.alarm.service.WakeVerificationStore
 import com.mustwake.alarm.BuildConfig
 import com.mustwake.alarm.ui.theme.MustWakePalette
+import com.mustwake.alarm.ui.theme.MustWakeThemeMode
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
+    themeMode: MustWakeThemeMode,
+    onThemeModeChange: (MustWakeThemeMode) -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenTestLab: () -> Unit,
     onOpenDiagnostics: () -> Unit,
@@ -101,6 +105,54 @@ fun SettingsScreen(
                         Text("YOUR MUSTWAKE SPACE", color = MustWakePalette.SoftGold, style = MaterialTheme.typography.labelMedium)
                         Text("A reliable alarm. A more intentional morning.", color = Color.White, style = MaterialTheme.typography.headlineSmall)
                         Text("Review permissions, test your setup and manage your account.", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            item {
+                Text("APPEARANCE", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            }
+            item {
+                Card(
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = MustWakePalette.CardCream),
+                    border = BorderStroke(1.dp, MustWakePalette.Border)
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        Text("Theme", color = MustWakePalette.Cocoa, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Choose the look that feels right. System follows your phone setting.",
+                            color = MustWakePalette.MutedCocoa,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            listOf(
+                                MustWakeThemeMode.LIGHT to "Light",
+                                MustWakeThemeMode.DARK to "Dark",
+                                MustWakeThemeMode.SYSTEM to "System"
+                            ).forEach { (mode, label) ->
+                                FilterChip(
+                                    selected = themeMode == mode,
+                                    onClick = { onThemeModeChange(mode) },
+                                    label = { Text(label) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        Text(
+                            when (themeMode) {
+                                MustWakeThemeMode.LIGHT -> "Warm Ritual · Ivory, terracotta and sage."
+                                MustWakeThemeMode.DARK -> "Evening Ritual · Deep cocoa, warm cream and muted gold."
+                                MustWakeThemeMode.SYSTEM -> "Appearance changes automatically with your device."
+                            },
+                            color = MustWakePalette.MutedCocoa,
+                            style = MaterialTheme.typography.labelSmall
+                        )
                     }
                 }
             }
