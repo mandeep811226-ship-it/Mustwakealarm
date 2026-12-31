@@ -68,7 +68,7 @@ import kotlinx.coroutines.delay
 import kotlin.math.sqrt
 import kotlin.random.Random
 
-private enum class GameMode { MATH, MEMORY, SEQUENCE }
+private enum class GameMode { MATH, MEMORY, SEQUENCE, REACTION, STROOP, CHIMP }
 private enum class GameDifficulty(
     val label: String,
     val startSequenceLength: Int,
@@ -78,7 +78,81 @@ private enum class GameDifficulty(
 ) {
     EASY("Easy", 3, 3, 6, 4),
     AVERAGE("Average", 4, 2, 8, 4),
-    HARD("Hard", 5, 1, 10, 5)
+    HARD("Hard", 5, 1, 10, 5),
+    EXTREME("Extreme", 7, 1, 12, 6);
+
+    val mathDurationSeconds: Int get() = when (this) {
+        EASY -> 75
+        AVERAGE -> 60
+        HARD -> 50
+        EXTREME -> 40
+    }
+    val chimpRows: Int get() = when (this) {
+        EASY -> 4
+        AVERAGE, HARD, EXTREME -> 5
+    }
+    val chimpColumns: Int get() = when (this) {
+        EASY -> 4
+        AVERAGE -> 5
+        HARD, EXTREME -> 6
+    }
+    val chimpStartNumbers: Int get() = when (this) {
+        EASY -> 4
+        AVERAGE -> 5
+        HARD -> 7
+        EXTREME -> 9
+    }
+    val chimpStrikes: Int get() = when (this) {
+        EASY, AVERAGE -> 3
+        HARD -> 2
+        EXTREME -> 1
+    }
+    val chimpMaximumNumbers: Int get() = when (this) {
+        EASY -> 12
+        AVERAGE -> 15
+        HARD -> 20
+        EXTREME -> 24
+    }
+    val reactionRounds: Int get() = when (this) {
+        EASY -> 8
+        AVERAGE -> 10
+        HARD -> 12
+        EXTREME -> 15
+    }
+    val reactionFalseStarts: Int get() = when (this) {
+        EASY, AVERAGE -> 3
+        HARD -> 2
+        EXTREME -> 1
+    }
+    val reactionMinDelayMs: Long get() = when (this) {
+        EASY -> 1600L
+        AVERAGE -> 1300L
+        HARD -> 900L
+        EXTREME -> 650L
+    }
+    val reactionMaxDelayMs: Long get() = when (this) {
+        EASY -> 3000L
+        AVERAGE -> 2700L
+        HARD -> 2200L
+        EXTREME -> 1800L
+    }
+    val stroopRounds: Int get() = when (this) {
+        EASY -> 12
+        AVERAGE -> 20
+        HARD -> 30
+        EXTREME -> 40
+    }
+    val stroopMistakes: Int get() = when (this) {
+        EASY, AVERAGE -> 4
+        HARD -> 3
+        EXTREME -> 2
+    }
+    val stroopIncongruentPercent: Int get() = when (this) {
+        EASY -> 45
+        AVERAGE -> 60
+        HARD -> 70
+        EXTREME -> 78
+    }
 }
 
 private fun memoryBestKey(difficulty: GameDifficulty) =
@@ -92,6 +166,23 @@ private fun sequenceBestKey(difficulty: GameDifficulty) =
 private data class MathQuestion(val prompt: String, val answer: Int, val choices: List<Int>)
 private data class MemoryTile(val pairId: Int, val face: String)
 
+private fun reactionBestKey(difficulty: GameDifficulty) = "reaction_best_${difficulty.name.lowercase()}_ms"
+private fun stroopBestKey(difficulty: GameDifficulty) = "stroop_best_${difficulty.name.lowercase()}_accuracy"
+private fun chimpBestKey(difficulty: GameDifficulty) = "chimp_best_${difficulty.name.lowercase()}_numbers"
+
+private fun readReactionBest(prefs: android.content.SharedPreferences, difficulty: GameDifficulty): String {
+    val value = prefs.getInt(reactionBestKey(difficulty), 0)
+    return if (value > 0) "${value} ms" else "Not set"
+}
+private fun readStroopBest(prefs: android.content.SharedPreferences, difficulty: GameDifficulty): String {
+    val value = prefs.getInt(stroopBestKey(difficulty), 0)
+    return if (value > 0) "$value%" else "Not set"
+}
+private fun readChimpBest(prefs: android.content.SharedPreferences, difficulty: GameDifficulty): String {
+    val value = prefs.getInt(chimpBestKey(difficulty), 0)
+    return if (value > 0) "$value numbers" else "Not set"
+}
+
 @Composable
 fun GamesScreen() {
     var selectedGame by rememberSaveable { mutableStateOf<GameMode?>(null) }
@@ -103,6 +194,9 @@ fun GamesScreen() {
         GameMode.MATH -> MathSprintScreen(difficulty = difficulty, onBack = { selectedGame = null })
         GameMode.MEMORY -> MemoryMatchScreen(difficulty = difficulty, onBack = { selectedGame = null })
         GameMode.SEQUENCE -> SequenceRecallScreen(difficulty = difficulty, onBack = { selectedGame = null })
+        GameMode.REACTION -> ReactionRushScreen(difficulty = difficulty, onBack = { selectedGame = null })
+        GameMode.STROOP -> StroopSwitchScreen(difficulty = difficulty, onBack = { selectedGame = null })
+        GameMode.CHIMP -> ChimpGridScreen(difficulty = difficulty, onBack = { selectedGame = null })
         null -> GamesHubScreen(
             selectedDifficulty = difficulty,
             onDifficultySelected = { difficultyName = it.name },
@@ -179,6 +273,7 @@ private fun GamesHubScreen(
                             GameDifficulty.EASY -> "A relaxed warm-up to get started."
                             GameDifficulty.AVERAGE -> "A balanced challenge for daily practice."
                             GameDifficulty.HARD -> "A sharper test of speed and memory."
+                            GameDifficulty.EXTREME -> "Maximum challenge: tighter limits, harder patterns and faster decisions."
                         },
                         color = MustWakePalette.MutedCocoa,
                         style = MaterialTheme.typography.bodySmall
@@ -193,6 +288,7 @@ private fun GamesHubScreen(
                         GameDifficulty.EASY -> "Addition · subtraction · small numbers"
                         GameDifficulty.AVERAGE -> "Add · subtract · multiply"
                         GameDifficulty.HARD -> "All operations · larger numbers"
+                        GameDifficulty.EXTREME -> "Multi-step calculations · large numbers"
                     },
                     best = "${selectedDifficulty.label} best: $mathBest",
                     icon = { Icon(Icons.Default.Calculate, null, tint = MustWakePalette.Terracotta, modifier = Modifier.size(27.dp)) },
@@ -220,6 +316,39 @@ private fun GamesHubScreen(
                     icon = { Icon(Icons.Default.Psychology, null, tint = MustWakePalette.Gold, modifier = Modifier.size(27.dp)) },
                     tint = MustWakePalette.SoftGold,
                     onClick = { onSelectGame(GameMode.SEQUENCE) }
+                )
+            }
+            item {
+                GameChoiceCard(
+                    title = "Reaction Rush",
+                    subtitle = "Tap as soon as the signal appears. Avoid false starts.",
+                    detail = "${selectedDifficulty.reactionRounds} signals · ${selectedDifficulty.reactionFalseStarts} false start(s) allowed",
+                    best = "Best average: ${readReactionBest(prefs, selectedDifficulty)}",
+                    icon = { Icon(Icons.Default.Timer, null, tint = MustWakePalette.Terracotta, modifier = Modifier.size(27.dp)) },
+                    tint = MustWakePalette.SoftRose,
+                    onClick = { onSelectGame(GameMode.REACTION) }
+                )
+            }
+            item {
+                GameChoiceCard(
+                    title = "Stroop Switch",
+                    subtitle = "Ignore the word when asked for ink colour. Extreme adds rule switching.",
+                    detail = "${selectedDifficulty.stroopRounds} trials · ${selectedDifficulty.stroopMistakes} mistakes allowed",
+                    best = "Best accuracy: ${readStroopBest(prefs, selectedDifficulty)}",
+                    icon = { Icon(Icons.Default.Visibility, null, tint = MustWakePalette.Gold, modifier = Modifier.size(27.dp)) },
+                    tint = MustWakePalette.SoftGold,
+                    onClick = { onSelectGame(GameMode.STROOP) }
+                )
+            }
+            item {
+                GameChoiceCard(
+                    title = "Chimp Grid",
+                    subtitle = "Remember numbered positions, then tap them in order after labels vanish.",
+                    detail = "${selectedDifficulty.chimpStartNumbers} starting numbers · ${selectedDifficulty.chimpStrikes} strike(s) · ${selectedDifficulty.chimpColumns}×${selectedDifficulty.chimpRows} grid",
+                    best = "Best set: ${readChimpBest(prefs, selectedDifficulty)}",
+                    icon = { Icon(Icons.Default.GridView, null, tint = MustWakePalette.Olive, modifier = Modifier.size(27.dp)) },
+                    tint = MustWakePalette.PaleOlive,
+                    onClick = { onSelectGame(GameMode.CHIMP) }
                 )
             }
             item {
@@ -337,7 +466,7 @@ private fun MathSprintScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
     var best by remember(difficulty) { mutableIntStateOf(prefs.getInt(mathBestKey(difficulty), 0)) }
     var question by remember(difficulty) { mutableStateOf(createMathQuestion(difficulty)) }
     var running by remember { mutableStateOf(false) }
-    var secondsLeft by remember { mutableIntStateOf(60) }
+    var secondsLeft by remember(difficulty) { mutableIntStateOf(difficulty.mathDurationSeconds) }
     var score by remember { mutableIntStateOf(0) }
     var streak by remember { mutableIntStateOf(0) }
     var feedback by remember { mutableStateOf("Choose a level and start when ready.") }
@@ -360,7 +489,7 @@ private fun MathSprintScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(15.dp)
     ) {
-        GamePageHeader("Math Sprint", "60-second calculation challenge", onBack)
+        GamePageHeader("Math Sprint", "${difficulty.mathDurationSeconds}-second calculation challenge", onBack)
         Surface(
             color = MustWakePalette.SoftRose,
             shape = RoundedCornerShape(50),
@@ -426,7 +555,7 @@ private fun MathSprintScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
                 onClick = {
                     score = 0
                     streak = 0
-                    secondsLeft = 60
+                    secondsLeft = difficulty.mathDurationSeconds
                     question = createMathQuestion(difficulty)
                     feedback = "Go! Solve as many as you can."
                     running = true
@@ -448,13 +577,14 @@ private fun createMathQuestion(difficulty: GameDifficulty): MathQuestion {
     val operators = when (difficulty) {
         GameDifficulty.EASY -> listOf("+", "-")
         GameDifficulty.AVERAGE -> listOf("+", "-", "×")
-        GameDifficulty.HARD -> listOf("+", "-", "×", "÷")
+        GameDifficulty.HARD, GameDifficulty.EXTREME -> listOf("+", "-", "×", "÷")
     }
     val operator = operators.random()
     val range = when (difficulty) {
         GameDifficulty.EASY -> 2..15
         GameDifficulty.AVERAGE -> 3..40
         GameDifficulty.HARD -> 10..100
+        GameDifficulty.EXTREME -> 20..180
     }
     val (prompt, answer) = when (operator) {
         "+" -> {
@@ -468,7 +598,7 @@ private fun createMathQuestion(difficulty: GameDifficulty): MathQuestion {
             "${maxOf(a, b)} − ${minOf(a, b)}" to kotlin.math.abs(a - b)
         }
         "×" -> {
-            val upper = when (difficulty) { GameDifficulty.EASY -> 10; GameDifficulty.AVERAGE -> 15; GameDifficulty.HARD -> 25 }
+            val upper = when (difficulty) { GameDifficulty.EASY -> 10; GameDifficulty.AVERAGE -> 15; GameDifficulty.HARD -> 25; GameDifficulty.EXTREME -> 35 }
             val a = Random.nextInt(2, upper + 1)
             val b = Random.nextInt(2, upper + 1)
             "$a × $b" to (a * b)
@@ -637,7 +767,7 @@ private fun MemoryMatchScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
 }
 
 private fun createMemoryDeck(pairCount: Int): List<MemoryTile> {
-    val faces = listOf("☀", "✿", "☘", "♫", "◆", "★", "♥", "☾", "❖", "✧").take(pairCount)
+    val faces = listOf("☀", "✿", "☘", "♫", "◆", "★", "♥", "☾", "❖", "✧", "●", "♠").take(pairCount)
     return faces.flatMapIndexed { index, face ->
         listOf(MemoryTile(index, face), MemoryTile(index, face))
     }.shuffled()
