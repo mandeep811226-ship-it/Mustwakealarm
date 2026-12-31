@@ -16,6 +16,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -80,6 +82,7 @@ fun WakeAnalyticsScreen(onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var points by remember { mutableStateOf<List<WakeGraphPoint>>(emptyList()) }
     var history by remember { mutableStateOf<List<WakeHistoryRow>>(emptyList()) }
+    var showResetConfirmation by remember { mutableStateOf(false) }
 
     suspend fun load(days: Int) {
         loading = true
@@ -121,6 +124,42 @@ fun WakeAnalyticsScreen(onBack: () -> Unit) {
 
     LaunchedEffect(periodDays) { load(periodDays) }
 
+    if (showResetConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirmation = false },
+            title = { Text("Reset wake-up analytics?") },
+            text = {
+                Text(
+                    "This permanently deletes cloud wake-up history for this signed-in account. " +
+                        "Local alarms, practice sessions, voice profiles, and diagnostic logs stay on this device. " +
+                        "Pre-reset wake records will not be uploaded again."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !loading,
+                    onClick = {
+                        showResetConfirmation = false
+                        scope.launch {
+                            loading = true
+                            error = null
+                            val resetError = SupabaseAuthRepository.resetWakeAnalytics(context)
+                            if (resetError == null) {
+                                load(periodDays)
+                            } else {
+                                error = resetError
+                                loading = false
+                            }
+                        }
+                    }
+                ) { Text("Reset history", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirmation = false }) { Text("Cancel") }
+            }
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -129,6 +168,12 @@ fun WakeAnalyticsScreen(onBack: () -> Unit) {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Back")
                     }
+                },
+                actions = {
+                    TextButton(
+                        enabled = !loading,
+                        onClick = { showResetConfirmation = true }
+                    ) { Text("Reset") }
                 }
             )
         }
