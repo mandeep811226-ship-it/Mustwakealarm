@@ -61,7 +61,7 @@ class ExactPhraseValidatorTest {
     @Test
     fun acceptsUpToFourSeparatedRepetitionsButRejectsFive() {
         assertEquals(
-            PhraseRecognitionResult.Accepted("waheguru"),
+            PhraseRecognitionResult.Accepted("waheguru", 4),
             ExactPhraseValidator.validate("Wahe Guru, Wahe Guru, Wahe Guru, Wahe Guru", profile)
         )
         assertEquals(
@@ -78,7 +78,7 @@ class ExactPhraseValidatorTest {
             acceptedPhrases = setOf("ਵਾਹਿਗੁਰੂ", "waheguru")
         )
         assertEquals(
-            PhraseRecognitionResult.Accepted("waheguru", 3),
+            PhraseRecognitionResult.Accepted(PhraseNormalizer.normalize("ਵਾਹਿਗੁਰੂ"), 3),
             ExactPhraseValidator.validate("ਵਾਹਿਗੁਰੂ ਵਾਹਿਗੁਰੂ ਵਾਹਿਗੁਰੂ", punjabi)
         )
     }
