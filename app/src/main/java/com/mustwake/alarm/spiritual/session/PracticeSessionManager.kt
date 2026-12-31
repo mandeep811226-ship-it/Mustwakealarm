@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.os.Build
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import com.mustwake.alarm.data.AlarmDatabase
 import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
@@ -67,7 +68,19 @@ class PracticeSessionManager(private val context: Context) {
         val changed = dao.beginListeningSession(sessionId, deadline, nowMillis)
         if (changed != 1) return false
         cancelDeadline(sessionId, session.alarmId)
-        if (!requestAlarmSilence(session.alarmId, sessionId)) {
+        val alarmSilenced = try {
+            requestAlarmSilence(session.alarmId, sessionId)
+        } catch (cancelled: CancellationException) {
+            dao.rollbackBeginListening(
+                sessionId = sessionId,
+                previousState = session.state,
+                acceptedRepetitions = session.acceptedRepetitions,
+                startedAtMillis = nowMillis,
+                rollbackAtMillis = System.currentTimeMillis()
+            )
+            throw cancelled
+        }
+        if (!alarmSilenced) {
             val rolledBack = dao.rollbackBeginListening(
                 sessionId = sessionId,
                 previousState = session.state,
