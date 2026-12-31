@@ -731,7 +731,7 @@ private fun MemoryMatchScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
                             ),
                             shape = RoundedCornerShape(15.dp),
                             colors = CardDefaults.cardColors(
-                                containerColor = if (isFaceUp) MustWakePalette.PaleOlive else MustWakePalette.DeepTerracotta
+                                containerColor = if (isFaceUp) MustWakePalette.PaleOlive else MustWakePalette.HeroSurface
                             ),
                             border = BorderStroke(1.dp, if (isFaceUp) MustWakePalette.Olive else MustWakePalette.Terracotta)
                         ) {
@@ -1037,7 +1037,7 @@ private fun ReactionRushScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
                     ReactionPhase.READY -> MustWakePalette.Olive
                     ReactionPhase.FAILED -> MustWakePalette.SoftRose
                     ReactionPhase.FINISHED -> MustWakePalette.PaleOlive
-                    else -> MustWakePalette.DeepTerracotta
+                    else -> MustWakePalette.HeroSurface
                 }
             )
         ) {
