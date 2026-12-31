@@ -921,5 +921,511 @@ private fun SequenceRecallScreen(difficulty: GameDifficulty, onBack: () -> Unit)
 private fun createNumberSequence(length: Int): List<Int> =
     (1..9).shuffled().take(length.coerceIn(3, 9))
 
+
+private enum class ReactionPhase { IDLE, WAITING, READY, FINISHED, FAILED }
+
+@Composable
+private fun DifficultyPill(difficulty: GameDifficulty) {
+    Surface(
+        color = if (difficulty == GameDifficulty.EXTREME) MustWakePalette.SoftRose else MustWakePalette.WarmCanvas,
+        shape = RoundedCornerShape(50),
+        border = BorderStroke(1.dp, if (difficulty == GameDifficulty.EXTREME) MustWakePalette.Terracotta else MustWakePalette.Border)
+    ) {
+        Text(
+            "${difficulty.label.uppercase()} MODE",
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+            color = MustWakePalette.DeepTerracotta,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@Composable
+private fun GameActionButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth().height(54.dp),
+        shape = RoundedCornerShape(17.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = MustWakePalette.Terracotta)
+    ) {
+        Text(text, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun ReactionRushScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("mustwake_game_stats", Context.MODE_PRIVATE) }
+    var phase by remember { mutableStateOf(ReactionPhase.IDLE) }
+    var token by remember { mutableIntStateOf(0) }
+    var signalAt by remember { mutableLongStateOf(0L) }
+    var falseStarts by remember { mutableIntStateOf(0) }
+    var results by remember { mutableStateOf(emptyList<Int>()) }
+    var bestAverage by remember(difficulty) { mutableIntStateOf(prefs.getInt(reactionBestKey(difficulty), 0)) }
+
+    LaunchedEffect(phase, token) {
+        if (phase == ReactionPhase.WAITING) {
+            delay(Random.nextLong(difficulty.reactionMinDelayMs, difficulty.reactionMaxDelayMs + 1L))
+            if (phase == ReactionPhase.WAITING) {
+                signalAt = SystemClock.elapsedRealtime()
+                phase = ReactionPhase.READY
+            }
+        }
+    }
+
+    val average = results.takeIf { it.isNotEmpty() }?.average()?.toInt()
+
+    fun finishRound() {
+        phase = ReactionPhase.FINISHED
+        val completedAverage = results.average().toInt()
+        if (bestAverage == 0 || completedAverage < bestAverage) {
+            bestAverage = completedAverage
+            prefs.edit().putInt(reactionBestKey(difficulty), bestAverage).apply()
+        }
+    }
+
+    fun registerTap() {
+        when (phase) {
+            ReactionPhase.WAITING -> {
+                falseStarts += 1
+                if (falseStarts >= difficulty.reactionFalseStarts) {
+                    phase = ReactionPhase.FAILED
+                } else {
+                    token += 1
+                }
+            }
+            ReactionPhase.READY -> {
+                val elapsed = (SystemClock.elapsedRealtime() - signalAt).toInt().coerceAtLeast(1)
+                results = results + elapsed
+                if (results.size >= difficulty.reactionRounds) {
+                    finishRound()
+                } else {
+                    phase = ReactionPhase.WAITING
+                    token += 1
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp)
+    ) {
+        GamePageHeader("Reaction Rush", "Wait for the signal. Then tap as fast as you can.", onBack)
+        DifficultyPill(difficulty)
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            GameMetric("SIGNALS", "${results.size}/${difficulty.reactionRounds}", Modifier.weight(1f))
+            GameMetric("FALSE STARTS", "$falseStarts/${difficulty.reactionFalseStarts}", Modifier.weight(1f))
+            GameMetric("BEST AVG", if (bestAverage > 0) "${bestAverage} ms" else "—", Modifier.weight(1f))
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth().height(230.dp).clickable(
+                enabled = phase == ReactionPhase.WAITING || phase == ReactionPhase.READY,
+                role = Role.Button,
+                onClick = { registerTap() }
+            ),
+            shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = when (phase) {
+                    ReactionPhase.READY -> MustWakePalette.Olive
+                    ReactionPhase.FAILED -> MustWakePalette.SoftRose
+                    ReactionPhase.FINISHED -> MustWakePalette.PaleOlive
+                    else -> MustWakePalette.DeepTerracotta
+                }
+            )
+        ) {
+            Column(
+                Modifier.fillMaxSize().padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    when (phase) {
+                        ReactionPhase.IDLE -> "READY?"
+                        ReactionPhase.WAITING -> "WAIT FOR IT…"
+                        ReactionPhase.READY -> "TAP NOW!"
+                        ReactionPhase.FINISHED -> "ROUND COMPLETE"
+                        ReactionPhase.FAILED -> "FALSE START LIMIT"
+                    },
+                    color = if (phase == ReactionPhase.FAILED) MustWakePalette.DeepTerracotta else Color.White,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(10.dp))
+                Icon(
+                    Icons.Default.Timer,
+                    contentDescription = null,
+                    tint = if (phase == ReactionPhase.FAILED) MustWakePalette.Terracotta else MustWakePalette.SoftGold,
+                    modifier = Modifier.size(48.dp)
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    when (phase) {
+                        ReactionPhase.IDLE -> "Press start, then wait for the card to turn green."
+                        ReactionPhase.WAITING -> "Don't tap yet. An early tap counts as a false start."
+                        ReactionPhase.READY -> "Tap this card immediately."
+                        ReactionPhase.FINISHED -> "Average: ${average ?: 0} ms"
+                        ReactionPhase.FAILED -> "Too many early taps. Reset and try again."
+                    },
+                    color = if (phase == ReactionPhase.FAILED) MustWakePalette.DeepTerracotta else Color.White.copy(alpha = 0.86f),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            GameMetric("LAST", results.lastOrNull()?.let { "$it ms" } ?: "—", Modifier.weight(1f))
+            GameMetric("AVERAGE", average?.let { "$it ms" } ?: "—", Modifier.weight(1f))
+            GameMetric("BEST", if (bestAverage > 0) "$bestAverage ms" else "—", Modifier.weight(1f))
+        }
+        if (phase == ReactionPhase.FINISHED || phase == ReactionPhase.FAILED || phase == ReactionPhase.IDLE) {
+            GameActionButton(
+                text = when (phase) {
+                    ReactionPhase.FINISHED, ReactionPhase.FAILED -> "Play again"
+                    else -> "Start reaction test"
+                }
+            ) {
+                falseStarts = 0
+                results = emptyList()
+                phase = ReactionPhase.WAITING
+                token += 1
+            }
+        }
+        Text(
+            "Timing is an in-game estimate. Screen refresh and touch hardware affect the result, so compare scores on the same device.",
+            color = MustWakePalette.MutedCocoa,
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+}
+
+private data class StroopColour(val name: String, val colour: Color, val textColour: Color)
+private data class StroopTrial(val wordIndex: Int, val inkIndex: Int, val targetWord: Boolean)
+
+private val stroopColours = listOf(
+    StroopColour("RED", Color(0xFFC9473C), Color.White),
+    StroopColour("BLUE", Color(0xFF356FAE), Color.White),
+    StroopColour("GREEN", Color(0xFF648451), Color.White),
+    StroopColour("YELLOW", Color(0xFFE5B64C), Color(0xFF382A24))
+)
+
+private fun createStroopTrial(difficulty: GameDifficulty, index: Int): StroopTrial {
+    val targetWord = difficulty == GameDifficulty.EXTREME && (index / 3) % 2 == 1
+    val word = Random.nextInt(stroopColours.size)
+    val congruent = Random.nextInt(100) >= difficulty.stroopIncongruentPercent
+    val ink = if (congruent) word else stroopColours.indices.filter { it != word }.random()
+    return StroopTrial(wordIndex = word, inkIndex = ink, targetWord = targetWord)
+}
+
+@Composable
+private fun StroopSwitchScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("mustwake_game_stats", Context.MODE_PRIVATE) }
+    var running by remember { mutableStateOf(false) }
+    var finished by remember { mutableStateOf(false) }
+    var round by remember { mutableIntStateOf(0) }
+    var correct by remember { mutableIntStateOf(0) }
+    var mistakes by remember { mutableIntStateOf(0) }
+    var bestAccuracy by remember(difficulty) { mutableIntStateOf(prefs.getInt(stroopBestKey(difficulty), 0)) }
+    var currentTrial by remember(difficulty) { mutableStateOf(createStroopTrial(difficulty, 0)) }
+    val maxMistakes = difficulty.stroopMistakes
+    val accuracy = if (round > 0) (correct * 100) / round else 0
+
+    fun chooseAnswer(choice: Int) {
+        if (!running || finished) return
+        val expected = if (currentTrial.targetWord) currentTrial.wordIndex else currentTrial.inkIndex
+        if (choice == expected) {
+            correct += 1
+        } else {
+            mistakes += 1
+        }
+        round += 1
+        val reachedTrialLimit = round >= difficulty.stroopRounds
+        val reachedMistakeLimit = mistakes >= maxMistakes
+        if (reachedTrialLimit || reachedMistakeLimit) {
+            running = false
+            finished = true
+            val finalAccuracy = (correct * 100) / round.coerceAtLeast(1)
+            if (finalAccuracy > bestAccuracy) {
+                bestAccuracy = finalAccuracy
+                prefs.edit().putInt(stroopBestKey(difficulty), bestAccuracy).apply()
+            }
+        } else {
+            currentTrial = createStroopTrial(difficulty, round)
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp)
+    ) {
+        GamePageHeader("Stroop Switch", "Follow the instruction. Ignore the distraction.", onBack)
+        DifficultyPill(difficulty)
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            GameMetric("TRIAL", "${(round + if (finished) 0 else 1).coerceAtMost(difficulty.stroopRounds)}/${difficulty.stroopRounds}", Modifier.weight(1f))
+            GameMetric("CORRECT", "$correct", Modifier.weight(1f))
+            GameMetric("MISTAKES", "$mistakes/$maxMistakes", Modifier.weight(1f))
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(26.dp),
+            colors = CardDefaults.cardColors(containerColor = MustWakePalette.DeepTerracotta)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(21.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    if (currentTrial.targetWord) "FOLLOW THE WORD" else "FOLLOW THE INK COLOUR",
+                    color = MustWakePalette.SoftGold,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    stroopColours[currentTrial.wordIndex].name,
+                    color = stroopColours[currentTrial.inkIndex].colour,
+                    style = MaterialTheme.typography.displayLarge,
+                    fontWeight = FontWeight.Black,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    if (currentTrial.targetWord) "Choose what the word says." else "Choose the colour of the letters.",
+                    color = Color.White.copy(alpha = 0.84f),
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+        if (difficulty == GameDifficulty.EXTREME) {
+            Text(
+                "EXTREME RULE: instruction switches every 3 trials.",
+                color = MustWakePalette.Terracotta,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        for (row in 0..1) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                for (column in 0..1) {
+                    val optionIndex = row * 2 + column
+                    val option = stroopColours[optionIndex]
+                    Button(
+                        onClick = { chooseAnswer(optionIndex) },
+                        enabled = running,
+                        modifier = Modifier.weight(1f).height(60.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = option.colour,
+                            contentColor = option.textColour,
+                            disabledContainerColor = option.colour.copy(alpha = 0.35f),
+                            disabledContentColor = option.textColour.copy(alpha = 0.72f)
+                        )
+                    ) {
+                        Text(option.name, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        if (finished) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MustWakePalette.PaleOlive)
+            ) {
+                Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("ROUND COMPLETE", color = MustWakePalette.Olive, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Accuracy: $accuracy% · $correct correct · $mistakes mistakes", color = MustWakePalette.Cocoa)
+                    Text("Best accuracy: $bestAccuracy%", color = MustWakePalette.MutedCocoa, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        if (!running) {
+            GameActionButton(text = if (finished) "Play again" else "Start Stroop round") {
+                round = 0
+                correct = 0
+                mistakes = 0
+                currentTrial = createStroopTrial(difficulty, 0)
+                finished = false
+                running = true
+            }
+        }
+        Text(
+            "Classic Stroop trials ask you to select the ink colour, not read the word. Extreme alternates the target rule to add a task-switch challenge.",
+            color = MustWakePalette.MutedCocoa,
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+}
+
+private fun createChimpBoard(numberCount: Int, cellCount: Int): List<Int> {
+    val board = MutableList(cellCount) { 0 }
+    val positions = (0 until cellCount).shuffled().take(numberCount)
+    positions.forEachIndexed { index, position -> board[position] = index + 1 }
+    return board
+}
+
+@Composable
+private fun ChimpGridScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("mustwake_game_stats", Context.MODE_PRIVATE) }
+    val rows = difficulty.chimpRows
+    val columns = difficulty.chimpColumns
+    val cellCount = rows * columns
+    val maxNumbers = difficulty.chimpMaximumNumbers.coerceAtMost(cellCount)
+    var numberCount by remember(difficulty) { mutableIntStateOf(difficulty.chimpStartNumbers) }
+    var board by remember(difficulty) { mutableStateOf(createChimpBoard(difficulty.chimpStartNumbers, cellCount)) }
+    var expectedNumber by remember { mutableIntStateOf(1) }
+    var labelsHidden by remember { mutableStateOf(false) }
+    var foundCells by remember { mutableStateOf(emptySet<Int>()) }
+    var strikes by remember { mutableIntStateOf(0) }
+    var level by remember { mutableIntStateOf(1) }
+    var active by remember { mutableStateOf(false) }
+    var finished by remember { mutableStateOf(false) }
+    var bestNumbers by remember(difficulty) { mutableIntStateOf(prefs.getInt(chimpBestKey(difficulty), 0)) }
+    var message by remember { mutableStateOf("Study the numbered tiles. Tap 1 first.") }
+
+    fun saveBest(value: Int) {
+        if (value > bestNumbers) {
+            bestNumbers = value
+            prefs.edit().putInt(chimpBestKey(difficulty), bestNumbers).apply()
+        }
+    }
+    fun makeNewLayout(showInstruction: String) {
+        board = createChimpBoard(numberCount, cellCount)
+        expectedNumber = 1
+        labelsHidden = false
+        foundCells = emptySet()
+        message = showInstruction
+    }
+    fun handleCellTap(index: Int) {
+        if (!active || finished) return
+        val number = board[index]
+        if (number == expectedNumber) {
+            foundCells = foundCells + index
+            if (number == numberCount) {
+                saveBest(numberCount)
+                if (numberCount >= maxNumbers) {
+                    active = false
+                    finished = true
+                    message = "Maximum board cleared. Chimp master!"
+                } else {
+                    level += 1
+                    numberCount = (numberCount + 1).coerceAtMost(maxNumbers)
+                    makeNewLayout("Level cleared. Remember the new layout.")
+                }
+            } else {
+                expectedNumber += 1
+                labelsHidden = true
+                message = "Good. Find $expectedNumber next."
+            }
+        } else {
+            strikes += 1
+            if (strikes >= difficulty.chimpStrikes) {
+                active = false
+                finished = true
+                message = "Run over. Best set reached: $bestNumbers."
+            } else {
+                makeNewLayout("Wrong tile. New layout — try again.")
+            }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        GamePageHeader("Chimp Grid", "Remember positions. Tap the hidden numbers in order.", onBack)
+        DifficultyPill(difficulty)
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            GameMetric("NUMBERS", "$numberCount", Modifier.weight(1f))
+            GameMetric("LEVEL", "$level", Modifier.weight(1f))
+            GameMetric("STRIKES", "$strikes/${difficulty.chimpStrikes}", Modifier.weight(1f))
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MustWakePalette.WarmCanvas)
+        ) {
+            Text(
+                message,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp),
+                color = MustWakePalette.DeepTerracotta,
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center
+            )
+        }
+        for (row in 0 until rows) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (column in 0 until columns) {
+                    val index = row * columns + column
+                    val number = board[index]
+                    val found = index in foundCells
+                    val visibleLabel = number > 0 && (!labelsHidden || found)
+                    Card(
+                        modifier = Modifier.weight(1f).aspectRatio(1f).clickable(
+                            enabled = active && !finished,
+                            role = Role.Button,
+                            onClick = { handleCellTap(index) }
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = when {
+                                found -> MustWakePalette.PaleOlive
+                                visibleLabel -> MustWakePalette.SoftRose
+                                else -> MustWakePalette.CardCream
+                            }
+                        ),
+                        border = BorderStroke(1.dp, if (found) MustWakePalette.Olive else MustWakePalette.Border)
+                    ) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                when {
+                                    found -> "✓"
+                                    visibleLabel -> number.toString()
+                                    else -> ""
+                                },
+                                color = if (found) MustWakePalette.Olive else MustWakePalette.DeepTerracotta,
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            GameMetric("NEXT", if (active && !finished) "$expectedNumber" else "—", Modifier.weight(1f))
+            GameMetric("BEST SET", "$bestNumbers", Modifier.weight(1f))
+        }
+        if (!active) {
+            GameActionButton(text = if (finished) "Play again" else "Start Chimp Grid") {
+                numberCount = difficulty.chimpStartNumbers
+                strikes = 0
+                level = 1
+                active = true
+                finished = false
+                makeNewLayout("Study all numbers. Tap 1 to begin.")
+            }
+        }
+        if (labelsHidden && active) {
+            Text(
+                "All remaining numbers are hidden. Use their original positions.",
+                color = MustWakePalette.MutedCocoa,
+                style = MaterialTheme.typography.labelSmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
 private fun formatGameTime(seconds: Int): String =
     "%02d:%02d".format(seconds / 60, seconds % 60)
