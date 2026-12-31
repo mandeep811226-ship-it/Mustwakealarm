@@ -75,6 +75,10 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
         var totalSamples = 0L
         var captureStartedAt = 0L
         var lastMetricsCallbackAt = 0L
+        var speechActiveFrames = 0L
+        var capturedUtterances = 0
+        var maximumFrameRms = 0.0
+        var maximumPeakAmplitude = 0
         try {
             val activeRecognizer = OfflineRecognizer(config = config)
             recognizer = activeRecognizer
@@ -100,8 +104,11 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
                     }
                     val frameRms = sqrt(energy / frame.size)
                     totalSamples += frame.size
+                    if (frameRms > maximumFrameRms) maximumFrameRms = frameRms
+                    if (peakAmplitude > maximumPeakAmplitude) maximumPeakAmplitude = peakAmplitude
                     onLevel(frameRms)
                     val utterance = segmenter.acceptFrame(frame)
+                    if (segmenter.isCollectingSpeech) speechActiveFrames++
                     val nowElapsed = SystemClock.elapsedRealtime()
                     if (nowElapsed - lastMetricsCallbackAt >= METRICS_CALLBACK_INTERVAL_MILLIS) {
                         lastMetricsCallbackAt = nowElapsed
@@ -119,6 +126,7 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
                     }
                     filled = 0
                     if (utterance != null) {
+                        capturedUtterances++
                         try {
                             val audioDurationMillis = utterance.size.toLong() * 1_000L / SAMPLE_RATE
                             var utteranceEnergy = 0.0
@@ -168,7 +176,10 @@ class IndicConformerMicrophonePipeline(private val context: Context) {
             recognizer?.release()
             onStopped()
             val elapsed = if (captureStartedAt > 0L) SystemClock.elapsedRealtime() - captureStartedAt else 0L
-            diagnostic("indicconformer_capture_stopped", "capture_session_id=$captureSessionId;source=$safeCaptureContext;audio_buffers_cleared=true;total_samples=$totalSamples;capture_duration_ms=$elapsed")
+            diagnostic(
+                "indicconformer_capture_stopped",
+                "capture_session_id=$captureSessionId;source=$safeCaptureContext;audio_buffers_cleared=true;total_samples=$totalSamples;capture_duration_ms=$elapsed;speech_active_frames=$speechActiveFrames;utterances_captured=$capturedUtterances;max_frame_rms=${"%.5f".format(java.util.Locale.ROOT, maximumFrameRms)};max_peak_amplitude=$maximumPeakAmplitude"
+            )
         }
         error("Microphone capture stopped.")
     }
