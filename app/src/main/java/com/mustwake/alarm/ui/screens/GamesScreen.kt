@@ -769,6 +769,7 @@ private fun MathSprintScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
                     best = score
                     prefs.edit().putInt(mathBestKey(difficulty), best).apply()
                 }
+                GamesProgressStore.recordRound(context, "math", difficulty.label, score, "$score pts", completed = true)
             }
         }
     }
@@ -976,6 +977,10 @@ private fun MemoryMatchScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
                 bestSeconds = elapsed
                 prefs.edit().putInt(memoryBestKey(difficulty), bestSeconds).apply()
             }
+            GamesProgressStore.recordRound(
+                context, "memory", difficulty.label, elapsed,
+                "$moves moves · ${formatGameTime(elapsed)}", completed = true
+            )
         }
     }
 
@@ -1137,6 +1142,10 @@ private fun SequenceRecallScreen(difficulty: GameDifficulty, onBack: () -> Unit)
                             if (active && !showing) {
                                 if (number == numbers[nextIndex]) {
                                     if (nextIndex == numbers.lastIndex) {
+                                        GamesProgressStore.recordRound(
+                                            context, "sequence", difficulty.label, level,
+                                            "Level $level", completed = true
+                                        )
                                         level += 1
                                         if (level - 1 > bestLevel) {
                                             bestLevel = level - 1
@@ -1155,6 +1164,10 @@ private fun SequenceRecallScreen(difficulty: GameDifficulty, onBack: () -> Unit)
                                     mistakes += 1
                                     if (mistakes >= mistakeLimit) {
                                         active = false
+                                        GamesProgressStore.recordRound(
+                                            context, "sequence", difficulty.label, level - 1,
+                                            "Reached level $level", completed = false
+                                        )
                                         feedback = "Game over. You reached level $level."
                                     } else {
                                         nextIndex = 0
@@ -1273,6 +1286,10 @@ private fun ReactionRushScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
             bestAverage = completedAverage
             prefs.edit().putInt(reactionBestKey(difficulty), bestAverage).apply()
         }
+        GamesProgressStore.recordRound(
+            context, "reaction", difficulty.label, completedAverage,
+            "$completedAverage ms average", completed = true
+        )
     }
 
     fun registerTap() {
@@ -1280,6 +1297,10 @@ private fun ReactionRushScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
             ReactionPhase.WAITING -> {
                 falseStarts += 1
                 if (falseStarts >= difficulty.reactionFalseStarts) {
+                    GamesProgressStore.recordRound(
+                        context, "reaction", difficulty.label, results.size,
+                        "$falseStarts false starts · ${results.size} signals", completed = false
+                    )
                     phase = ReactionPhase.FAILED
                 } else {
                     token += 1
@@ -1443,6 +1464,10 @@ private fun StroopSwitchScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
                 bestAccuracy = finalAccuracy
                 prefs.edit().putInt(stroopBestKey(difficulty), bestAccuracy).apply()
             }
+            GamesProgressStore.recordRound(
+                context, "stroop", difficulty.label, finalAccuracy,
+                "$finalAccuracy% accuracy · $correct correct", completed = reachedTrialLimit
+            )
         } else {
             currentTrial = createStroopTrial(difficulty, round)
         }
@@ -1598,6 +1623,10 @@ private fun ChimpGridScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
             foundCells = foundCells + index
             if (number == numberCount) {
                 saveBest(numberCount)
+                GamesProgressStore.recordRound(
+                    context, "chimp", difficulty.label, numberCount,
+                    "$numberCount numbers · Level $level", completed = true
+                )
                 if (numberCount >= maxNumbers) {
                     active = false
                     finished = true
@@ -1615,6 +1644,10 @@ private fun ChimpGridScreen(difficulty: GameDifficulty, onBack: () -> Unit) {
         } else {
             strikes += 1
             if (strikes >= difficulty.chimpStrikes) {
+                GamesProgressStore.recordRound(
+                    context, "chimp", difficulty.label, bestNumbers,
+                    "$strikes strikes · Level $level", completed = false
+                )
                 active = false
                 finished = true
                 message = "Run over. Best set reached: $bestNumbers."
