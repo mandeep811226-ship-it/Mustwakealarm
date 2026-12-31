@@ -40,6 +40,7 @@ object MustWakePalette {
     val Cocoa: Color @Composable get() = MaterialTheme.colorScheme.onSurface
     val MutedCocoa: Color @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
     val Olive: Color @Composable get() = MaterialTheme.colorScheme.tertiary
+    val OnOlive: Color @Composable get() = MaterialTheme.colorScheme.onTertiary
     val PaleOlive: Color @Composable get() = MaterialTheme.colorScheme.tertiaryContainer
     val Border: Color @Composable get() = MaterialTheme.colorScheme.outlineVariant
     val Gold: Color @Composable get() = MaterialTheme.colorScheme.secondary
