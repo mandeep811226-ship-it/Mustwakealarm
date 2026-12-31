@@ -71,6 +71,19 @@ class ExactPhraseValidatorTest {
     }
 
     @Test
+    fun reportsEachExactPunjabiRepetitionInOneSegment() {
+        val punjabi = PhraseRecognitionProfile(
+            id = "builtin.waheguru.pa",
+            languageTag = "pa-IN",
+            acceptedPhrases = setOf("ਵਾਹਿਗੁਰੂ", "waheguru")
+        )
+        assertEquals(
+            PhraseRecognitionResult.Accepted("waheguru", 3),
+            ExactPhraseValidator.validate("ਵਾਹਿਗੁਰੂ ਵਾਹਿਗੁਰੂ ਵਾਹਿਗੁਰੂ", punjabi)
+        )
+    }
+
+    @Test
     fun doesNotTreatEmptyOrNullTranscriptAsARepetition() {
         assertEquals(PhraseRecognitionResult.NoMatch, ExactPhraseValidator.validate(null, profile))
         assertEquals(PhraseRecognitionResult.NoMatch, ExactPhraseValidator.validate("   ", profile))
