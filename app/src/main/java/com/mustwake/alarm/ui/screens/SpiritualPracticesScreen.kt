@@ -108,11 +108,8 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                         Text(practice.name, style = MaterialTheme.typography.titleMedium)
                         Text(practice.displayText, style = MaterialTheme.typography.headlineSmall)
                         Text("Built-in practice • Voice recognition only", style = MaterialTheme.typography.bodySmall)
-                        val builtInVoiceTrained = practice.id in trainedProfileIds
-                        Text(if (builtInVoiceTrained) "Voice trained" else "Voice not trained", style = MaterialTheme.typography.labelMedium)
+                        Text("Punjabi IndicConformer · offline recognition · no personal training", style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { enrollingPractice = practice }) { Text(if (builtInVoiceTrained) "Retrain voice" else "Record my voice") }
-                            TextButton(onClick = { voiceTemplateStore.delete(practice.id); voiceProfileUiRevision++ }) { Text("Delete voice data", color = MaterialTheme.colorScheme.error) }
                             TextButton(onClick = { openEditor(practice) }) { Text("Edit") }
                         }
                     }
@@ -147,8 +144,6 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { enrollingPractice = custom }) { Text(if (customVoiceTrained) "Retrain voice" else "Record my voice") }
-                            TextButton(onClick = { voiceTemplateStore.delete(custom.id); voiceProfileUiRevision++ }) { Text("Delete voice data", color = MaterialTheme.colorScheme.error) }
                             TextButton(onClick = { openEditor(custom) }) { Text("Edit") }
                             TextButton(onClick = {
                                 val timestamp = System.currentTimeMillis()
