@@ -123,9 +123,9 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                     colors = CardDefaults.cardColors(containerColor = MustWakePalette.HeroSurface)
                 ) {
                     Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text("YOUR DAILY RITUAL", color = MustWakePalette.SoftGold, style = MaterialTheme.typography.labelMedium)
-                        Text("Make space for what grounds you.", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.headlineSmall)
-                        Text("Choose a built-in practice or create one in your own words.", color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodyMedium)
+                        Text("YOUR DAILY RITUAL", color = MustWakePalette.HeroAccent, style = MaterialTheme.typography.labelMedium)
+                        Text("Make space for what grounds you.", color = MustWakePalette.HeroOnSurface, style = MaterialTheme.typography.headlineSmall)
+                        Text("Choose a built-in practice or create one in your own words.", color = MustWakePalette.HeroOnSurface.copy(alpha = 0.78f), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
