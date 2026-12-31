@@ -54,6 +54,15 @@ android {
             // into the debug test APK and trigger split-install handling in UTP.
             ndk { abiFilters.clear(); abiFilters += "x86_64" }
         }
+        create("device") {
+            // User-installable internal APK for physical Android devices.
+            initWith(getByName("debug"))
+            matchingFallbacks += listOf("debug")
+            ndk {
+                abiFilters.clear()
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
+        }
         release {
             signingConfig = if (releaseSigningConfigured) signingConfigs.getByName("release") else null
             isMinifyEnabled = false
