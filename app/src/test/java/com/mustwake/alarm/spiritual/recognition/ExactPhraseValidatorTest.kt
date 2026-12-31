@@ -59,14 +59,14 @@ class ExactPhraseValidatorTest {
     }
 
     @Test
-    fun acceptsUpToFourSeparatedRepetitionsButRejectsFive() {
+    fun acceptsUpToTwelveSeparatedRepetitionsButRejectsThirteen() {
         assertEquals(
-            PhraseRecognitionResult.Accepted("waheguru", 4),
-            ExactPhraseValidator.validate("Wahe Guru, Wahe Guru, Wahe Guru, Wahe Guru", profile)
+            PhraseRecognitionResult.Accepted("waheguru", 12),
+            ExactPhraseValidator.validate("Wahe Guru, ".repeat(11) + "Wahe Guru", profile)
         )
         assertEquals(
             PhraseRecognitionResult.Uncertain,
-            ExactPhraseValidator.validate("Waheguru ".repeat(5), profile)
+            ExactPhraseValidator.validate("Waheguru ".repeat(13), profile)
         )
     }
 
