@@ -152,6 +152,7 @@ fun TestLabScreen(onBack: () -> Unit) {
                 IndicConformerMicrophonePipeline(context).listen(
                     modelPath = manager.modelPath(),
                     tokensPath = manager.tokensPath(),
+                    captureContext = "test_lab",
                     onStarted = {
                         onMain {
                             captureActive = true
