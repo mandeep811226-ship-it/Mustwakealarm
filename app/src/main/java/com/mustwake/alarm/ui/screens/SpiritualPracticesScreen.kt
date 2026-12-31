@@ -398,6 +398,7 @@ fun SpiritualPracticesScreen(dao: SpiritualPracticeDao, onBack: () -> Unit) {
                 )
             }
         }
+    }
     if (showEditor) {
         AlertDialog(onDismissRequest = { showEditor = false },
             title = { Text(if (editing == null) "Create your practice" else "Edit practice") },
