@@ -25,12 +25,14 @@ class BootReceiver : BroadcastReceiver() {
                 // A one-time alarm may have fired while the device was still
                 // locked. The direct-boot receiver cannot open Room, so reconcile
                 // its durable hand-off marker now before scheduling enabled alarms.
-                DirectBootScheduleStore.consumeOneTimeFiredIds(context).forEach { alarmId ->
+                DirectBootScheduleStore.pendingOneTimeFiredIds(context).forEach { alarmId ->
                     val firedAlarm = dao.getAlarmById(alarmId)
                     if (firedAlarm != null && firedAlarm.getRepeatDaysList()
                             .none { it in java.util.Calendar.SUNDAY..java.util.Calendar.SATURDAY }
                     ) {
-                        dao.updateAlarm(firedAlarm.copy(isEnabled = false))
+                        if (firedAlarm.isEnabled) {
+                            dao.updateAlarm(firedAlarm.copy(isEnabled = false))
+                        }
                         AlarmScheduler.cancelAlarm(context, alarmId)
                         MustWakeDiagnostics.record(
                             context,
@@ -40,6 +42,10 @@ class BootReceiver : BroadcastReceiver() {
                             alarmId = alarmId
                         )
                     }
+                    // Acknowledge only after the durable Room update/cancellation
+                    // above succeeds; a failure leaves this marker for the next
+                    // reconciliation event instead of losing the hand-off.
+                    DirectBootScheduleStore.clearOneTimeFiredId(context, alarmId)
                 }
 
                 dao.getEnabledAlarms().forEach { alarm ->
