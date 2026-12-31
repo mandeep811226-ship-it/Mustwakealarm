@@ -49,6 +49,9 @@ interface AlarmDao {
 
 @Dao
 interface AlarmOccurrenceDao {
+    @Query("SELECT * FROM alarm_occurrences ORDER BY scheduledAtMillis DESC LIMIT :limit")
+    suspend fun getRecentOccurrences(limit: Int = 1000): List<AlarmOccurrenceEntity>
+
     @Query("SELECT * FROM alarm_occurrences WHERE occurrenceId = :occurrenceId LIMIT 1")
     suspend fun getOccurrence(occurrenceId: String): AlarmOccurrenceEntity?
 
