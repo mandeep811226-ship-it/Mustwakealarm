@@ -189,7 +189,7 @@ fun SpiritualPracticeFocusScreen(
         logDiagnostic("INFO", "audio_output_route_detected", audioRouteLabel)
     }
 
-    LaunchedEffect(practice.id) {
+    LaunchedEffect(practice.id, retryNonce) {
         voiceTrained = false
         recognitionProvider = "AI4Bharat IndicConformer · Punjabi"
         recognitionStatus = "Checking offline Punjabi speech model…"
