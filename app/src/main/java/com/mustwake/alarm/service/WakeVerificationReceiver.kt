@@ -29,6 +29,31 @@ class WakeVerificationReceiver : BroadcastReceiver() {
             details = "source=exact_alarm_receiver",
             alarmId = alarmId
         )
+        // A backup stage restored at boot is already persisted as BACKUP.
+        // Its recovery exact alarm is a broadcast (not a BOOT_COMPLETED FGS
+        // launch); start playback only when that exact alarm is delivered.
+        val current = WakeVerificationStore.load(context, alarmId)
+        if (current?.stage == WakeVerificationStore.STAGE_BACKUP) {
+            val backupIntent = Intent(context, AlarmRingingService::class.java).apply {
+                action = AlarmRingingService.ACTION_START_BACKUP_ALARM
+                putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+            }
+            try {
+                context.startForegroundService(backupIntent)
+            } catch (error: RuntimeException) {
+                MustWakeDiagnostics.record(
+                    context,
+                    level = "ERROR",
+                    category = "verification",
+                    event = "boot_backup_exact_alarm_service_start_failed",
+                    details = "type=${error.javaClass.simpleName}",
+                    alarmId = alarmId
+                )
+                showVerificationNotification(context, alarmId, isBackup = true)
+            }
+            return
+        }
+
         val next = WakeVerificationStore.advanceIfDue(context, alarmId)
         if (next == null) {
             MustWakeDiagnostics.record(
