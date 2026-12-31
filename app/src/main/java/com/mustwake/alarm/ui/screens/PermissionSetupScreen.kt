@@ -35,6 +35,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.mustwake.alarm.diagnostics.MustWakeDiagnostics
 import com.mustwake.alarm.ui.theme.*
+import com.mustwake.alarm.ui.theme.MustWakePalette
 
 data class PermissionStatusSnapshot(
     val notificationsGranted: Boolean,
@@ -123,12 +124,12 @@ fun PermissionSetupScreen(
     }
 
     Scaffold(
-        containerColor = OledBlack,
+        containerColor = MustWakePalette.Ivory,
         topBar = {
             TopAppBar(
                 title = {
                     Text(
-                        text = "Wake-Up Reliability Setup",
+                        text = "Permissions",
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold
                     )
@@ -149,57 +150,13 @@ fun PermissionSetupScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Status Header Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = SurfaceDark)
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (status.allCriticalGranted) MintSuccess.copy(alpha = 0.18f)
-                                else ElectricCoral.copy(alpha = 0.18f)
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (status.allCriticalGranted) Icons.Default.VerifiedUser else Icons.Default.Shield,
-                            contentDescription = null,
-                            tint = if (status.allCriticalGranted) MintSuccess else ElectricCoral
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Column {
-                        Text(
-                            text = if (status.allCriticalGranted) "Core Alarm Access Ready" else "Alarm Access Needs Attention",
-                            color = TextPrimary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp
-                        )
-                        Text(
-                            text = "Notifications and exact-alarm access are the core requirements. Full-screen display is a separate, optional access on supported Android versions.",
-                            color = TextSecondary,
-                            fontSize = 13.sp
-                        )
-                    }
-                }
-            }
-
             // Microphone access enables Simran voice recognition; it does not block ordinary alarm setup.
             PermissionItemCard(
                 icon = Icons.Default.Mic,
                 title = "Microphone Access for Simran",
-                description = "Allows MustWake to listen during an active Simran practice session and recognize the complete spoken phrase. Alarm setup remains available if you decline.",
                 isGranted = status.microphoneGranted,
                 buttonText = "Allow Microphone",
                 onActionClick = {
@@ -217,7 +174,6 @@ fun PermissionSetupScreen(
             PermissionItemCard(
                 icon = Icons.Default.NotificationsActive,
                 title = "1. Alarm Notifications",
-                description = "Lets MustWake show the ongoing alarm notification and post-wake check alerts.",
                 isGranted = status.notificationsGranted,
                 buttonText = "Allow",
                 onActionClick = {
@@ -236,7 +192,6 @@ fun PermissionSetupScreen(
             PermissionItemCard(
                 icon = Icons.Default.AlarmOn,
                 title = "2. Exact Alarms & Reminders",
-                description = "Allows MustWake to schedule alarms at their intended time, subject to Android and device restrictions.",
                 isGranted = status.exactAlarmGranted,
                 buttonText = "Configure",
                 onActionClick = {
@@ -255,7 +210,6 @@ fun PermissionSetupScreen(
                 PermissionItemCard(
                     icon = Icons.Default.NotificationsActive,
                     title = "Full-Screen Alarm Display",
-                    description = "Optional special access. When allowed, Android may launch the alarm activity over the lock screen; without it, use the alarm notification to open the screen.",
                     isGranted = status.fullScreenIntentGranted,
                     buttonText = "Allow Display",
                     onActionClick = {
@@ -265,49 +219,6 @@ fun PermissionSetupScreen(
                         runCatching { context.startActivity(intent) }
                     }
                 )
-            }
-
-            // 5. Extra OEM Lockscreen / Auto-Start Shortcut
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = SurfaceCard)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Device-specific background settings (Xiaomi/Realme/Vivo)",
-                            color = TextPrimary,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Open App Info → enable 'Show on Lock screen' & 'Auto-start' if available.",
-                            color = TextSecondary,
-                            fontSize = 12.sp
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    OutlinedButton(
-                        onClick = {
-                            val intent = Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.parse("package:${context.packageName}")
-                            )
-                            context.startActivity(intent)
-                        },
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("App Info", color = WarmAmber, fontSize = 12.sp)
-                    }
-                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -339,7 +250,6 @@ fun PermissionSetupScreen(
 private fun PermissionItemCard(
     icon: ImageVector,
     title: String,
-    description: String,
     isGranted: Boolean,
     buttonText: String,
     onActionClick: () -> Unit
@@ -347,68 +257,55 @@ private fun PermissionItemCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceCard)
+        colors = CardDefaults.cardColors(containerColor = MustWakePalette.CardCream),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MustWakePalette.Border)
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier.size(40.dp).clip(CircleShape)
+                    .background((if (isGranted) MustWakePalette.PaleOlive else MustWakePalette.SoftRose)),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier.size(40.dp).clip(CircleShape)
-                        .background((if (isGranted) MintSuccess else WarmAmber).copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (isGranted) MintSuccess else WarmAmber,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = title,
-                    color = TextPrimary,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp,
-                    modifier = Modifier.weight(1f)
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (isGranted) MustWakePalette.Olive else MustWakePalette.Terracotta,
+                    modifier = Modifier.size(21.dp)
                 )
             }
             Text(
-                text = description,
-                color = TextSecondary,
-                fontSize = 12.sp,
-                lineHeight = 17.sp
+                text = title,
+                color = MustWakePalette.Cocoa,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp,
+                modifier = Modifier.weight(1f)
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (isGranted) {
+            if (isGranted) {
+                Surface(
+                    color = MustWakePalette.PaleOlive,
+                    shape = RoundedCornerShape(12.dp)
+                ) {
                     Row(
-                        modifier = Modifier.clip(RoundedCornerShape(10.dp))
-                            .background(MintSuccess.copy(alpha = 0.16f))
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MintSuccess, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Ready", color = MintSuccess, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MustWakePalette.Olive, modifier = Modifier.size(16.dp))
+                        Text("Ready", color = MustWakePalette.Olive, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
-                } else {
-                    Button(
-                        onClick = onActionClick,
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ElectricCoral)
-                    ) {
-                        Text(buttonText, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
+                }
+            } else {
+                Button(
+                    onClick = onActionClick,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MustWakePalette.Terracotta)
+                ) {
+                    Text(buttonText, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
