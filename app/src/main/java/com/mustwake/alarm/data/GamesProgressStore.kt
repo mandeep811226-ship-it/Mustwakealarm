@@ -81,7 +81,9 @@ object GamesProgressStore {
         val prefs = context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val challenge = todayChallenge(now)
+        val alreadyCompletedToday = prefs.getString(DAILY_DONE_KEY, null) == challenge.dateKey
         val isDailyChallenge = completed &&
+            !alreadyCompletedToday &&
             challenge.gameKey == gameKey &&
             challenge.difficulty.equals(difficulty, ignoreCase = true)
 
