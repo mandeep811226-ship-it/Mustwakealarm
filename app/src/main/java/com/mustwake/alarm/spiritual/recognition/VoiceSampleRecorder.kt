@@ -191,7 +191,7 @@ class VoiceSampleRecorder(private val context: Context) {
                 }
 
                 offset += read
-                if (totalWindows % 4 == 0 || offset >= rawSampleCount || speechBoundaryReached) {
+                if (totalWindows % 4 == 0 || totalWindows == CALIBRATION_WINDOW_COUNT || offset >= rawSampleCount || speechBoundaryReached) {
                     onProgress(
                         Progress(
                             fraction = (offset.toFloat() / rawSampleCount).coerceIn(0f, 1f),
