@@ -96,7 +96,7 @@ fun EditAlarmScreen(
         mutableIntStateOf((existingAlarm?.missionCount ?: 3).coerceIn(1, 100))
     }
     var backupCheckMinutes by remember {
-        mutableIntStateOf(existingAlarm?.backupCheckMinutes ?: 5)
+        mutableIntStateOf(existingAlarm?.backupCheckMinutes ?: 0)
     }
     var backupMissionCount by remember {
         mutableIntStateOf((existingAlarm?.backupMissionCount ?: 10).coerceAtLeast(10))
