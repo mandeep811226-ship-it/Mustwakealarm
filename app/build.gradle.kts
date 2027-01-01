@@ -18,7 +18,6 @@ val releaseSigningConfigured = !releaseKeystorePath.isNullOrBlank() &&
 android {
     namespace = "com.mustwake.alarm"
     compileSdk = 36
-    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.mustwake.alarm"
@@ -35,7 +34,6 @@ android {
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
-        externalNativeBuild { cmake { cppFlags += listOf("-std=c++17", "-O2") } }
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
@@ -81,7 +79,6 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
-    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
     packaging {
         resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     }
