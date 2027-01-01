@@ -40,7 +40,7 @@ data class AlarmEntity(
     val difficulty: Difficulty = Difficulty.MEDIUM,
     val missionCount: Int = 3,
     // Post-wake-up backup check: 0 = Off, or 3, 5, 10 minutes after main mission
-    val backupCheckMinutes: Int = 5,
+    val backupCheckMinutes: Int = 0,
     // Minimum 10 questions for the one-time backup mission if check is missed
     val backupMissionCount: Int = 10,
     // Persistent repeats until explicit I'M AWAKE; Limited stops after max rounds.
